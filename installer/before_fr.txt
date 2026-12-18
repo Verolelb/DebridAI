@@ -1,0 +1,15 @@
+Avant de commencer
+
+DebridAI fait tourner les modèles en local, mais il a besoin de deux choses après l'installation :
+
+1. llama-server (de llama.cpp)
+   Place llama-server.exe et ses DLL dans le dossier « llama-prism ».
+   Un raccourci vers ce dossier est créé dans le menu Démarrer.
+
+2. Tes modèles (fichiers .gguf)
+   Place tes fichiers .gguf dans le dossier « models ».
+   Pour la vision (images), place aussi le fichier *mmproj*.gguf correspondant à côté du modèle.
+   Un raccourci vers ce dossier est créé dans le menu Démarrer.
+
+Lance ensuite DebridAI, ouvre les réglages (ou la liste des modèles) et choisis ton modèle.
+Plus de détails dans README.md et dans les fichiers README des deux dossiers.

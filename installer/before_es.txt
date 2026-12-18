@@ -1,0 +1,15 @@
+Antes de empezar
+
+DebridAI ejecuta los modelos en local, pero necesita dos cosas después de la instalación:
+
+1. llama-server (de llama.cpp)
+   Coloca llama-server.exe y sus DLL en la carpeta «llama-prism».
+   Se crea un acceso directo a esta carpeta en el menú Inicio.
+
+2. Tus modelos (archivos .gguf)
+   Coloca tus archivos .gguf en la carpeta «models».
+   Para visión (imágenes), coloca también el archivo *mmproj*.gguf correspondiente junto al modelo.
+   Se crea un acceso directo a esta carpeta en el menú Inicio.
+
+Después, inicia DebridAI, abre los ajustes (o la lista de modelos) y elige tu modelo.
+Más detalles en README.md y en los archivos README de ambas carpetas.

@@ -1,0 +1,15 @@
+Before you start
+
+DebridAI runs local models by itself, but it needs two things after installation:
+
+1. llama-server (from llama.cpp)
+   Put llama-server.exe and its DLLs in the "llama-prism" folder.
+   A shortcut to this folder is created in the Start menu.
+
+2. Your models (.gguf files)
+   Put your GGUF model files in the "models" folder.
+   For vision (images), also put the matching *mmproj*.gguf file next to the model.
+   A shortcut to this folder is created in the Start menu.
+
+Then start DebridAI, open Settings (or use the model list), and pick your model.
+More details are in README.md and in the README files inside both folders.

@@ -36,12 +36,24 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 ## Requirements
 
 - Windows 10/11 (the interface also works in a browser on other systems).
-- [Python 3.10 or newer](https://www.python.org/downloads/) in your `PATH`.
+- [Python 3.10 or newer](https://www.python.org/downloads/) in your `PATH` — only for the source (`Start_DebridAI.bat`) version and dictation. The Windows installer does not need Python.
 - An NVIDIA GPU is strongly recommended (CUDA builds of `llama-server` work well). Without a GPU, use a small model.
 - One or more **GGUF** models (censored or uncensored, your choice).
 - The **`llama-server.exe`** binary and its DLL files, from a recent [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases).
 
 ## Installation
+
+### Option 1 — Windows installer (recommended)
+
+1. Download **`DebridAI-Setup-1.0.0.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
+2. Run it. The wizard installs DebridAI in your user folder (`%LOCALAPPDATA%\Programs\DebridAI`), with no administrator rights needed. It creates the `models\` folder, the `llama-prism\` folder, Start menu shortcuts (DebridAI, Models folder, llama-server folder) and an optional desktop shortcut.
+3. Put your **`.gguf` models** in the `models\` folder (Start menu → *DebridAI - Models folder*). A `README.md` in that folder explains which files go there. For vision, add the matching `*mmproj*.gguf` next to the model.
+4. Put **`llama-server.exe`** and its DLL files (from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases)) in the `llama-prism\` folder (Start menu → *DebridAI - llama-server folder*).
+5. Start **DebridAI** from the Start menu, then pick your model in the interface.
+
+The installed version uses the native window (`DebridAI.exe`) and does not include dictation. Uninstall it from Windows Settings → Apps.
+
+### Option 2 — From source (browser version, with dictation)
 
 1. **Get the project**:
 
@@ -50,7 +62,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
    cd DebridAI
    ```
 
-2. **Add `llama.cpp`**: unpack a recent llama.cpp build (CUDA build for NVIDIA) into a folder named `llama-prism\` at the project root, like this:
+2. **Add `llama.cpp`**: unpack a recent llama.cpp build (CUDA build for NVIDIA) into `llama-prism\`, like this:
 
    ```text
    DebridAI\
@@ -70,7 +82,13 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
    Build_DebridAI_EXE.bat
    ```
 
-   It creates **`DebridAI.exe`** at the project root. The executable has no dictation (that feature stays in the `.bat` version).
+   It creates **`DebridAI.exe`** at the project root. To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+
+   ```bat
+   Build_Installer.bat
+   ```
+
+   It creates `dist_installer\DebridAI-Setup-1.0.0.exe`. The executable has no dictation (that feature stays in the `.bat` version).
 
 ## Usage
 
@@ -107,18 +125,22 @@ Chats, settings, and logs are stored in `studio\data\`. Nothing leaves your mach
 DebridAI\
   Start_DebridAI.bat          Launcher (creates the venv, installs, starts)
   Build_DebridAI_EXE.bat      Builds DebridAI.exe
+  Build_Installer.bat         Builds dist_installer\DebridAI-Setup-1.0.0.exe
+  installer\                  Inno Setup script and pre-install notes (en, fr, es)
   studio\
     server.py                 Local HTTP server, LLM calls, search, agent, dictation
     desktop.py                Native Windows window (WebView2)
     stt_worker.py             Dictation worker (faster-whisper, separate process)
     ui.html                   Interface (plain HTML/CSS/JS, no framework)
     DebridAI.spec             PyInstaller recipe
-    assets\debridai.ico       Icon
+    assets\debridai.ico       Icon (debridai.png: 1024 px logo for the README)
     requirements.txt          Python dependencies
     requirements-stt.txt      Dictation dependencies (optional)
     data\                     Chats, settings, logs (ignored by Git)
-  models\                     Your .gguf files (ignored by Git)
-  llama-prism\                llama-server binary and DLLs (ignored by Git)
+  models\                     Your .gguf files (ignored by Git, README.md tracked)
+    README.md                 Where to put models, vision files, Qwen 4 notes
+  llama-prism\                llama-server binary and DLLs (ignored by Git, README.md tracked)
+    README.md                 Where to download llama-server and how to place it
 ```
 
 ## License

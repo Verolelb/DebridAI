@@ -1,0 +1,70 @@
+; Inno Setup script for DebridAI (Windows installer).
+; Build with ..\Build_Installer.bat (needs Inno Setup 6: https://jrsoftware.org/isinfo.php).
+; Output: ..\dist_installer\DebridAI-Setup-<version>.exe
+
+#define MyAppName "DebridAI"
+#define MyAppVersion "1.0.0"
+#define MyAppPublisher "DebridAI"
+#define MyAppURL "https://github.com/Verolelb/DebridAI"
+#define MyAppExeName "DebridAI.exe"
+
+[Setup]
+AppId={{8F0E6B0E-4D6A-4C3B-9E36-2C9D3F6B7A11}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppURL}/issues
+AppUpdatesURL={#MyAppURL}/releases
+DefaultDirName={autopf}\DebridAI
+DefaultGroupName=DebridAI
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+OutputDir=..\dist_installer
+OutputBaseFilename=DebridAI-Setup-{#MyAppVersion}
+SetupIconFile=..\studio\assets\debridai.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayName={#MyAppName}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+LicenseFile=..\LICENSE
+VersionInfoVersion=1.0.0.0
+VersionInfoDescription=DebridAI Setup
+VersionInfoProductName=DebridAI
+VersionInfoProductVersion=1.0.0
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "before_en.txt"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"; InfoBeforeFile: "before_fr.txt"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"; InfoBeforeFile: "before_es.txt"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "..\DebridAI.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\studio\assets\debridai.png"; DestDir: "{app}\studio\assets"; Flags: ignoreversion
+Source: "..\models\README.md"; DestDir: "{app}\models"; Flags: ignoreversion
+Source: "..\llama-prism\README.md"; DestDir: "{app}\llama-prism"; Flags: ignoreversion
+
+[Dirs]
+Name: "{app}\studio\data"
+Name: "{app}\models"
+Name: "{app}\llama-prism"
+
+[Icons]
+Name: "{autoprograms}\DebridAI"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Comment: "DebridAI - local LLM chat and coding agent"
+Name: "{autoprograms}\DebridAI - Models folder"; Filename: "{app}\models"; Comment: "Put your .gguf models here"
+Name: "{autoprograms}\DebridAI - llama-server folder"; Filename: "{app}\llama-prism"; Comment: "Put llama-server.exe and its DLLs here"
+Name: "{autodesktop}\DebridAI"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "DebridAI - local LLM chat and coding agent"
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,DebridAI}"; Flags: nowait postinstall skipifsilent

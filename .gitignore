@@ -1,9 +1,12 @@
 # Modeles et binaires locaux (trop lourds pour GitHub)
 *.gguf
 *.exe
-models/
-llama-prism/
+models/*
+!models/README.md
+llama-prism/*
+!llama-prism/README.md
 llama-qwen4/
+dist_installer/
 
 # Configuration personnelle (serveur du modele Bonsai)
 Start_Bonsai_25_27B_Heretic.bat
