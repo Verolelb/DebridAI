@@ -14,7 +14,7 @@ If DebridAI is useful to you, you can buy me a coffee. Thank you!
 
 - **Chat** with any GGUF model loaded locally. Change the model from the interface at any time: the old one unloads and the new one loads.
 - **Coding agent**: open a working folder. DebridAI can read and change files, and run commands in that folder (each command asks for your approval).
-- **Web search** with cited sources: Google, Bing, DuckDuckGo, Yahoo, plus your own custom engines.
+- **Web search** with cited sources: Google, Bing, DuckDuckGo, Yahoo, plus your own custom engines. The 🌐 **Web** button works in both modes: in Chat, DebridAI searches before answering; in Code, the agent can search the web and read pages by itself (for example to find the official page and the right command to install a tool), with the same sources cited. Every command still asks for your approval.
 - **Attachments**: text, code, PDF, DOCX, and images (with a vision model and its `mmproj` file).
 - **Local dictation** with faster-whisper, included in the app. Dictate your message with the microphone button; the `auto` button sends it as soon as the dictation is ready. Browser text-to-speech too.
 - **Guided first launch**: a welcome guide (dictation, `auto` send, documents and images, `Web` search), a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, and a "Download your first model" panel with the two suggested uncensored models.

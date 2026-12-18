@@ -90,7 +90,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.20"
+APP_VERSION = "1.0.21"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3248,6 +3248,22 @@ Regles :
 - Termine par "final" des que la demande est satisfaite : reponse courte en francais, avec les chemins concernes.
 - Aucun texte hors du JSON."""
 
+WORK_WEB_ADDON = """
+Recherche web (activee par l'utilisateur avec le bouton Web) :
+{"action": "web", "query": "mots cles pour une recherche Internet", "why": "..."}
+{"action": "web", "url": "https://adresse-directe", "why": "..."}
+- "web" avec "query" : cherche sur Internet (1 a 3 resultats retenus, pages luent tronquees).
+- "web" avec "url" : lit une page precise (adresse http ou https complete).
+- N'invente jamais une URL ni une version : cherche d'abord, puis utilise l'URL trouvee.
+- Cite les sources [1], [2] dans le champ "answer" de "final" quand tu t'appuies sur une page.
+"""
+
+
+def work_system(web=False):
+    if web:
+        return WORK_SYSTEM + WORK_WEB_ADDON
+    return WORK_SYSTEM + "\nAucune action web n'est disponible pour ce tour (bouton Web desactive)."
+
 
 def parse_json_obj(text):
     if not text:
@@ -3572,9 +3588,10 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
          reasoning=clean_text("".join(reasoning), 600) or None)
 
 
-def work_state(question, transcript, remaining, ws):
+def work_state(question, transcript, remaining, ws, web=False):
     lines = [f"DOSSIER OUVERT : {ws['path']}",
-             f"COMMANDES AUTORISEES : {'oui' if ws['allow_run'] else 'non'}", "",
+             f"COMMANDES AUTORISEES : {'oui' if ws['allow_run'] else 'non'}",
+             f"RECHERCHE WEB AUTORISEE : {'oui' if web else 'non'}", "",
              "CONTENU DU DOSSIER :"]
     try:
         lines.append(tool_list("."))
@@ -3590,8 +3607,9 @@ def work_state(question, transcript, remaining, ws):
     return "\n".join(lines)
 
 
-def code_turn(text, conv, emit, cancelled, docs=None, images=None):
-    """Code : l'agent lit, ecrit et execute dans le dossier ouvert (avec accords)."""
+def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
+    """Code : l'agent lit, ecrit et execute dans le dossier ouvert (avec accords).
+    Avec web=True (bouton Web), il peut aussi chercher sur Internet et lire des pages."""
     if images:
         emit("notice", message="Les images ne sont analysees qu'en mode Chat ; "
                                "le mode Code travaille sur le texte des documents.")
@@ -3615,6 +3633,7 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None):
 
     emit("workspace", **ws)
     transcript = []
+    sources = []
     for round_index in range(MAX_STEPS):
         if cancelled.is_set():
             emit("cancelled")
@@ -3622,9 +3641,9 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None):
         step = emit_step(emit, "L'agent choisit la prochaine action", "think")
         try:
             decision, _ = llm_complete(
-                [{"role": "system", "content": WORK_SYSTEM},
+                [{"role": "system", "content": work_system(web)},
                  {"role": "user", "content": work_state(text, transcript,
-                                                       MAX_STEPS - round_index, ws)}],
+                                                       MAX_STEPS - round_index, ws, web=web)}],
                 temperature=0.15, max_tokens=2400)
         except Exception as exc:
             end_step(emit, step, str(exc)[:140], "failed")
@@ -3643,7 +3662,7 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None):
             for piece in re.findall(r".{1,90}\s*|\.{90,}", answer, re.S):
                 emit("delta", text=piece)
             end_step(emit, step, f"{len(answer)} caracteres")
-            emit("done", answer=answer, sources=[], reasoning=None)
+            emit("done", answer=answer, sources=take_sources(sources), reasoning=None)
             return
 
         out = ""
@@ -3680,6 +3699,84 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None):
             except Exception as exc:
                 out = f"Erreur : {exc}"
                 end_step(emit, step, str(exc)[:140], "failed")
+
+        elif action == "web":
+            query = str(parsed.get("query") or "").strip()
+            url = str(parsed.get("url") or "").strip()
+            if not web:
+                step = emit_step(emit, "Recherche web", "search")
+                out = ("Recherche web non activee pour ce tour. Demande a l'utilisateur "
+                       "d'activer le bouton Web puis de renvoyer sa demande.")
+                end_step(emit, step, "web desactive", "failed")
+            elif url:
+                step = emit_step(emit, "Lecture web : " + clean_text(url, 70), "read")
+                page = fetch_page(url) if url.lower().startswith(("http://", "https://")) else None
+                if page and page.get("chars", 0) >= MIN_PAGE_CHARS:
+                    source = {"id": len(sources) + 1, "title": page.get("title") or url,
+                              "url": url, "domain": up.urlsplit(url).netloc,
+                              "engines": ["page"], "snippet": "", "read": True}
+                    sources.append(source)
+                    emit("sources", sources=sources)
+                    out = (f"SOURCE [{source['id']}] {source['title']}\nURL : {url}\n"
+                           f"{page['text'][:SOURCE_CHARS]}")
+                    end_step(emit, step, f"{page['chars']} caracteres extraits")
+                else:
+                    out = ("Page illisible ou trop courte" +
+                           (" : " + FETCH_ERROR if FETCH_ERROR else "") +
+                           ". Essaie une autre URL ou une recherche (query).")
+                    end_step(emit, step, FETCH_ERROR or "page illisible", "failed")
+            elif query:
+                query = clean_query(query)[:160] or query[:160]
+                step = emit_step(emit, "Recherche web : " + query, "search")
+                log("recherche web [code] : " + query)
+                try:
+                    rows, per_engine = run_search([query], DEFAULT_ENGINES)
+                except Exception as exc:
+                    rows, per_engine = [], {}
+                    log("recherche web impossible : " + repr(exc))
+                wanted = [row for row in rows
+                          if not any(host in up.urlsplit(row["url"]).netloc.lower()
+                                     for host in SKIP_HOSTS)] or rows
+                fresh = []
+                for row in wanted:
+                    if len(sources) >= MAX_SOURCES or len(fresh) >= 3:
+                        break
+                    if any(item["url"] == row["url"] for item in sources):
+                        continue
+                    source = {"id": len(sources) + 1, "title": row["title"], "url": row["url"],
+                              "domain": up.urlsplit(row["url"]).netloc,
+                              "engines": row["engines"], "snippet": row["snippet"], "read": False}
+                    sources.append(source)
+                    fresh.append(source)
+                end_step(emit, step, f"{len(wanted)} resultats, {len(fresh)} retenus")
+                for source in fresh:
+                    if cancelled.is_set():
+                        emit("cancelled")
+                        return
+                    read_step = emit_step(emit, "Lecture : " + (source["domain"] or source["url"]), "read")
+                    page = fetch_page(source["url"])
+                    if page and page.get("chars", 0) >= MIN_PAGE_CHARS:
+                        source["read"] = True
+                        source["text"] = page["text"]
+                        end_step(emit, read_step, f"{page['chars']} caracteres extraits")
+                    else:
+                        end_step(emit, read_step, FETCH_ERROR or
+                                 ("page illisible" if not page else "page trop courte"), "failed")
+                    emit("sources", sources=sources)
+                emit("sources", sources=sources)
+                if not fresh:
+                    out = f"Aucun resultat web pour « {query} ». Essaie une autre requete."
+                else:
+                    lines = [f"RESULTATS WEB pour « {query} » (nous sommes le {today_fr()}) :"]
+                    for source in fresh:
+                        body = (source.get("text") or source.get("snippet") or "")[:SOURCE_CHARS]
+                        note = "" if source.get("text") else "(extrait de resultat : page non lue)\n"
+                        lines.append(f"[{source['id']}] {source['title']}\nURL : {source['url']}\n{note}{body}")
+                    out = "\n\n".join(lines)[: MAX_TOOL_CHARS * 2]
+            else:
+                step = emit_step(emit, "Recherche web", "search")
+                out = "Indique 'query' (recherche) ou 'url' (page a lire)."
+                end_step(emit, step, "requete vide", "failed")
 
         elif action == "write":
             rel = str(parsed.get("path") or "")
@@ -3723,14 +3820,15 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None):
         else:
             step = emit_step(emit, "Action invalide : " + (action or "?"), "tool")
             out = (f"Action inconnue : {action}. Actions valides : list, read, search, "
-                   "write, run, final.")
+                   "write, run, web, final.")
             end_step(emit, step, action[:60], "failed")
 
-        transcript.append(f"[{action}] {clean_text(out, MAX_TOOL_CHARS)}")
+        limit = MAX_TOOL_CHARS * 2 if action == "web" else MAX_TOOL_CHARS
+        transcript.append(f"[{action}] {clean_text(out, limit)}")
         transcript = transcript[-6:]
 
     emit("notice", message="Limite d'actions atteinte : l'agent s'arrete la.")
-    emit("done", answer="Limite d'actions atteinte.", sources=[], reasoning=None)
+    emit("done", answer="Limite d'actions atteinte.", sources=take_sources(sources), reasoning=None)
 
 
 def emit_step(emit, label, kind="tool"):
@@ -4263,7 +4361,7 @@ class Handler(BaseHTTPRequestHandler):
         if not text:
             text = "Analyse la piece jointe." if docs else "Decris cette image."
         mode = "code" if body.get("mode") == "code" else "chat"
-        web = bool(body.get("web")) and mode == "chat"
+        web = bool(body.get("web"))
         auto_web = False
         if not web and mode == "chat" and auto_web_wanted(text):
             web, auto_web = True, True
@@ -4320,7 +4418,7 @@ class Handler(BaseHTTPRequestHandler):
                 emit("notice", message="Question d'actualite : recherche web lancee "
                                        "automatiquement.")
             if mode == "code":
-                code_turn(text, conv, emit, cancelled, docs=docs, images=images)
+                code_turn(text, conv, emit, cancelled, docs=docs, images=images, web=web)
             else:
                 chat_turn(text, conv, mode, web, emit, cancelled, docs=docs, images=images)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -4342,7 +4440,7 @@ class Handler(BaseHTTPRequestHandler):
             if answer:
                 conv["messages"].append({
                     "role": "assistant", "content": answer, "steps": steps,
-                    "sources": take_sources(sources) if mode == "chat" else [],
+                    "sources": take_sources(sources),
                     "reasoning": clean_text("".join(reasoning_parts), 700) or None,
                 })
                 save_chat(conv)

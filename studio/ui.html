@@ -1149,7 +1149,7 @@ const I18N = {
     input_ph_chat: "Ask your question…",
     input_ph_code: "What should I do in the folder? (e.g. summarize the .txt files, create a note…)",
     mic_tip: "Dictate (local Whisper)", attach_tip: "Attach a document or image",
-    web_tip: "Search the web before answering", web: "Web", send_hint: "Enter to send",
+    web_tip: "Search the web before answering (Chat) or let the agent search the web (Code)", web: "Web", send_hint: "Enter to send",
     autosend_tip: "Send the message automatically when dictation is transcribed",
     footnote: "Models and data stay on this computer. The agent only reads and writes inside the open folder.",
     tab_app: "Application", live: "live", model_log: "model log", clear: "Clear",
@@ -1454,7 +1454,7 @@ const I18N = {
     input_ph_chat: "Pose ta question…",
     input_ph_code: "Que dois-je faire dans le dossier ? (ex. résume les .txt, crée une note…)",
     mic_tip: "Dicter (Whisper local)", attach_tip: "Joindre un document ou une image",
-    web_tip: "Chercher sur le web avant de répondre", web: "Web", send_hint: "Entrée pour envoyer",
+    web_tip: "Chercher sur le web avant de répondre (Chat) ou autoriser l'agent à chercher sur le web (Code)", web: "Web", send_hint: "Entrée pour envoyer",
     autosend_tip: "Envoyer le message tout seul quand la dictée est transcrite",
     footnote: "Modèles et données restent sur cet ordinateur. L'agent lit et écrit uniquement dans le dossier ouvert.",
     tab_app: "Application", live: "en direct", model_log: "journal du modèle", clear: "Effacer",
@@ -1759,7 +1759,7 @@ const I18N = {
     input_ph_chat: "Haz tu pregunta…",
     input_ph_code: "¿Qué hago en la carpeta? (p. ej., resume los .txt, crea una nota…)",
     mic_tip: "Dictar (Whisper local)", attach_tip: "Adjuntar un documento o una imagen",
-    web_tip: "Buscar en la web antes de responder", web: "Web", send_hint: "Intro para enviar",
+    web_tip: "Buscar en la web antes de responder (Chat) o permitir al agente buscar en la web (Código)", web: "Web", send_hint: "Intro para enviar",
     autosend_tip: "Enviar el mensaje solo cuando termine la transcripción",
     footnote: "Los modelos y los datos se quedan en este ordenador. El agente solo lee y escribe en la carpeta abierta.",
     tab_app: "Aplicación", live: "en vivo", model_log: "registro del modelo", clear: "Borrar",
@@ -2064,7 +2064,7 @@ const I18N = {
     input_ph_chat: "输入你的问题…",
     input_ph_code: "要在文件夹里做什么？（例如：汇总 .txt 文件、创建笔记……）",
     mic_tip: "语音输入（本地 Whisper）", attach_tip: "添加文档或图片",
-    web_tip: "回答前先搜索网页", web: "网页", send_hint: "按 Enter 发送",
+    web_tip: "回答前先搜索网页（聊天），或允许代理搜索网页（代码）", web: "网页", send_hint: "按 Enter 发送",
     autosend_tip: "语音转写完成后自动发送消息",
     footnote: "模型和数据都保存在这台电脑上。代理只会在打开的文件夹内读写。",
     tab_app: "应用", live: "实时", model_log: "模型日志", clear: "清空",
@@ -2815,7 +2815,7 @@ function setMode(mode, silent){
   state.mode = mode;
   el("modeChat").classList.toggle("on", mode === "chat");
   el("modeCode").classList.toggle("on", mode === "code");
-  el("web").style.display = mode === "chat" ? "" : "none";
+  el("web").style.display = "";
   el("input").placeholder = t(mode === "code" ? "input_ph_code" : "input_ph_chat");
   paintWorkspace();
   if (!silent && !state.chatId) renderEmpty();
