@@ -1,0 +1,3175 @@
+#!/usr/bin/env python3
+"""DebridAI - application locale (chat + code) avec modeles GGUF locaux.
+
+Un seul fichier serveur, sans framework : bibliotheque standard + requests/ddgs.
+L'application lance elle-meme llama-server sur le modele choisi et le remplace
+quand on change de modele dans l'interface.
+"""
+
+from __future__ import annotations
+
+import atexit
+import base64
+import html as htmllib
+import importlib.util
+import io
+import itertools
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse as up
+import webbrowser
+import zipfile
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import requests
+
+# --------------------------------------------------------------------------- #
+# Configuration
+# --------------------------------------------------------------------------- #
+
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+
+
+def _project_root(start):
+    """Dossier qui contient les .gguf (l'exe peut etre range dans studio\\)."""
+    for folder in [start, *list(start.parents)[:3]]:
+        if any(folder.glob("*.gguf")):
+            return folder
+    return start
+
+
+if FROZEN:
+    # DebridAI.exe : les modeles restent a cote de l'exe, les donnees
+    # (conversations, reglages) dans studio\data comme avec le .bat.
+    EXE_DIR = Path(sys.executable).resolve().parent
+    ROOT = _project_root(EXE_DIR)
+    APP_DIR = ROOT / "studio" if (ROOT / "studio").is_dir() else EXE_DIR
+else:
+    APP_DIR = Path(__file__).resolve().parent
+    ROOT = APP_DIR.parent
+
+DATA = APP_DIR / "data"
+CHATS_DIR = DATA / "chats"
+EXPORTS_DIR = DATA / "exports"
+SETTINGS_FILE = DATA / "settings.json"
+UI_FILE = (BUNDLE_DIR / "ui.html") if FROZEN else (APP_DIR / "ui.html")
+LLAMA_LOG = DATA / "llama.log"
+STUDIO_LOG = DATA / "studio.log"
+
+VERSION = "2026-12-07.14"
+PORT = int(os.environ.get("DEBRIDAI_PORT", "9950"))
+LLM_PORT = int(os.environ.get("DEBRIDAI_LLM_PORT", "9951"))
+# Serveur deja lance (ex. Start_Bonsai_25_27B_Heretic.bat) : on s'y connecte au
+# lieu d'en demarrer un autre (utile si la carte graphique est deja occupee).
+EXTERNAL_LLM = os.environ.get("DEBRIDAI_LLM_URL") or None
+LLM_URL = (EXTERNAL_LLM or f"http://127.0.0.1:{LLM_PORT}").rstrip("/")
+NGL = os.environ.get("DEBRIDAI_NGL", "99")
+
+# Build llama.cpp livre avec l'application (dossier autonome). L'ancien
+# emplacement a la racine du disque reste accepte s'il existe encore.
+BUNDLED_BIN = ROOT / "llama-prism"
+DEFAULT_BIN = Path(r"C:\llama-prism-b12128-d7b2896-bin-win-cuda-13.3-x64")
+# Second binaire, dedie aux modeles Qwen4 (arch qwen4exp : table PLE + MoE).
+QWEN4_BIN = ROOT / "llama-qwen4"
+SERVER_BAT = ROOT / "Start_Bonsai_25_27B_Heretic.bat"
+OPEN_BROWSER = os.environ.get("DEBRIDAI_NO_BROWSER") != "1"
+NO_AUTOLOAD = os.environ.get("DEBRIDAI_NO_AUTOLOAD") == "1"
+
+CTX = int(os.environ.get("DEBRIDAI_CTX", "32768"))
+MAX_STEPS = 12
+MAX_TOOL_CHARS = 2000
+MAX_FILE_BYTES = 400_000
+MAX_WRITE_CHARS = 60_000
+RUN_TIMEOUT = 120
+PAGE_CHARS = 6000
+MAX_SOURCES = 8
+
+STT_MODEL = os.environ.get("DEBRIDAI_STT_MODEL", "small")
+STT_LANG = os.environ.get("DEBRIDAI_STT_LANG", "fr")
+# Arret automatique de la dictee apres N secondes sans parole (0 = desactive).
+STT_SILENCE = float(os.environ.get("DEBRIDAI_STT_SILENCE", "2"))
+# Envoyer le message automatiquement des que la dictee est transcrite.
+STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
+STT_PROMPT = ("Discussion avec un assistant. Mots frequents : DebridAI, llama, modele, "
+              "dossier, fichier, dossier de travail, Python, Windows.")
+AUDIO_SUFFIX = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav",
+                "audio/x-wav": ".wav", "audio/mp4": ".m4a", "audio/mpeg": ".mp3",
+                "audio/flac": ".flac"}
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+HEADERS = {"User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
+ENGINES = {"google": "Google", "bing": "Bing", "duckduckgo": "DuckDuckGo", "yahoo": "Yahoo"}
+DEFAULT_ENGINES = ["google", "bing"]
+# Moteurs ajoutes par l'utilisateur : {"id": ..., "name": ..., "url" | "backend": ...}.
+CUSTOM_ENGINES = []
+CUSTOM_MAP = {}
+# Backends interroges seulement quand les moteurs choisis ne rendent rien.
+FALLBACK_BACKENDS = ("yahoo", "mullvad_google", "mullvad_brave")
+EXTRA_LABELS = {"mullvad_google": "Google (Mullvad)", "mullvad_brave": "Brave (Mullvad)"}
+
+
+def engine_label(engine):
+    spec = CUSTOM_MAP.get(engine)
+    if spec:
+        return spec["name"]
+    return ENGINES.get(engine) or EXTRA_LABELS.get(engine) or engine
+
+
+def engine_choices():
+    rows = [{"id": key, "label": label} for key, label in ENGINES.items()]
+    rows += [{"id": spec["id"], "label": spec["name"]} for spec in CUSTOM_ENGINES]
+    return rows
+# Budget de la reponse finale : le raisonnement compte dedans, il faut de la marge.
+MAX_ANSWER_TOKENS = 6000
+MIN_PAGE_CHARS = 400
+MONTHS_FR = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout",
+             "septembre", "octobre", "novembre", "decembre")
+
+
+def today_fr():
+    now = time.localtime()
+    return f"{now.tm_mday} {MONTHS_FR[now.tm_mon - 1]} {now.tm_year}"
+SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".idea",
+             "$RECYCLE.BIN", "System Volume Information"}
+
+for folder in (DATA, CHATS_DIR, EXPORTS_DIR):
+    folder.mkdir(parents=True, exist_ok=True)
+
+# Journal en memoire pour le terminal de l'interface (3 000 dernieres lignes).
+LOG_LINES = deque(maxlen=3000)
+LOG_LOCK = threading.Lock()
+LOG_SEQ = itertools.count(1)
+
+
+def log(message):
+    stamp = time.strftime("%H:%M:%S")
+    line = f"[{stamp}] {message}"
+    try:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+    except Exception:
+        pass
+    try:
+        with LOG_LOCK:
+            LOG_LINES.append({"seq": next(LOG_SEQ), "time": stamp, "text": str(message)})
+    except Exception:
+        pass
+    # Le .exe n'a pas de console : on garde une trace dans studio\data\studio.log.
+    try:
+        if STUDIO_LOG.exists() and STUDIO_LOG.stat().st_size > 1_500_000:
+            STUDIO_LOG.write_text("", encoding="utf-8")
+        with STUDIO_LOG.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except Exception:
+        pass
+
+
+# --------------------------------------------------------------------------- #
+# Reglages et conversations
+# --------------------------------------------------------------------------- #
+
+_settings_lock = threading.Lock()
+
+
+def read_settings():
+    try:
+        return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def write_settings(patch):
+    with _settings_lock:
+        data = read_settings()
+        data.update(patch)
+        SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2),
+                                 encoding="utf-8")
+        return data
+
+
+# Reglages modifiables depuis l'interface (settings.json), avec leurs valeurs
+# par defaut (variables d'environnement comprises).
+SETTING_DEFAULTS = {
+    "ctx": int(os.environ.get("DEBRIDAI_CTX", "32768")),
+    "ngl": int(os.environ.get("DEBRIDAI_NGL", "99")),
+    "autoload": os.environ.get("DEBRIDAI_NO_AUTOLOAD") != "1",
+    "engines": list(DEFAULT_ENGINES),
+    "max_sources": 8,
+    "page_chars": 6000,
+    "max_steps": 12,
+    "run_timeout": 120,
+    "stt_model": STT_MODEL,
+    "stt_lang": STT_LANG,
+    "stt_silence": STT_SILENCE,
+    "stt_autosend": STT_AUTOSEND,
+    "qwen4_ncmoe": int(os.environ.get("DEBRIDAI_QWEN4_NCMOE", "28")),
+    "reasoning_effort": os.environ.get("DEBRIDAI_REASONING_EFFORT", "medium"),
+    "custom_engines": [],
+    "reddit_client_id": "",
+    "reddit_secret": "",
+    "reddit_user": "",
+    "reddit_password": "",
+}
+CTX_CHOICES = [8192, 16384, 32768, 49152, 65536, 98304, 131072]
+STT_CHOICES = ["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"]
+STT_LANG_CHOICES = ["fr", "en", "auto"]
+
+
+def current_settings():
+    values = dict(SETTING_DEFAULTS)
+    stored = read_settings()
+    for key in SETTING_DEFAULTS:
+        if key in stored:
+            values[key] = stored[key]
+    return values
+
+
+def _clamp_int(value, minimum, maximum):
+    return max(minimum, min(maximum, int(float(value))))
+
+
+def clean_settings(patch):
+    """Valide un patch de reglages ; renvoie (valeurs, erreur)."""
+    values = current_settings()
+    clean = {}
+    try:
+        if "ctx" in patch:
+            wanted = _clamp_int(patch["ctx"], 4096, 131072)
+            clean["ctx"] = min(CTX_CHOICES, key=lambda choice: abs(choice - wanted))
+        if "ngl" in patch:
+            clean["ngl"] = _clamp_int(patch["ngl"], 0, 999)
+        if "autoload" in patch:
+            clean["autoload"] = bool(patch["autoload"])
+        if "max_sources" in patch:
+            clean["max_sources"] = _clamp_int(patch["max_sources"], 1, 12)
+        if "page_chars" in patch:
+            clean["page_chars"] = _clamp_int(patch["page_chars"], 1000, 20000)
+        if "max_steps" in patch:
+            clean["max_steps"] = _clamp_int(patch["max_steps"], 1, 30)
+        if "run_timeout" in patch:
+            clean["run_timeout"] = _clamp_int(patch["run_timeout"], 5, 900)
+        if "qwen4_ncmoe" in patch:
+            clean["qwen4_ncmoe"] = _clamp_int(patch["qwen4_ncmoe"], 0, 200)
+    except (TypeError, ValueError):
+        return None, "Valeur numerique invalide."
+    if "stt_model" in patch:
+        model = str(patch["stt_model"]).strip()
+        if model not in STT_CHOICES:
+            return None, "Modele de dictee inconnu."
+        clean["stt_model"] = model
+    if "stt_lang" in patch:
+        lang = str(patch["stt_lang"]).strip().lower()
+        if lang not in STT_LANG_CHOICES:
+            return None, "Langue de dictee inconnue."
+        clean["stt_lang"] = lang
+    if "stt_silence" in patch:
+        try:
+            seconds = round(float(patch["stt_silence"]) * 2) / 2
+        except (TypeError, ValueError):
+            return None, "Seuil de silence invalide."
+        clean["stt_silence"] = max(0.0, min(10.0, seconds))
+    if "stt_autosend" in patch:
+        clean["stt_autosend"] = bool(patch["stt_autosend"])
+    for key in ("reddit_client_id", "reddit_secret", "reddit_user", "reddit_password"):
+        if key in patch:
+            clean[key] = str(patch[key] or "").strip()[:200]
+    if "reasoning_effort" in patch:
+        effort = str(patch["reasoning_effort"]).strip().lower()
+        if effort not in ("low", "medium", "high"):
+            return None, "Effort de raisonnement inconnu."
+        clean["reasoning_effort"] = effort
+    if "custom_engines" in patch:
+        raw = patch["custom_engines"] if isinstance(patch["custom_engines"], list) else []
+        specs, seen = [], set(ENGINES)
+        for item in raw[:8]:
+            if not isinstance(item, dict):
+                return None, "Moteur personnalise invalide."
+            name = clean_text(item.get("name"), 40)
+            target = str(item.get("target") or item.get("url") or item.get("backend") or "").strip()
+            if not name:
+                continue
+            ident = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24] or "moteur"
+            base, counter = ident, 2
+            while ident in seen:
+                ident = f"{base}{counter}"
+                counter += 1
+            seen.add(ident)
+            if target.startswith(("http://", "https://")):
+                if "{query}" not in target:
+                    return None, f"Moteur « {name} » : l'URL doit contenir {{query}}."
+                specs.append({"id": ident, "name": name, "url": target})
+            elif re.fullmatch(r"[a-z0-9-]{2,24}", target.lower()):
+                specs.append({"id": ident, "name": name, "backend": target.lower()})
+            else:
+                return None, (f"Moteur « {name} » : mets une URL contenant {{query}} "
+                              "ou un backend DuckDuckGo (brave, mojeek, yandex…).")
+        clean["custom_engines"] = specs
+    allowed = set(ENGINES) | {spec["id"] for spec in
+                              clean.get("custom_engines", values.get("custom_engines") or [])}
+    if "engines" in patch:
+        raw = patch["engines"] if isinstance(patch["engines"], list) else []
+        engines = [engine for engine in raw if engine in allowed]
+        if not engines:
+            return None, "Choisis au moins un moteur de recherche."
+        clean["engines"] = engines
+    if "custom_engines" in clean:
+        # Un moteur qu'on vient d'ajouter est actif tout de suite ; un moteur retire
+        # disparait de la liste des moteurs interroges.
+        previous = {spec["id"] for spec in (values.get("custom_engines") or [])}
+        engines = [engine for engine in (clean.get("engines") or values["engines"])
+                   if engine in allowed]
+        for spec in clean["custom_engines"]:
+            if spec["id"] not in previous and spec["id"] not in engines:
+                engines.append(spec["id"])
+        clean["engines"] = engines
+    if "model" in patch:
+        name = str(patch["model"])
+        if name and not any(model["name"] == name for model in find_models()):
+            return None, "Modele introuvable."
+        if name:
+            clean["model"] = name
+    values.update(clean)
+    return values, None
+
+
+def apply_settings(values=None):
+    """Reporte les reglages sur les variables utilisees a l'execution."""
+    global CTX, NGL, QWEN4_NCMOE, MAX_SOURCES, PAGE_CHARS, MAX_STEPS, RUN_TIMEOUT
+    global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
+    global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
+    global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
+    values = values or current_settings()
+    CTX = int(values["ctx"])
+    NGL = str(int(values["ngl"]))
+    QWEN4_NCMOE = int(values["qwen4_ncmoe"])
+    REASONING_EFFORT = str(values["reasoning_effort"])
+    CUSTOM_ENGINES = [dict(spec) for spec in (values.get("custom_engines") or [])]
+    CUSTOM_MAP = {spec["id"]: spec for spec in CUSTOM_ENGINES}
+    REDDIT_CLIENT_ID = str(values.get("reddit_client_id") or "")
+    REDDIT_SECRET = str(values.get("reddit_secret") or "")
+    REDDIT_USER = str(values.get("reddit_user") or "")
+    REDDIT_PASSWORD = str(values.get("reddit_password") or "")
+    MAX_SOURCES = int(values["max_sources"])
+    PAGE_CHARS = int(values["page_chars"])
+    MAX_STEPS = int(values["max_steps"])
+    RUN_TIMEOUT = int(values["run_timeout"])
+    if values["stt_model"] != STT_MODEL:
+        state = globals().get("_stt")
+        if state:
+            state["model"] = None
+    STT_MODEL = values["stt_model"]
+    STT_LANG = values["stt_lang"]
+    STT_SILENCE = float(values["stt_silence"])
+    STT_AUTOSEND = bool(values["stt_autosend"])
+    DEFAULT_ENGINES = list(values["engines"])
+    return values
+
+
+def should_autoload():
+    return not NO_AUTOLOAD and bool(current_settings().get("autoload", True))
+
+
+apply_settings()
+
+
+def chat_file(chat_id):
+    safe = re.sub(r"[^0-9A-Za-z_-]", "", str(chat_id or ""))[:60]
+    return CHATS_DIR / f"{safe}.json"
+
+
+def load_chat(chat_id):
+    path = chat_file(chat_id)
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def save_chat(conv):
+    conv["updated"] = time.time()
+    chat_file(conv["id"]).write_text(json.dumps(conv, ensure_ascii=False, indent=1),
+                                     encoding="utf-8")
+
+
+def new_chat_id():
+    return time.strftime("%Y%m%d-%H%M%S") + "-" + os.urandom(2).hex()
+
+
+def list_chats():
+    rows = []
+    for path in CHATS_DIR.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        messages = data.get("messages") or []
+        if not messages:
+            continue
+        rows.append({"id": data.get("id") or path.stem,
+                     "title": data.get("title") or "Conversation",
+                     "mode": data.get("mode") or "chat",
+                     "updated": data.get("updated") or 0,
+                     "count": len(messages)})
+    rows.sort(key=lambda r: r["updated"], reverse=True)
+    return rows[:80]
+
+
+# --------------------------------------------------------------------------- #
+# Export PDF d'une conversation
+# --------------------------------------------------------------------------- #
+
+PDF_FONTS = {}
+
+
+def pdf_fonts():
+    """Polices Windows (accents, guillemets) ; repli Helvetica/Courier."""
+    if PDF_FONTS:
+        return PDF_FONTS
+    from reportlab.lib.fonts import addMapping
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    PDF_FONTS.update({"body": "Helvetica", "bold": "Helvetica-Bold", "mono": "Courier"})
+    fonts_dir = Path(os.environ.get("WINDIR") or r"C:\Windows") / "Fonts"
+    wanted = [("SegoeUI", "segoeui.ttf", "body"), ("SegoeUI-Bold", "segoeuib.ttf", "bold"),
+              ("Consolas", "consola.ttf", "mono")]
+    full = True
+    for name, filename, slot in wanted:
+        candidate = fonts_dir / filename
+        if not candidate.exists():
+            full = False
+            continue
+        try:
+            pdfmetrics.registerFont(TTFont(name, str(candidate)))
+            PDF_FONTS[slot] = name
+        except Exception:
+            full = False
+    if full:
+        addMapping("SegoeUI", 0, 0, "SegoeUI")
+        addMapping("SegoeUI", 1, 0, "SegoeUI-Bold")
+        addMapping("SegoeUI", 0, 1, "SegoeUI")
+        addMapping("SegoeUI", 1, 1, "SegoeUI-Bold")
+    return PDF_FONTS
+
+
+def pdf_styles():
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+
+    fonts = pdf_fonts()
+    dark = colors.HexColor("#14181a")
+    grey = colors.HexColor("#5d6668")
+    return {
+        "h1": ParagraphStyle("h1", fontName=fonts["bold"], fontSize=17, leading=21,
+                             spaceAfter=4, textColor=dark),
+        "h2": ParagraphStyle("h2", fontName=fonts["bold"], fontSize=12.5, leading=16,
+                             spaceBefore=8, spaceAfter=4, textColor=dark),
+        "h3": ParagraphStyle("h3", fontName=fonts["bold"], fontSize=10.6, leading=14,
+                             spaceBefore=6, spaceAfter=3, textColor=dark),
+        "p": ParagraphStyle("p", fontName=fonts["body"], fontSize=9.8, leading=14.2,
+                            spaceAfter=4.5, textColor=dark),
+        "li": ParagraphStyle("li", fontName=fonts["body"], fontSize=9.8, leading=14,
+                             leftIndent=14, bulletIndent=4, bulletFontName=fonts["body"],
+                             spaceAfter=2, textColor=dark),
+        "quote": ParagraphStyle("quote", fontName=fonts["body"], fontSize=9.6, leading=13.8,
+                                leftIndent=12, textColor=grey),
+        "code": ParagraphStyle("code", fontName=fonts["mono"], fontSize=8.2, leading=10.8,
+                               backColor=colors.HexColor("#f2f4f3"), borderPadding=5,
+                               spaceBefore=2, spaceAfter=6,
+                               borderColor=colors.HexColor("#dde3e0"), borderWidth=0.4),
+        "who": ParagraphStyle("who", fontName=fonts["bold"], fontSize=8.4, leading=11,
+                              textColor=colors.HexColor("#2f6f4f"), spaceBefore=10,
+                              spaceAfter=3),
+        "meta": ParagraphStyle("meta", fontName=fonts["body"], fontSize=8.6, leading=11.5,
+                               textColor=grey),
+        "src": ParagraphStyle("src", fontName=fonts["body"], fontSize=8.2, leading=11,
+                              leftIndent=10, spaceAfter=1, textColor=grey, wordWrap="CJK"),
+        "cell": ParagraphStyle("cell", fontName=fonts["body"], fontSize=8.4, leading=11,
+                               textColor=dark),
+    }
+
+
+def md_inline(text):
+    """Markdown en ligne -> mini-HTML reportlab (code, gras, italique, liens)."""
+    from xml.sax.saxutils import escape
+
+    fonts = pdf_fonts()
+    out = escape(str(text or ""))
+    out = re.sub(r"`([^`]+)`",
+                 lambda m: '<font face="%s" size="8.6">%s</font>' % (fonts["mono"], m.group(1)),
+                 out)
+    out = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", out)
+    out = re.sub(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])", r"<i>\1</i>", out)
+    out = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+                 r'<link href="\2" color="#2f6f4f">\1</link>', out)
+    return out
+
+
+def md_story(text):
+    """Markdown simple -> flowables (titres, listes, code, citations, tableaux)."""
+    from reportlab.lib import colors
+    from reportlab.platypus import HRFlowable, Paragraph, Spacer, Table, TableStyle, XPreformatted
+    from xml.sax.saxutils import escape
+
+    st = pdf_styles()
+    story, table_rows, fence, quote = [], [], None, []
+
+    def flush_table():
+        if not table_rows:
+            return
+        if len(table_rows) >= 2:
+            width = max(len(row) for row in table_rows)
+            data = [[Paragraph(md_inline(cell), st["cell"])
+                     for cell in (row + [""] * (width - len(row)))] for row in table_rows]
+            grid = Table(data, hAlign="LEFT")
+            grid.setStyle(TableStyle([
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#d5dbd8")),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2ef")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(grid)
+            story.append(Spacer(1, 6))
+        else:
+            for row in table_rows:
+                story.append(Paragraph(md_inline(" | ".join(row)), st["p"]))
+        del table_rows[:]
+
+    def flush_quote():
+        if not quote:
+            return
+        body = "<br/>".join(md_inline(line) for line in quote)
+        story.append(Paragraph(body, st["quote"]))
+        story.append(Spacer(1, 4))
+        del quote[:]
+
+    for line in str(text or "").replace("\r\n", "\n").split("\n"):
+        stripped = line.strip()
+        if fence:
+            if stripped.startswith("```"):
+                story.append(XPreformatted(escape("\n".join(fence)), st["code"]))
+                del fence[:]
+                fence = None
+            else:
+                fence.append(line.rstrip())
+            continue
+        if stripped.startswith("```"):
+            flush_table()
+            flush_quote()
+            fence = []
+            continue
+        if stripped.startswith("|") and stripped.endswith("|"):
+            flush_quote()
+            row = [cell.strip() for cell in stripped.strip("|").split("|")]
+            if not all(re.fullmatch(r":?-{2,}:?", cell or "-") for cell in row):
+                table_rows.append(row)
+            continue
+        flush_table()
+        if stripped.startswith(">"):
+            quote.append(stripped.lstrip(">").strip())
+            continue
+        flush_quote()
+        if not stripped:
+            story.append(Spacer(1, 2))
+            continue
+        match = re.match(r"^(#{1,4})\s+(.*)$", stripped)
+        if match:
+            style = st["h2"] if len(match.group(1)) <= 2 else st["h3"]
+            story.append(Paragraph(md_inline(match.group(2)), style))
+            continue
+        if re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", stripped):
+            story.append(Spacer(1, 3))
+            story.append(HRFlowable(width="100%", color=colors.HexColor("#e2e7e4"),
+                                    thickness=0.6))
+            story.append(Spacer(1, 5))
+            continue
+        match = re.match(r"^\s*[-*+]\s+(.*)$", line)
+        if match:
+            story.append(Paragraph(md_inline(match.group(1)), st["li"], bulletText="•"))
+            continue
+        match = re.match(r"^\s*(\d+)[.)]\s+(.*)$", line)
+        if match:
+            story.append(Paragraph(md_inline(match.group(2)), st["li"],
+                                   bulletText=match.group(1) + "."))
+            continue
+        story.append(Paragraph(md_inline(stripped), st["p"]))
+
+    if fence:
+        story.append(XPreformatted(escape("\n".join(fence)), st["code"]))
+    flush_quote()
+    flush_table()
+    return story
+
+
+def pdf_safe_name(title):
+    cleaned = re.sub(r"[^0-9A-Za-zÀ-ÿ _'-]", "", str(title or "")).strip()
+    return (cleaned or "conversation")[:60]
+
+
+def conversation_pdf(conv):
+    """Ecrit la conversation dans studio\\data\\exports et renvoie le chemin."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
+    from xml.sax.saxutils import escape
+
+    st = pdf_styles()
+    fonts = pdf_fonts()
+    title = clean_text(conv.get("title") or "Conversation", 90)
+    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    target = EXPORTS_DIR / f"{pdf_safe_name(title)} {time.strftime('%Y-%m-%d %Hh%M')}.pdf"
+
+    def footer(canvas, document):
+        canvas.saveState()
+        canvas.setFont(fonts["body"], 7.6)
+        canvas.setFillColor(colors.HexColor("#8b9496"))
+        canvas.drawString(20 * mm, 9 * mm, "DebridAI")
+        canvas.drawRightString(A4[0] - 18 * mm, 9 * mm, f"page {document.page}")
+        canvas.restoreState()
+
+    doc = SimpleDocTemplate(str(target), pagesize=A4, title=title, author="DebridAI",
+                            leftMargin=20 * mm, rightMargin=18 * mm,
+                            topMargin=16 * mm, bottomMargin=18 * mm)
+    label = str(conv.get("model") or conv.get("label") or "")
+    subtitle = "DebridAI" + (" · " + label if label else "") + " · " + today_fr()
+    story = [Paragraph(escape(title), st["h1"]), Paragraph(escape(subtitle), st["meta"]),
+             Spacer(1, 5),
+             HRFlowable(width="100%", color=colors.HexColor("#d8dedb"), thickness=0.8),
+             Spacer(1, 8)]
+
+    for message in conv.get("messages") or []:
+        content = str(message.get("content") or "")
+        if message.get("role") == "user":
+            story.append(Paragraph("Vous", st["who"]))
+            body = "<br/>".join(md_inline(line) for line in content.split("\n"))
+            story.append(Paragraph(body or "(vide)", st["p"]))
+            files = [f.get("name") for f in message.get("attachments") or [] if f.get("name")]
+            if files:
+                story.append(Paragraph("Pièces jointes : " + escape(", ".join(files)), st["meta"]))
+            continue
+        story.append(Paragraph(escape("DebridAI" + (" · " + label if label else "")), st["who"]))
+        story.extend(md_story(content))
+        sources = message.get("sources") or []
+        if sources:
+            story.append(Spacer(1, 3))
+            for source in sources:
+                url = str(source.get("url") or "")
+                tag = "[%s] " % source.get("id") if source.get("id") else ""
+                # URL complete visible : le domaine seul ne permet pas de retrouver l'article.
+                story.append(Paragraph(
+                    escape(tag) + '<link href="%s" color="#2f6f4f">%s</link>'
+                    % (escape(url, {'"': "&quot;"}), escape(url)), st["src"]))
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return target
+
+
+def export_chat_pdf(chat_id):
+    conv = load_chat(chat_id)
+    if not conv or not conv.get("messages"):
+        raise ValueError("conversation introuvable")
+    target = conversation_pdf(conv)
+    log("export pdf : " + str(target))
+    opener = getattr(os, "startfile", None)
+    if opener:
+        try:
+            opener(str(target))
+        except Exception:
+            pass
+    return target
+
+
+# --------------------------------------------------------------------------- #
+# Modeles GGUF
+# --------------------------------------------------------------------------- #
+
+def parse_bat_bin():
+    """BIN_DIR declare dans le .bat du serveur (lecture seule)."""
+    try:
+        text = SERVER_BAT.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    match = re.search(r'set\s+"?BIN_DIR=([^"\r\n]+)"?', text, re.I)
+    return Path(match.group(1).strip()) if match else None
+
+
+def find_llama_bin():
+    env = os.environ.get("DEBRIDAI_LLAMA_BIN")
+    if env and Path(env).exists():
+        return Path(env)
+    candidates = [BUNDLED_BIN / "llama-server.exe", DEFAULT_BIN / "llama-server.exe"]
+    bat_bin = parse_bat_bin()
+    if bat_bin:
+        candidates.append(bat_bin / "llama-server.exe")
+    for path in ROOT.glob("**/llama-server.exe"):
+        if QWEN4_BIN in path.parents:
+            continue
+        candidates.append(path)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+_GGUF_CACHE = {}
+_GGUF_FIXED = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+
+
+def _gguf_str(handle):
+    import struct
+    raw = handle.read(8)
+    if len(raw) < 8:
+        return None
+    length = struct.unpack("<Q", raw)[0]
+    if length > 1_000_000:
+        return None
+    return handle.read(length).decode("utf-8", "replace")
+
+
+def _gguf_skip(handle, vtype):
+    """Saute une valeur GGUF sans la materialiser (types, tableaux)."""
+    import struct
+    size = _GGUF_FIXED.get(vtype)
+    if size:
+        handle.seek(size, 1)
+        return True
+    if vtype == 8:
+        raw = handle.read(8)
+        if len(raw) < 8:
+            return False
+        handle.seek(struct.unpack("<Q", raw)[0], 1)
+        return True
+    if vtype == 9:
+        raw = handle.read(12)
+        if len(raw) < 12:
+            return False
+        elem = struct.unpack("<I", raw[:4])[0]
+        count = struct.unpack("<Q", raw[4:])[0]
+        fixed = _GGUF_FIXED.get(elem)
+        if fixed:
+            handle.seek(fixed * count, 1)
+            return True
+        for _ in range(count):
+            if elem == 8:
+                raw = handle.read(8)
+                if len(raw) < 8:
+                    return False
+                handle.seek(struct.unpack("<Q", raw)[0], 1)
+            elif not _gguf_skip(handle, elem):
+                return False
+        return True
+    return False
+
+
+def gguf_arch(path):
+    """Architecture declaree dans l'en-tete GGUF, sans charger le modele."""
+    import struct
+    path = Path(path)
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = (str(path), stat.st_size, int(stat.st_mtime))
+    if key in _GGUF_CACHE:
+        return _GGUF_CACHE[key]
+    arch = None
+    try:
+        with open(path, "rb") as handle:
+            if handle.read(4) != b"GGUF":
+                raise ValueError("pas un GGUF")
+            struct.unpack("<I", handle.read(4))[0]
+            handle.read(16)  # nombre de tenseurs + nombre de paires cle/valeur
+            for _ in range(64):
+                name = _gguf_str(handle)
+                if not name:
+                    break
+                vtype = struct.unpack("<I", handle.read(4))[0]
+                if name == "general.architecture":
+                    arch = _gguf_str(handle) if vtype == 8 else None
+                    break
+                if not _gguf_skip(handle, vtype):
+                    break
+    except (OSError, ValueError, struct.error):
+        arch = None
+    _GGUF_CACHE[key] = arch
+    return arch
+
+
+def server_binary(model):
+    """Binaire adapte au modele : llama-qwen4 pour qwen4exp, sinon llama-prism."""
+    if model and (model.get("arch") or "") == "qwen4exp":
+        candidate = QWEN4_BIN / "llama-server.exe"
+        if candidate.is_file():
+            return candidate
+    return find_llama_bin()
+
+
+def human_size(size):
+    value = float(size)
+    for unit in ("o", "Ko", "Mo", "Go"):
+        if value < 1024 or unit == "Go":
+            return f"{value:.0f} {unit}" if unit == "o" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} Go"
+
+
+# GGUF en plusieurs fichiers : "...-00001-of-00002.gguf".
+SPLIT_PART = re.compile(r"-(\d{5})-of-(\d{5})$", re.I)
+
+
+def model_label(stem):
+    label = re.sub(r"^Ternary-", "", stem)
+    label = re.sub(r"^Bonsai-[\d.]+-\d+B-", "", label)
+    return label or stem
+
+
+def find_models():
+    """Modeles de chat : tous les .gguf sauf les projecteurs mmproj (vision)."""
+    folders = [ROOT]
+    extra = os.environ.get("DEBRIDAI_MODELS_DIR")
+    if extra:
+        folders += [Path(p) for p in extra.split(os.pathsep) if p.strip()]
+    files, seen = [], set()
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        for pattern in ("*.gguf", "*.GGUF", "models/*.gguf", "models/*/*.gguf"):
+            for path in folder.glob(pattern):
+                key = str(path.resolve()).lower()
+                if key in seen or "mmproj" in path.name.lower():
+                    continue
+                split = SPLIT_PART.search(path.stem)
+                if split and split.group(1) != "00001":
+                    # Seule la premiere partie represente le modele : les
+                    # suivantes sont chargees automatiquement par llama.cpp.
+                    continue
+                seen.add(key)
+                files.append(path)
+    models = []
+    for path in sorted(files, key=lambda p: p.stat().st_size, reverse=True):
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+        stem = path.stem
+        split = SPLIT_PART.search(stem)
+        if split:
+            # Taille affichee : celle de toutes les parties du modele.
+            base = stem[:split.start()]
+            for part in path.parent.glob(f"{base}-*-of-{split.group(2)}.gguf"):
+                if part == path:
+                    continue
+                try:
+                    size += part.stat().st_size
+                except OSError:
+                    pass
+            stem = SPLIT_PART.sub("", stem)
+        arch = gguf_arch(path) or ""
+        models.append({
+            "name": path.name,
+            "path": str(path),
+            "label": model_label(stem),
+            "size": size,
+            "size_h": human_size(size),
+            "mtp": bool(re.search(r"[-_.]mtp", path.name, re.I)),
+            "vision": bool(find_mmproj(path)),
+            "arch": arch,
+            "engine": "qwen4" if arch == "qwen4exp" else "llama",
+        })
+    return models
+
+
+def find_mmproj(model_path):
+    for candidate in model_path.parent.glob("*mmproj*.gguf"):
+        return candidate
+    return None
+
+
+def get_model(name=None):
+    models = find_models()
+    if not models:
+        return None
+    wanted = name or read_settings().get("model")
+    for model in models:
+        if model["name"] == wanted:
+            return model
+    return models[0]
+
+
+# --------------------------------------------------------------------------- #
+# Cycle de vie de llama-server
+# --------------------------------------------------------------------------- #
+
+LLM = {"state": "idle", "detail": "", "model": None, "proc": None,
+       "started": 0.0, "error": None, "alias": None}
+LLM_LOCK = threading.Lock()
+START_LOCK = threading.Lock()
+
+
+def port_open(port, timeout=0.3):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def llm_ready():
+    try:
+        return requests.get(f"{LLM_URL}/health", timeout=2).status_code == 200
+    except Exception:
+        return False
+
+
+def llm_model_ids():
+    try:
+        data = requests.get(f"{LLM_URL}/v1/models", timeout=3).json()
+        return [m.get("id") for m in (data.get("data") or []) if m.get("id")]
+    except Exception:
+        return []
+
+
+def llm_state():
+    with LLM_LOCK:
+        state = dict(LLM)
+    state.pop("proc", None)
+    state["ready"] = state["state"] == "ready" and llm_ready()
+    state["port"] = LLM_PORT
+    return state
+
+
+def stop_llm():
+    proc = LLM.get("proc")
+    with LLM_LOCK:
+        LLM["proc"] = None
+        LLM["state"] = "idle"
+        LLM["detail"] = ""
+    if proc and proc.poll() is None:
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                               capture_output=True, timeout=20)
+            else:
+                proc.terminate()
+        except Exception:
+            pass
+    # Laisse le port se liberer.
+    for _ in range(40):
+        if not port_open(LLM_PORT):
+            break
+        time.sleep(0.25)
+
+
+def build_command(binary, model, minimal=False):
+    alias = re.sub(r"[^a-z0-9]+", "-", model["label"].lower()).strip("-")[:48] or "debridai"
+    cmd = [str(binary), "-m", model["path"], "--alias", alias,
+           "-ngl", NGL, "-c", str(CTX), "--jinja",
+           "--host", "127.0.0.1", "--port", str(LLM_PORT)]
+    if (model.get("arch") or "") == "qwen4exp":
+        # Table PLE (embeddings n-gram, ~11 Go) lue a la demande sur le SSD,
+        # et couches MoE reparties : une partie des experts reste sur le CPU.
+        cmd += ["--load-mode", "mmap", "--lazy-mode", "on",
+                "--n-cpu-moe", str(QWEN4_NCMOE)]
+    mmproj = find_mmproj(Path(model["path"]))
+    if mmproj:
+        cmd += ["--mmproj", str(mmproj)]
+    if minimal:
+        return cmd, alias
+    cmd += ["--batch-size", "512", "-np", "1", "--flash-attn", "on",
+            "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.05",
+            "--repeat-penalty", "1.0", "--image-min-tokens", "1024"]
+    if model["mtp"]:
+        cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-min", "0",
+                "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.1"]
+    # Le gabarit Qwen4 n'accepte que xhigh/high/low/off (pas « medium »).
+    effort = REASONING_EFFORT
+    if (model.get("arch") or "") == "qwen4exp" and effort != "low":
+        effort = "high"
+    cmd += ["--reasoning", "on", "--reasoning-effort", effort]
+    return cmd, alias
+
+
+def spawn_llm(binary, model, minimal=False):
+    cmd, alias = build_command(binary, model, minimal)
+    LLAMA_LOG.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(LLAMA_LOG, "w", encoding="utf-8", errors="replace")
+    handle.write(" ".join(cmd) + "\n\n")
+    handle.flush()
+    flags = 0
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | \
+                getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    proc = subprocess.Popen(cmd, cwd=str(binary.parent), stdout=handle,
+                            stderr=subprocess.STDOUT, creationflags=flags,
+                            stdin=subprocess.DEVNULL)
+    handle.close()
+    with LLM_LOCK:
+        LLM.update({"proc": proc, "alias": alias, "model": model["name"],
+                    "started": time.time(), "error": None})
+    return proc, alias
+
+
+def llama_log_text(limit=400):
+    """Dernieres lignes du journal llama-server, pour le terminal."""
+    try:
+        text = LLAMA_LOG.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    rows = [row for row in text.splitlines() if row.strip()]
+    return "\n".join(rows[-limit:])[-20000:]
+
+
+def tail_log(lines=14):
+    try:
+        text = LLAMA_LOG.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    rows = [row for row in text.splitlines() if row.strip()]
+    return "\n".join(rows[-lines:])[-1200:]
+
+
+def start_model(name, reason="demande"):
+    """Demarre le modele demande (bloquant : a appeler dans un thread)."""
+    with START_LOCK:
+        return _start_model(name, reason)
+
+
+def _start_model(name, reason="demande"):
+    if EXTERNAL_LLM:
+        ready = llm_ready()
+        with LLM_LOCK:
+            LLM.update({"state": "ready" if ready else "error",
+                        "detail": "serveur externe", "model": name,
+                        "error": None if ready else f"Aucun serveur sur {LLM_URL}"})
+        return ready
+    model = get_model(name)
+    if not model:
+        with LLM_LOCK:
+            LLM.update({"state": "error", "error": "Aucun fichier .gguf trouve.",
+                        "detail": "aucun modele"})
+        return False
+    binary = server_binary(model)
+    if not binary:
+        with LLM_LOCK:
+            LLM.update({"state": "error", "detail": "llama-server introuvable",
+                        "error": "llama-server.exe introuvable (DEBRIDAI_LLAMA_BIN)."})
+        return False
+
+    with LLM_LOCK:
+        if LLM["proc"] is not None and LLM["model"] == model["name"] and llm_ready():
+            LLM.update({"state": "ready", "detail": model["label"]})
+            return True
+        LLM.update({"state": "loading", "detail": "arret du modele precedent",
+                    "model": model["name"], "error": None})
+
+    stop_llm()
+    with LLM_LOCK:
+        LLM.update({"state": "loading", "detail": "demarrage de llama-server",
+                    "model": model["name"], "started": time.time()})
+
+    log(f"chargement de {model['name']} ({reason})")
+    for attempt in ("normal", "minimal"):
+        proc, alias = spawn_llm(binary, model, minimal=(attempt == "minimal"))
+        deadline = time.time() + 300
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                break
+            if llm_ready():
+                with LLM_LOCK:
+                    LLM.update({"state": "ready", "detail": model["label"],
+                                "alias": alias, "started": time.time(), "error": None})
+                write_settings({"model": model["name"]})
+                log(f"modele pret : {model['name']}")
+                return True
+            time.sleep(1.0)
+            with LLM_LOCK:
+                if LLM["state"] == "loading":
+                    LLM["detail"] = "chargement du modele (%ds)" % int(time.time() - LLM["started"])
+        code = proc.poll()
+        stop_llm()
+        if attempt == "minimal":
+            hint = ""
+            for other in (9931, 9932, 9933):
+                if other == LLM_PORT or not port_open(other):
+                    continue
+                try:
+                    if requests.get(f"http://127.0.0.1:{other}/v1/models",
+                                    timeout=2).status_code == 200:
+                        hint = (f"\n\nUn autre serveur LLM repond deja sur le port {other} : "
+                                f"ferme sa fenetre pour liberer la carte graphique.")
+                        break
+                except Exception:
+                    continue
+            with LLM_LOCK:
+                LLM.update({"state": "error", "detail": "echec du chargement",
+                            "error": (f"llama-server s'est arrete (code {code}).\n\n"
+                                      + tail_log() + hint),
+                            "model": model["name"]})
+            log("echec du chargement du modele")
+            return False
+    return False
+
+
+def ensure_model():
+    """Le modele choisi est-il pret ? Sinon on le charge (bloquant)."""
+    if EXTERNAL_LLM:
+        return llm_ready()
+    with LLM_LOCK:
+        state = LLM["state"]
+        current = LLM["model"]
+    model = get_model()
+    if not model:
+        return False
+    if state == "ready" and current == model["name"] and llm_ready():
+        return True
+    if state == "loading" and current == model["name"]:
+        for _ in range(300):
+            if llm_ready():
+                return True
+            with LLM_LOCK:
+                if LLM["state"] == "error":
+                    return False
+            time.sleep(1.0)
+        return False
+    return start_model(model["name"], reason="premier message")
+
+
+def llm_name():
+    ids = llm_model_ids()
+    model = get_model()
+    if model and ids:
+        alias = re.sub(r"[^a-z0-9]+", "-", model["label"].lower()).strip("-")[:48]
+        if alias in ids:
+            return alias
+    return ids[0] if ids else (model["name"] if model else "local")
+
+
+def shutdown_llm():
+    stop_llm()
+
+
+atexit.register(shutdown_llm)
+
+
+# --------------------------------------------------------------------------- #
+# Client llama-server
+# --------------------------------------------------------------------------- #
+
+def strip_think(text):
+    text = re.sub(r"^\s* thinking\s*.*?</think>", "", text or "", flags=re.S)
+    return re.sub(r"^\s*</think>", "", text or "").strip()
+
+
+def llm_complete(messages, temperature=0.3, max_tokens=600):
+    payload = {"model": llm_name(), "messages": messages, "temperature": temperature,
+               "top_p": 0.95, "top_k": 20, "min_p": 0.05, "repeat_penalty": 1.0,
+               "max_tokens": max_tokens, "stream": False}
+    resp = requests.post(f"{LLM_URL}/v1/chat/completions", json=payload, timeout=(10, 600))
+    if resp.status_code != 200:
+        raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
+    # llama-server n'annonce pas de charset : decodage UTF-8 explicite.
+    data = json.loads(resp.content.decode("utf-8", "replace"))
+    message = data["choices"][0]["message"]
+    return strip_think(message.get("content") or ""), (message.get("reasoning_content") or "")
+
+
+def llm_stream(messages, on_delta, on_reasoning=None, temperature=0.6,
+               max_tokens=2400, cancelled=None, finish=None):
+    payload = {"model": llm_name(), "messages": messages, "temperature": temperature,
+               "top_p": 0.95, "top_k": 20, "min_p": 0.05, "repeat_penalty": 1.0,
+               "max_tokens": max_tokens, "stream": True}
+    chunks = []
+    with requests.post(f"{LLM_URL}/v1/chat/completions", json=payload,
+                       stream=True, timeout=(10, 900)) as resp:
+        if resp.status_code != 200:
+            raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
+        for raw in resp.iter_lines():
+            if cancelled is not None and cancelled.is_set():
+                break
+            if not raw:
+                continue
+            line = raw.decode("utf-8", "replace").strip()
+            if line.startswith("data:"):
+                line = line[5:].strip()
+            if line == "[DONE]":
+                break
+            try:
+                chunk = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(chunk, dict) and chunk.get("error"):
+                raise RuntimeError(str(chunk["error"])[:300])
+            for choice in chunk.get("choices") or []:
+                reason = choice.get("finish_reason")
+                if reason and finish is not None:
+                    finish["reason"] = reason
+                delta = choice.get("delta") or {}
+                if delta.get("reasoning_content") and on_reasoning:
+                    on_reasoning(delta["reasoning_content"])
+                piece = delta.get("content") or ""
+                if piece:
+                    chunks.append(piece)
+                    on_delta(piece)
+    return strip_think("".join(chunks))
+
+
+# Test de vitesse : requete fixe, sortie deterministe, timings de llama-server.
+BENCH_PROMPT = ("Recopie exactement ce texte, sans rien ajouter ni expliquer :\n"
+                "Le renard brun rapide saute par-dessus le chien paresseux. "
+                "Un test fixe mesure la vitesse de lecture et d'ecriture du modele local. "
+                "Les chiffres obtenus se comparent d'un jour a l'autre sur la meme machine.")
+
+
+def llm_benchmark(max_tokens=64):
+    payload = {"model": llm_name(),
+               "messages": [{"role": "user", "content": BENCH_PROMPT}],
+               "temperature": 0.0, "top_k": 1, "top_p": 1.0, "min_p": 0.0,
+               "seed": 42, "repeat_penalty": 1.0,
+               "max_tokens": max_tokens, "stream": False,
+               # Sans cache d'invite : la vitesse de lecture est mesuree a chaque test.
+               "cache_prompt": False}
+    started = time.time()
+    resp = requests.post(f"{LLM_URL}/v1/chat/completions", json=payload,
+                         timeout=(10, 300))
+    elapsed = time.time() - started
+    if resp.status_code != 200:
+        raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
+    data = json.loads(resp.content.decode("utf-8", "replace"))
+    timings = data.get("timings") or {}
+    usage = data.get("usage") or {}
+    prompt_n = int(timings.get("prompt_n") or usage.get("prompt_tokens") or 0)
+    reply_n = int(timings.get("predicted_n") or usage.get("completion_tokens") or 0)
+    prompt_tps = timings.get("prompt_per_second")
+    reply_tps = timings.get("predicted_per_second")
+    if not reply_tps and elapsed > 0 and reply_n:
+        # Serveur sans timings : vitesse moyenne sur la duree totale.
+        reply_tps = reply_n / elapsed
+    model = get_model()
+    return {"ok": True, "model": model["label"] if model else llm_name(),
+            "prompt_tokens": prompt_n, "reply_tokens": reply_n,
+            "prompt_tps": round(float(prompt_tps), 1) if prompt_tps else None,
+            "reply_tps": round(float(reply_tps), 1) if reply_tps else None,
+            "seconds": round(elapsed, 2)}
+
+
+# --------------------------------------------------------------------------- #
+# Recherche web + lecture de pages
+# --------------------------------------------------------------------------- #
+
+def clean_text(value, limit=None):
+    text = htmllib.unescape(re.sub(r"\s+", " ", str(value or ""))).strip()
+    return text[:limit] if limit else text
+
+
+JUNK_URL = re.compile(r"(bing\.com/aclick|googleadservices|doubleclick\.net|/aclk\?|"
+                      r"clickserve\.dartsearch|bing\.com/ck/a)", re.I)
+
+
+def norm_url(url):
+    try:
+        parts = up.urlsplit(url)
+    except ValueError:
+        return url
+    host = (parts.netloc or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    query = [(k, v) for k, v in up.parse_qsl(parts.query, keep_blank_values=True)
+             if not k.lower().startswith(("utm_", "fbclid", "gclid", "yclid", "igshid"))]
+    path = re.sub(r"/+$", "", parts.path) or "/"
+    return up.urlunsplit(("https", host, path, up.urlencode(query), ""))
+
+
+def ddgs_search(backend, query, limit=6):
+    try:
+        from ddgs import DDGS
+    except ImportError:
+        return []
+    try:
+        rows = DDGS(timeout=15).text(query, backend=backend, max_results=limit)
+    except Exception:
+        rows = []
+    found = []
+    for row in rows or []:
+        url = (row.get("href") or row.get("url") or "").strip()
+        if not url.startswith("http") or JUNK_URL.search(url):
+            continue
+        found.append({"title": clean_text(row.get("title"), 200) or url, "url": url,
+                      "snippet": clean_text(row.get("body"), 400), "engine": backend})
+    return found
+
+
+def custom_search(spec, query, limit=6):
+    """Moteur ajoute par l'utilisateur : backend DuckDuckGo ou URL contenant {query}."""
+    if spec.get("backend"):
+        return ddgs_search(spec["backend"], query, limit)
+    url = str(spec.get("url") or "").replace("{query}", up.quote_plus(query))
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=(8, 20))
+    except Exception:
+        return []
+    if resp.status_code >= 400:
+        return []
+    # Certains sites renvoient vers leur accueil au lieu des resultats (anti-robot) :
+    # sans ce garde-fou on lisait la page d'accueil et on prenait ses liens pour
+    # des resultats (cas d'ahmia.fi, qui redirige /search/ vers /).
+    if up.quote_plus(query) not in resp.url and not any(
+            key in resp.url for key in ("?q=", "&q=", "query=", "search=", "text=")):
+        return []
+    raw = resp.content[:2_000_000]
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", "replace")
+    found, rows = [], []
+    stripped = text.lstrip()
+    if stripped.startswith(("{", "[")):
+        try:
+            payload = json.loads(stripped)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            rows = payload.get("results") or payload.get("items") or []
+        elif isinstance(payload, list):
+            rows = payload
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        link = str(row.get("url") or row.get("href") or row.get("link") or "").strip()
+        if not link.startswith("http") or JUNK_URL.search(link):
+            continue
+        found.append({"title": clean_text(row.get("title") or row.get("name"), 200) or link,
+                      "url": link,
+                      "snippet": clean_text(row.get("content") or row.get("snippet") or
+                                            row.get("description"), 400),
+                      "engine": spec["id"]})
+        if len(found) >= limit:
+            break
+    if not found:
+        # Page HTML classique : on prend les liens sortants qui ressemblent a des resultats.
+        for match in re.finditer(r'<a\s[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+                                 text, re.I | re.S):
+            link = htmllib.unescape(match.group(1)).strip()
+            if not link.startswith("http") or JUNK_URL.search(link):
+                continue
+            if any(entry["url"] == link for entry in found):
+                continue
+            title = clean_text(re.sub(r"<[^>]+>", " ", match.group(2)), 200)
+            if len(title) < 6:
+                continue
+            found.append({"title": title, "url": link, "snippet": "", "engine": spec["id"]})
+            if len(found) >= limit:
+                break
+    return found
+
+
+def engine_search(engine, query, limit=6):
+    spec = CUSTOM_MAP.get(engine)
+    if spec:
+        return custom_search(spec, query, limit)
+    return ddgs_search(engine, query, limit)
+
+
+LEAD_IN = re.compile(r"^(?:(?:cherche(?:r)?\s+sur\s+(?:internet|le\s+web|le\s+net|google)|"
+                     r"sur\s+(?:internet|le\s+web|le\s+net)|"
+                     r"ok|okay|bon|alors|salut|hey|oui|non|merci|svp|stp|"
+                     r"fait(?:s)?[- ]moi|fais|peux[- ]tu|pouvez[- ]vous|je voudrais|je veux|"
+                     r"j'aimerais|donne[- ]moi|trouve[- ]moi|cherche(?:r)?|recherche|explique[- ]moi|"
+                     r"montre[- ]moi|dis[- ]moi)\b[\s,.!?:;-]*)", re.I)
+# Sites nommes dans la demande : on leur consacre une requete ciblee.
+SITE_HINTS = (("reddit", "site:reddit.com"), ("x.com", "site:x.com"),
+              ("twitter", "site:x.com"))
+# Pages qui ne rendent jamais de texte lisible (coquilles JavaScript, murs de login).
+SKIP_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com",
+              "facebook.com", "pinterest.")
+SOURCE_CHARS = 6000
+QUERY_STOPWORDS = {"le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "dans",
+                   "sur", "pour", "par", "avec", "et", "ou", "au", "aux", "en", "ce",
+                   "cet", "cette", "ces", "que", "qui", "quoi", "dont", "est", "sont",
+                   "a", "il", "elle", "on", "nous", "vous", "ils", "elles", "je", "tu",
+                   "mon", "ma", "mes", "leur", "leurs", "plus", "moins", "tres", "peu",
+                   "meme", "genre", "rapport", "pensent", "propos", "mais", "donc", "aussi",
+                   "car", "quand", "comment", "combien", "quel", "quelle", "quels", "quelles",
+                   "the", "of", "about", "what", "people", "think", "com"}
+
+
+def clean_query(text):
+    """Enleve les formules de politesse et la ponctuation d'une demande."""
+    value = clean_text(text)
+    for _ in range(4):
+        stripped = LEAD_IN.sub("", value).strip()
+        if stripped == value:
+            break
+        value = stripped
+    value = re.sub(r"\b(?:reddit|x)\.com\b", lambda m: m.group(0)[:-4], value, flags=re.I)
+    value = value.replace("«", "").replace("»", "").replace('"', "")
+    value = re.sub(r"[?!.]+", " ", value)
+    return clean_text(value)
+
+
+def keyword_query(text, limit=8):
+    """Requete resserree : mots porteurs seulement (repli quand tout rend 0)."""
+    cleaned = clean_query(text)
+    site = re.search(r"site:([a-z0-9.-]+)", cleaned, re.I)
+    cleaned = re.sub(r"site:[a-z0-9.-]+", " ", cleaned, flags=re.I)
+    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)?", cleaned.lower())
+    kept = [word for word in words if word not in QUERY_STOPWORDS
+            and (len(word) > 2 or (word.isdigit() and word != "0"))]
+    short = " ".join((kept or words)[:limit])
+    return f"{short} site:{site.group(1).lower()}".strip() if site else short
+
+
+def scoped_queries(text, queries):
+    """Ajoute une requete site: quand la demande nomme Reddit ou X."""
+    lowered = text.lower()
+    base = keyword_query(re.sub(r"\b(?:reddit|twitter|internet|web)(?:\.com)?\b|\bx\.com\b",
+                                " ", text, flags=re.I), 7)
+    base = base or clean_query(text)[:80]
+    year = today_fr().split()[-1]
+    base = f"{base} {year}".strip()
+    out = list(queries)
+    for token, site in SITE_HINTS:
+        if token in lowered and site not in " ".join(out):
+            out.append(f"{base} {site}")
+    return out[:3]
+
+
+def run_search(queries, engines):
+    """Croise requetes et moteurs, fusionne par URL, classe par consensus."""
+    queries = [q for q in queries if isinstance(q, str) and q.strip()][:3]
+    engines = [e for e in engines if e in ENGINES or e in CUSTOM_MAP] or list(DEFAULT_ENGINES)
+    jobs = [(q, e) for q in queries for e in engines]
+    rows, per_engine = [], {}
+    with ThreadPoolExecutor(max_workers=min(6, len(jobs) or 1)) as pool:
+        futures = {pool.submit(engine_search, e, q): (q, e) for q, e in jobs}
+        for future in futures:
+            query, engine = futures[future]
+            try:
+                found = future.result()
+            except Exception:
+                found = []
+            per_engine[engine] = per_engine.get(engine, 0) + len(found)
+            for rank, row in enumerate(found):
+                rows.append({"row": row, "rank": rank, "query": query})
+    # Un moteur muet (Google renvoie souvent 0 via DDGS) : on complete avec DuckDuckGo.
+    missing = [engine for engine in engines if not per_engine.get(engine)]
+    if missing:
+        for query in queries[:2]:
+            for rank, row in enumerate(engine_search("duckduckgo", query)):
+                rows.append({"row": row, "rank": rank, "query": query})
+                per_engine["duckduckgo"] = per_engine.get("duckduckgo", 0) + 1
+    # Rien du tout : reformulation en mots-cles et backends de secours.
+    if not rows:
+        for query in queries[:2]:
+            short = keyword_query(query)
+            for backend in FALLBACK_BACKENDS:
+                for rank, row in enumerate(engine_search(backend, short)):
+                    rows.append({"row": row, "rank": rank, "query": short})
+                    per_engine[backend] = per_engine.get(backend, 0) + 1
+    merged = {}
+    for item in rows:
+        key = norm_url(item["row"]["url"])
+        entry = merged.get(key)
+        if entry is None:
+            entry = {"title": item["row"]["title"], "url": item["row"]["url"],
+                     "snippet": item["row"]["snippet"], "engines": [], "score": 0.0}
+            merged[key] = entry
+        if item["row"]["engine"] not in entry["engines"]:
+            entry["engines"].append(item["row"]["engine"])
+        if len(item["row"]["snippet"]) > len(entry["snippet"]):
+            entry["snippet"] = item["row"]["snippet"]
+        entry["score"] += 1.0 / (item["rank"] + 3.0)
+    ordered = sorted(merged.values(), key=lambda e: -e["score"])[:MAX_SOURCES]
+    return ordered, per_engine
+
+
+class _Extract(HTMLParser):
+    VOID = {"br", "img", "hr", "meta", "link", "input", "source", "area", "base",
+            "col", "embed", "param", "track", "wbr"}
+    SKIP = {"script", "style", "noscript", "svg", "iframe", "object", "template",
+            "nav", "header", "footer", "aside", "form", "button", "select",
+            "textarea", "canvas", "dialog"}
+    BLOCK = {"p", "div", "br", "li", "ul", "ol", "tr", "td", "th", "h1", "h2", "h3",
+             "h4", "h5", "h6", "section", "article", "main", "blockquote", "pre",
+             "figure", "figcaption", "dt", "dd", "table", "hr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.all_parts, self.main_parts, self.title = [], [], ""
+        self._stack, self._skip, self._main, self._in_title = [], 0, 0, False
+
+    def _add(self, text):
+        self.all_parts.append(text)
+        if self._main > 0:
+            self.main_parts.append(text)
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in self.VOID:
+            if tag in ("br", "hr"):
+                self._add("\n")
+            return
+        self._stack.append(tag)
+        if tag in self.SKIP:
+            self._skip += 1
+        if tag in ("article", "main"):
+            self._main += 1
+        if tag == "title":
+            self._in_title = True
+        if tag in self.BLOCK:
+            self._add("\n")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in self.VOID or tag not in self._stack:
+            return
+        while self._stack:
+            current = self._stack.pop()
+            if current in self.SKIP:
+                self._skip = max(0, self._skip - 1)
+            if current in ("article", "main"):
+                self._main = max(0, self._main - 1)
+            if current == "title":
+                self._in_title = False
+            if current in self.BLOCK:
+                self._add("\n")
+            if current == tag:
+                break
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+        elif not self._skip and data.strip():
+            self._add(data)
+
+
+def tidy_text(raw):
+    lines, seen = [], set()
+    for chunk in raw.split("\n"):
+        line = re.sub(r"[ \t\u00a0\u200b]+", " ", chunk).strip()
+        if len(line) < 3 or line.lower() in seen:
+            continue
+        seen.add(line.lower())
+        lines.append(line)
+    return "\n".join(lines)
+
+
+FETCH_ERROR = ""
+# Reddit filtre l'empreinte TLS de python-requests : la page d'embed passe par curl.
+REDDIT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+             "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+REDDIT_TOKEN = {"value": None, "expires": 0.0}
+REDDIT_LOCK = threading.Lock()
+REDDIT_HOSTS = ("reddit.com", "redd.it")
+
+
+def is_reddit(url):
+    host = (up.urlsplit(url).netloc or "").lower().split(":")[0]
+    return any(host == name or host.endswith("." + name) for name in REDDIT_HOSTS)
+
+
+def reddit_token(force=False):
+    """Jeton OAuth Reddit (client seul, ou compte si un mot de passe est fourni)."""
+    if not REDDIT_CLIENT_ID or not REDDIT_SECRET:
+        return None, "identifiants d'application absents"
+    with REDDIT_LOCK:
+        if (not force and REDDIT_TOKEN["value"]
+                and REDDIT_TOKEN["expires"] > time.time() + 30):
+            return REDDIT_TOKEN["value"], None
+        data = {"grant_type": "client_credentials"}
+        if REDDIT_USER and REDDIT_PASSWORD:
+            data = {"grant_type": "password", "username": REDDIT_USER,
+                    "password": REDDIT_PASSWORD}
+        try:
+            resp = requests.post("https://www.reddit.com/api/v1/access_token",
+                                 auth=(REDDIT_CLIENT_ID, REDDIT_SECRET), data=data,
+                                 headers={"User-Agent": UA}, timeout=(8, 20))
+        except Exception as exc:
+            return None, f"reseau : {str(exc)[:120]}"
+        if resp.status_code != 200:
+            return None, f"jeton refuse (HTTP {resp.status_code}) : {resp.text[:120]}"
+        try:
+            payload = resp.json()
+        except ValueError:
+            return None, "reponse de jeton illisible"
+        token = payload.get("access_token")
+        if not token:
+            return None, "jeton absent de la reponse"
+        REDDIT_TOKEN["value"] = token
+        REDDIT_TOKEN["expires"] = time.time() + float(payload.get("expires_in") or 3600)
+        return token, None
+
+
+def reddit_api_url(url):
+    """URL reddit.com -> endpoint oauth.reddit.com correspondant, ou None."""
+    parts = up.urlsplit(url)
+    path = (parts.path or "").rstrip("/")
+    if path.endswith(".json"):
+        path = path[:-5]
+    if not path or path in ("/", ""):
+        return None
+    segments = [seg for seg in path.split("/") if seg]
+    if "comments" in segments:
+        index = segments.index("comments")
+        path = "/" + "/".join(segments[:index + 3])
+        return "https://oauth.reddit.com" + path + "?limit=100&depth=4&raw_json=1"
+    return "https://oauth.reddit.com" + path + "?limit=50&raw_json=1"
+
+
+def reddit_posts(node, depth=0):
+    lines = []
+    if depth > 3:
+        return lines
+    children = ((node or {}).get("data") or {}).get("children") or []
+    for child in children:
+        data = child.get("data") or {}
+        kind = child.get("kind")
+        if kind == "t3":
+            title = clean_text(data.get("title"), 300)
+            body = (data.get("selftext") or "").strip()
+            lines.append(f"# {title}" + ("\n" + body if body else ""))
+            if not body and data.get("url"):
+                lines.append(f"(lien : {data['url']})")
+        elif kind == "t1":
+            body = (data.get("body") or "").strip()
+            if body:
+                score = data.get("score") or 0
+                author = data.get("author") or "?"
+                lines.append(f"- [{score}] {author} : {body}")
+            replies = data.get("replies")
+            if isinstance(replies, dict):
+                lines.extend(reddit_posts(replies, depth + 1))
+    return lines
+
+
+def reddit_embed_url(url):
+    parts = up.urlsplit(url)
+    path = (parts.path or "").rstrip("/")
+    if path.endswith(".json"):
+        path = path[:-5]
+    if "/comments/" not in path:
+        return None
+    return "https://embed.reddit.com" + path + "/"
+
+
+def reddit_embed_read(url, max_chars=None):
+    """Fil Reddit anonyme via la page embed officielle (lue avec curl)."""
+    max_chars = PAGE_CHARS if max_chars is None else max_chars
+    embed = reddit_embed_url(url)
+    if not embed:
+        return None, "seuls les fils /comments/ sont lisibles sans identifiants"
+    try:
+        proc = subprocess.run(["curl", "-sS", "-L", "--max-time", "25",
+                               "-A", REDDIT_UA, embed],
+                              capture_output=True, timeout=40)
+    except (OSError, subprocess.SubprocessError):
+        return None, "curl indisponible"
+    if proc.returncode != 0:
+        return None, "curl a echoue"
+    raw = proc.stdout
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", "replace")
+    if "You've been blocked" in text or len(text) < 2000:
+        return None, "Reddit bloque la lecture anonyme"
+    parser = _Extract()
+    try:
+        parser.feed(text)
+    except Exception:
+        pass
+    main = tidy_text("".join(parser.main_parts))
+    body = main if len(main) > 600 else tidy_text("".join(parser.all_parts))
+    body = body.replace("\ufffd", "'")
+    if len(body) < 200:
+        return None, "page embed vide"
+    title = clean_text(parser.title, 200)
+    if not title or title.lower().startswith("reddit - the heart"):
+        slug = up.unquote((up.urlsplit(url).path or "").rstrip("/").rsplit("/", 1)[-1])
+        slug = slug.replace("_", " ").replace("-", " ").strip()
+        title = (slug[:1].upper() + slug[1:]) if slug else "Reddit"
+    return {"title": title, "text": body[:max_chars], "chars": len(body)}, None
+
+
+def reddit_read(url, max_chars=None):
+    """Contenu d'une page Reddit : API officielle si configuree, sinon page embed."""
+    max_chars = PAGE_CHARS if max_chars is None else max_chars
+    if not (REDDIT_CLIENT_ID and REDDIT_SECRET):
+        return reddit_embed_read(url, max_chars)
+    token, error = reddit_token()
+    if not token:
+        page, fallback_error = reddit_embed_read(url, max_chars)
+        return (page, None) if page else (None, error or fallback_error)
+    api = reddit_api_url(url)
+    if not api:
+        return None, "URL Reddit non reconnue"
+    headers = {"Authorization": "bearer " + token, "User-Agent": UA}
+    try:
+        resp = requests.get(api, headers=headers, timeout=(8, 25))
+        if resp.status_code in (401, 403):
+            token, error = reddit_token(force=True)
+            if not token:
+                return None, error
+            headers["Authorization"] = "bearer " + token
+            resp = requests.get(api, headers=headers, timeout=(8, 25))
+    except Exception as exc:
+        return None, f"reseau : {str(exc)[:120]}"
+    if resp.status_code != 200:
+        return None, f"API Reddit HTTP {resp.status_code}"
+    try:
+        payload = resp.json()
+    except ValueError:
+        return None, "reponse Reddit illisible"
+    nodes = payload if isinstance(payload, list) else [payload]
+    text = tidy_text("\n\n".join("\n".join(reddit_posts(node)) for node in nodes).strip())
+    if len(text) < 80:
+        return None, "contenu vide"
+    title = ""
+    for node in nodes:
+        for child in ((node or {}).get("data") or {}).get("children") or []:
+            if child.get("kind") == "t3":
+                title = clean_text((child.get("data") or {}).get("title"), 200)
+                break
+        if title:
+            break
+    return {"title": title, "text": text[:max_chars], "chars": len(text)}, None
+
+
+def reddit_probe(client_id, secret, user, password):
+    """Teste des identifiants Reddit sans les enregistrer."""
+    global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
+    if not client_id or not secret:
+        return {"ok": False, "error": "identifiant et secret requis"}
+    saved = (REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD,
+             dict(REDDIT_TOKEN))
+    try:
+        REDDIT_CLIENT_ID, REDDIT_SECRET = client_id, secret
+        REDDIT_USER, REDDIT_PASSWORD = user, password
+        REDDIT_TOKEN["value"], REDDIT_TOKEN["expires"] = None, 0.0
+        token, error = reddit_token(force=True)
+        if not token:
+            return {"ok": False, "error": error or "jeton refuse"}
+        page, error = reddit_read("https://www.reddit.com/r/LocalLLaMA/", 4000)
+        if page:
+            return {"ok": True, "chars": page["chars"], "apercu": page["text"][:280]}
+        return {"ok": False, "error": error or "lecture impossible"}
+    finally:
+        REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD = saved[:4]
+        REDDIT_TOKEN.update(saved[4])
+
+
+def fetch_page(url, max_chars=None):
+    """Texte lisible d'une page, ou None. UTF-8 d'abord, repli cp1252."""
+    global FETCH_ERROR
+    FETCH_ERROR = ""
+    max_chars = PAGE_CHARS if max_chars is None else max_chars
+    if is_reddit(url):
+        page, error = reddit_read(url, max_chars)
+        if page:
+            return page
+        FETCH_ERROR = "Reddit : " + (error or "illisible")
+        return None
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=(8, 25), allow_redirects=True)
+    except Exception:
+        return None
+    if resp.status_code >= 400:
+        return None
+    raw = resp.content[:3_000_000]
+    sample = raw[:4096].decode("latin-1", "replace")
+    match = re.search(r'charset=["\']?([\w.-]+)', sample, re.I)
+    encoding = match.group(1).lower() if match else ""
+    if encoding in ("", "iso-8859-1", "latin-1", "latin1", "us-ascii", "ascii",
+                    "windows-1252", "cp1252"):
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", "replace")
+    else:
+        try:
+            text = raw.decode(encoding, "replace")
+        except LookupError:
+            text = raw.decode("utf-8", "replace")
+    parser = _Extract()
+    try:
+        parser.feed(text)
+    except Exception:
+        pass
+    main = tidy_text("".join(parser.main_parts))
+    body = main if len(main) > 600 else tidy_text("".join(parser.all_parts))
+    if len(body) < 200:
+        return None
+    return {"title": clean_text(parser.title, 200), "text": body[:max_chars],
+            "chars": len(body)}
+
+
+# --------------------------------------------------------------------------- #
+# Dictee vocale (faster-whisper, CPU)
+# --------------------------------------------------------------------------- #
+
+_stt = {"model": None, "lock": threading.Lock()}
+
+
+def stt_python():
+    """Python du venv, ou faster-whisper est installe (cas du .exe)."""
+    env = os.environ.get("DEBRIDAI_STT_PYTHON")
+    if env and Path(env).is_file():
+        return Path(env)
+    for rel in ("Scripts/python.exe", "bin/python3"):
+        candidate = APP_DIR / ".venv" / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def stt_script():
+    for folder in (BUNDLE_DIR, APP_DIR):
+        path = folder / "stt_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def stt_status():
+    inprocess = importlib.util.find_spec("faster_whisper") is not None
+    delegated = stt_python() is not None and stt_script() is not None
+    return {"available": inprocess or delegated,
+            "engine": "local" if inprocess else ("venv" if delegated else ""),
+            "model": STT_MODEL, "lang": STT_LANG, "silence": STT_SILENCE,
+            "autosend": STT_AUTOSEND, "loaded": _stt["model"] is not None}
+
+
+def get_stt_model():
+    with _stt["lock"]:
+        if _stt["model"] is None:
+            # Import tardif (importlib) : le .exe reste leger ; la dictee
+            # fonctionne quand faster-whisper est installe (version .bat).
+            module = importlib.import_module("faster_whisper")
+            _stt["model"] = module.WhisperModel(STT_MODEL, device="cpu",
+                                               compute_type="int8")
+        return _stt["model"]
+
+
+def transcribe_audio(data, content_type):
+    base = (content_type or "").split(";")[0].strip().lower()
+    suffix = AUDIO_SUFFIX.get(base, ".webm")
+    fd, path = tempfile.mkstemp(suffix=suffix, prefix="debridai-")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        if importlib.util.find_spec("faster_whisper") is None:
+            return _transcribe_delegated(path)
+        model = get_stt_model()
+        segments, info = model.transcribe(path, language=STT_LANG, beam_size=1,
+                                          vad_filter=True, initial_prompt=STT_PROMPT,
+                                          condition_on_previous_text=False)
+        text = " ".join(segment.text.strip() for segment in segments).strip()
+        return text, getattr(info, "duration", 0.0)
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _transcribe_delegated(path):
+    """Dictee par le Python du venv : le .exe reste leger."""
+    python = stt_python()
+    script = stt_script()
+    if not python or not script:
+        raise RuntimeError("Dictee indisponible : lance une fois Start_DebridAI.bat "
+                           "(installation de faster-whisper), puis rouvre DebridAI.")
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run([str(python), str(script), path, STT_MODEL, STT_LANG,
+                               STT_PROMPT], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=600,
+                              env=env, creationflags=flags)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Dictee trop longue : reessaie avec un enregistrement plus court.") from exc
+    except OSError as exc:
+        raise RuntimeError(f"Dictee impossible : {exc}") from exc
+    if proc.returncode != 0:
+        lines = [line for line in (proc.stderr or proc.stdout or "").strip().splitlines()
+                 if line.strip()]
+        raise RuntimeError("Dictee impossible : " +
+                           (lines[-1] if lines else f"code {proc.returncode}"))
+    try:
+        payload = json.loads((proc.stdout or "").strip().splitlines()[-1])
+    except Exception as exc:
+        raise RuntimeError("Dictee : reponse illisible du moteur local.") from exc
+    return payload.get("text") or "", float(payload.get("duration") or 0.0)
+
+
+# --------------------------------------------------------------------------- #
+# Dossier de travail
+# --------------------------------------------------------------------------- #
+
+WORKSPACE_FILE = DATA / "workspace.json"
+_ws_lock = threading.Lock()
+
+
+def get_workspace():
+    try:
+        data = json.loads(WORKSPACE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    path = data.get("path")
+    if path and not Path(path).is_dir():
+        path = None
+    return {"path": path, "allow_run": bool(data.get("allow_run"))}
+
+
+def set_workspace(path, allow_run=None):
+    current = get_workspace()
+    if path:
+        raw = str(path).strip().strip('"').strip("'")
+        raw = os.path.expandvars(os.path.expanduser(raw))
+        try:
+            target = Path(raw).resolve()
+        except OSError as exc:
+            return {"ok": False, "error": f"chemin invalide : {exc}"}
+        if not target.is_dir():
+            return {"ok": False, "error": f"Dossier introuvable : {target}"}
+        path = str(target)
+    else:
+        # allow_run seul (case cochee) ne doit pas fermer le dossier ouvert.
+        path = current["path"] if allow_run is not None else None
+    allow = current["allow_run"] if allow_run is None else bool(allow_run)
+    with _ws_lock:
+        WORKSPACE_FILE.write_text(json.dumps({"path": path, "allow_run": allow},
+                                             ensure_ascii=False, indent=2),
+                                  encoding="utf-8")
+    return {"ok": True, "path": path, "allow_run": allow}
+
+
+def safe_path(rel):
+    ws = get_workspace()
+    if not ws["path"]:
+        raise ValueError("aucun dossier n'est ouvert")
+    root = Path(ws["path"]).resolve()
+    raw = str(rel or ".").strip().strip('"').strip("'")
+    target = (root / raw).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError("chemin en dehors du dossier ouvert : " + raw)
+    return target
+
+
+def decode_file(raw):
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", "replace")
+
+
+def tool_list(rel=".", limit=120):
+    target = safe_path(rel)
+    if target.is_file():
+        return f"{target.name} est un fichier : utilise read."
+    entries = sorted(target.iterdir(), key=lambda p: (p.is_file(), p.name.lower()))
+    if not entries:
+        return f"Le dossier {rel} est vide."
+    lines = []
+    for entry in entries[:limit]:
+        try:
+            if entry.is_dir():
+                lines.append(f"[dossier] {entry.name}/  ({sum(1 for _ in entry.iterdir())} elements)")
+            else:
+                lines.append(f"[fichier] {entry.name}  ({human_size(entry.stat().st_size)})")
+        except OSError:
+            lines.append(f"[illisible] {entry.name}")
+    if len(entries) > limit:
+        lines.append(f"... et {len(entries) - limit} autres entrees")
+    return "\n".join(lines)
+
+
+def tool_read(rel, start=1, count=160):
+    target = safe_path(rel)
+    if target.is_dir():
+        return "C'est un dossier : utilise list."
+    size = target.stat().st_size
+    if size > MAX_FILE_BYTES:
+        return f"Fichier trop gros ({human_size(size)}), limite {human_size(MAX_FILE_BYTES)}."
+    raw = target.read_bytes()
+    if b"\x00" in raw[:4096]:
+        return f"Fichier binaire ({human_size(size)}), non lisible en texte."
+    rows = decode_file(raw).splitlines()
+    start = max(1, int(start or 1))
+    count = max(1, min(400, int(count or 160)))
+    chunk = rows[start - 1:start - 1 + count]
+    if not chunk:
+        return f"{rel} ne contient que {len(rows)} lignes : rien a partir de la ligne {start}."
+    body = "\n".join(f"{index + start:>5}| {line}" for index, line in enumerate(chunk))
+    return f"{rel} : lignes {start} a {start + len(chunk) - 1} sur {len(rows)}\n{body}"
+
+
+def tool_search(pattern, glob="*", limit=60):
+    root = safe_path(".")
+    pattern = str(pattern or "").strip()
+    if not pattern:
+        return "Motif vide."
+    try:
+        regex = re.compile(pattern, re.I)
+    except re.error:
+        regex = re.compile(re.escape(pattern), re.I)
+    hits, scanned = [], 0
+    for path in root.rglob(glob or "*"):
+        if len(hits) >= limit or scanned >= 800:
+            break
+        if any(part in SKIP_DIRS for part in path.parts) or not path.is_file():
+            continue
+        scanned += 1
+        try:
+            if path.stat().st_size > 1_000_000:
+                continue
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw[:4096]:
+            continue
+        for number, line in enumerate(decode_file(raw).splitlines(), 1):
+            if regex.search(line):
+                hits.append(f"{path.relative_to(root)}:{number}: {line.strip()[:200]}")
+                if len(hits) >= limit:
+                    break
+    if not hits:
+        return f"Aucune ligne ne contient \"{pattern}\" (glob {glob}, {scanned} fichiers examines)."
+    return "\n".join(hits)
+
+
+def tool_write(rel, content):
+    target = safe_path(rel)
+    if target.is_dir():
+        return "C'est un dossier : indique un nom de fichier."
+    if len(content) > MAX_WRITE_CHARS:
+        return f"Contenu trop long ({len(content)} caracteres, limite {MAX_WRITE_CHARS})."
+    target.parent.mkdir(parents=True, exist_ok=True)
+    existed = target.exists()
+    data = content.encode("utf-8")
+    target.write_bytes(data)
+    return (f"{'Remplace' if existed else 'Cree'} : {rel} ({human_size(len(data))}, "
+            f"{len(content.splitlines())} lignes)")
+
+
+def tool_run(command):
+    ws = get_workspace()
+    if not ws["allow_run"]:
+        return "Les commandes ne sont pas autorisees : coche la case dans le panneau du dossier."
+    if not ws["path"]:
+        return "Aucun dossier ouvert."
+    try:
+        proc = subprocess.run(command, shell=True, cwd=ws["path"], timeout=RUN_TIMEOUT,
+                              capture_output=True)
+    except subprocess.TimeoutExpired:
+        return f"Commande interrompue apres {RUN_TIMEOUT} s."
+    except Exception as exc:
+        return f"Echec : {type(exc).__name__} : {exc}"
+    out = decode_file(proc.stdout + proc.stderr).strip()[:MAX_TOOL_CHARS]
+    return f"code de sortie {proc.returncode}\n{out or '(aucune sortie)'}"
+
+
+APPROVALS = {}
+APPROVAL_LOCK = threading.Lock()
+
+
+def request_approval(emit, kind, title, detail, cancelled, timeout=300):
+    token = f"ap-{int(time.time() * 1000)}-{threading.get_ident()}"
+    box = {"event": threading.Event(), "ok": False}
+    with APPROVAL_LOCK:
+        APPROVALS[token] = box
+    emit("approval", id=token, kind=kind, title=title, detail=detail)
+    deadline = time.time() + timeout
+    last_ping = 0.0
+    while time.time() < deadline:
+        if cancelled.is_set() or box["event"].wait(0.3):
+            break
+        # Un ping regulier detecte un client parti (l'ecriture echoue -> annulation),
+        # sinon l'agent attendrait l'accord jusqu'au bout du delai.
+        if time.time() - last_ping > 2:
+            last_ping = time.time()
+            emit("ping")
+    with APPROVAL_LOCK:
+        APPROVALS.pop(token, None)
+    return box["ok"]
+
+
+# --------------------------------------------------------------------------- #
+# Prompts
+# --------------------------------------------------------------------------- #
+
+CHAT_SYSTEM = """Tu es DebridAI, un assistant local qui tourne sur l'ordinateur de l'utilisateur.
+Tu reponds dans la langue de l'utilisateur (anglais par defaut), en markdown, de facon directe et concrete.
+- Va droit au but : la reponse d'abord, les details ensuite.
+- Utilise des listes courtes, du gras et des blocs de code quand c'est utile.
+- Si un contexte web est fourni, appuie-toi dessus et cite les sources sous la forme [1], [2].
+- Si une information manque, dis-le ; n'invente ni chiffre ni source.
+- Recopie les noms propres, les organismes et les adresses tels quels : ne les reformule pas et n'invente jamais une URL.
+- Respecte la quantite demandee : si on demande trois elements, donne-en trois.
+- Ne termine pas par une liste de sources : l'interface les affiche.
+- Reponds a la question posee, pas a cote : donne des noms et des faits concrets avant toute analyse.
+- Ne commente pas la qualite des sources ni les classements eux-memes, sauf si on te le demande.
+- Jamais de tableau sans ligne d'en-tetes : utilise une liste a la place."""
+
+QUERY_SYSTEM = """Tu prepares une recherche web. Reponds uniquement par un objet JSON :
+{"queries": ["requete 1", "requete 2"]}
+1 a 3 requetes courtes, precises, ecrites comme dans Google. Aucun autre texte."""
+
+WORK_SYSTEM = """Tu es un agent qui travaille dans un dossier de l'ordinateur de l'utilisateur.
+Tu ne discutes pas : tu decides de la prochaine action.
+Tu reponds TOUJOURS par un unique objet JSON, sans texte avant ni apres, sans balise de code.
+
+Actions disponibles :
+{"action": "list", "path": ".", "why": "..."}
+{"action": "read", "path": "notes.txt", "start": 1, "lines": 160, "why": "..."}
+{"action": "search", "pattern": "texte", "glob": "*.txt", "why": "..."}
+{"action": "write", "path": "resultat.md", "content": "...", "why": "..."}
+{"action": "run", "command": "commande", "why": "..."}
+{"action": "final", "answer": "..."}
+
+Regles :
+- Chemins relatifs au dossier ouvert, jamais absolus, jamais en dehors (pas de "..").
+- Avant d'ecrire : list puis read pour connaitre l'existant. N'invente jamais le contenu d'un fichier.
+- "content" d'un write remplace tout le fichier : mets le contenu complet et definitif.
+- write et run demandent l'accord de l'utilisateur : une seule action a la fois, et "why" explique en une phrase.
+- N'execute une commande que si c'est necessaire, et jamais destructive.
+- Termine par "final" des que la demande est satisfaite : reponse courte en francais, avec les chemins concernes.
+- Aucun texte hors du JSON."""
+
+
+def parse_json_obj(text):
+    if not text:
+        return None
+    raw = re.sub(r"```(?:json)?", "", text, flags=re.I)
+    decoder = json.JSONDecoder()
+    index = raw.find("{")
+    while index != -1:
+        try:
+            obj, _ = decoder.raw_decode(raw[index:])
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+        index = raw.find("{", index + 1)
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# Pieces jointes : documents (texte, PDF, DOCX) et images (vision du modele)
+# --------------------------------------------------------------------------- #
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+IMAGE_MIMES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp"}
+TEXT_EXTS = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".py",
+             ".js", ".ts", ".html", ".htm", ".css", ".xml", ".yaml", ".yml",
+             ".ini", ".bat", ".ps1", ".sh", ".sql", ".c", ".h", ".cpp",
+             ".java", ".rs", ".go"}
+DOC_EXTS = {".pdf", ".docx"}
+ATTACH_MAX_FILES = 6
+ATTACH_IMAGE_BYTES = 8 * 1024 * 1024
+ATTACH_DOC_BYTES = 16 * 1024 * 1024
+ATTACH_DOC_CHARS = 20000
+ATTACH_TOTAL_CHARS = 36000
+
+
+def _unpack_attachment(item):
+    if not isinstance(item, dict):
+        return None, "piece jointe invalide"
+    name = clean_text(Path(str(item.get("name") or "fichier")).name, 120) or "fichier"
+    mime = clean_text(item.get("mime"), 80).lower()
+    raw = str(item.get("data") or "").strip()
+    if raw.startswith("data:") and "," in raw:
+        raw = raw.split(",", 1)[1]
+    try:
+        blob = base64.b64decode(raw, validate=False)
+    except Exception:
+        return None, f"{name} : contenu illisible"
+    if not blob:
+        return None, f"{name} : fichier vide"
+    return {"name": name, "mime": mime, "blob": blob}, None
+
+
+def pdf_text(blob):
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise RuntimeError("lecture PDF indisponible : pip install pypdf")
+    reader = PdfReader(io.BytesIO(blob))
+    pages = []
+    for page in reader.pages:
+        try:
+            pages.append((page.extract_text() or "").strip())
+        except Exception:
+            pages.append("")
+    return "\n\n".join(page for page in pages if page)
+
+
+def docx_text(blob):
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        xml = archive.read("word/document.xml").decode("utf-8", "replace")
+    xml = re.sub(r"</w:p\s*>", "\n", xml)
+    xml = re.sub(r"</w:tab\s*>", "\t", xml)
+    return htmllib.unescape(re.sub(r"<[^>]+>", "", xml))
+
+
+def prepare_attachments(items):
+    """Verifie les fichiers joints et renvoie (documents, images, erreurs)."""
+    docs, images, errors = [], [], []
+    for item in (items or [])[:ATTACH_MAX_FILES]:
+        packed, error = _unpack_attachment(item)
+        if error:
+            errors.append(error)
+            continue
+        name, mime, blob = packed["name"], packed["mime"], packed["blob"]
+        ext = Path(name).suffix.lower()
+        if mime.startswith("image/") or ext in IMAGE_EXTS:
+            if len(blob) > ATTACH_IMAGE_BYTES:
+                errors.append(f"{name} : image trop lourde (8 Mo max)")
+                continue
+            if not mime.startswith("image/"):
+                mime = IMAGE_MIMES.get(ext, "image/png")
+            images.append({"name": name, "kind": "image", "mime": mime,
+                           "b64": base64.b64encode(blob).decode("ascii")})
+            continue
+        if ext not in TEXT_EXTS and ext not in DOC_EXTS:
+            errors.append(f"{name} : format non pris en charge")
+            continue
+        if len(blob) > ATTACH_DOC_BYTES:
+            errors.append(f"{name} : fichier trop lourd (16 Mo max)")
+            continue
+        try:
+            if ext == ".pdf":
+                text = pdf_text(blob)
+            elif ext == ".docx":
+                text = docx_text(blob)
+            else:
+                try:
+                    text = blob.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = blob.decode("cp1252", "replace")
+        except Exception as exc:
+            errors.append(f"{name} : {clean_text(exc, 140)}")
+            continue
+        text = re.sub(r"\f", "\n", text).strip()
+        if not text:
+            errors.append(f"{name} : aucun texte extrait")
+            continue
+        docs.append({"name": name, "kind": "document", "chars": len(text),
+                     "text": text[:ATTACH_DOC_CHARS], "cut": len(text) > ATTACH_DOC_CHARS})
+
+    budget, kept = ATTACH_TOTAL_CHARS, []
+    for doc in docs:
+        if budget <= 0:
+            errors.append("document(s) ignore(s) : limite de contexte atteinte")
+            break
+        if len(doc["text"]) > budget:
+            doc["text"] = doc["text"][:budget]
+            doc["cut"] = True
+        budget -= len(doc["text"])
+        kept.append(doc)
+    return kept, images, errors
+
+
+def attachment_block(docs):
+    if not docs:
+        return ""
+    parts = ["PIECES JOINTES FOURNIES PAR L'UTILISATEUR :"]
+    for doc in docs:
+        note = " (extrait tronque)" if doc.get("cut") else ""
+        parts.append(f"=== {doc['name']} - {doc['chars']} caracteres{note} ===\n{doc['text']}")
+    parts.append("Appuie-toi sur ces documents pour repondre, et cite le nom du "
+                 "fichier quand tu t'en sers.")
+    return "\n\n".join(parts)
+
+
+def user_message(content, images):
+    """Message utilisateur au format OpenAI (texte + images pour la vision)."""
+    if not images:
+        return {"role": "user", "content": content}
+    parts = [{"type": "text", "text": content}]
+    for image in images:
+        parts.append({"type": "image_url",
+                      "image_url": {"url": f"data:{image['mime']};base64,{image['b64']}"}})
+    return {"role": "user", "content": parts}
+
+
+def model_vision():
+    model = get_model()
+    return bool(model and find_mmproj(Path(model["path"])))
+
+
+# --------------------------------------------------------------------------- #
+# Tours de conversation
+# --------------------------------------------------------------------------- #
+
+CANCEL = {}
+CANCEL_LOCK = threading.Lock()
+
+
+# Question d'actualite : la recherche web s'active toute seule.
+# Volontairement etroit : « aujourd'hui » ou « recemment » seuls declenchaient la
+# recherche pour des questions hors sujet (et faisaient attendre pour rien).
+NEWS_HINT = re.compile(
+    r"\b(?:actualit[ée]s?|actu|infos? du jour|derni[èe]res? (?:nouvelles|infos|actualit[ée]s)|"
+    r"cette semaine|ce mois[- ]ci|ces derniers jours|quoi de neuf|news|infos? r[ée]centes)\b",
+    re.I)
+
+
+def auto_web_wanted(text):
+    return bool(NEWS_HINT.search(str(text or "")))
+
+
+def history_content(message):
+    """Texte d'un tour precedent, pieces jointes comprises."""
+    content = str(message.get("content") or "")
+    for attachment in message.get("attachments") or []:
+        if attachment.get("text"):
+            content += f"\n\n[PIECE JOINTE : {attachment.get('name')}]\n{attachment['text']}"
+        elif attachment.get("kind") == "image":
+            content += f"\n[image jointe : {attachment.get('name')}]"
+    return content
+
+
+def trim_history(messages, limit=14, chars=60000):
+    kept, total = [], 0
+    for message in reversed(messages):
+        content = history_content(message)
+        if len(content) > 8000:
+            content = content[:8000] + "\n[...]"
+        total += len(content)
+        if len(kept) >= limit or total > chars:
+            break
+        kept.append({"role": message["role"], "content": content})
+    return list(reversed(kept))
+
+
+def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
+    """Chat : reponse directe, avec recherche web facultative."""
+    load_step = None
+    if not (LLM.get("state") == "ready" and llm_ready()):
+        load_step = emit_step(emit, "Chargement du modele local", "server")
+    if not ensure_model():
+        if load_step:
+            end_step(emit, load_step, "echec", "failed")
+        emit("error", message="Le modele n'a pas pu demarrer. " +
+             (LLM.get("error") or "Voir la console."))
+        return
+    if load_step:
+        end_step(emit, load_step, "modele pret")
+
+    if images and not model_vision():
+        emit("notice", message="Aucun fichier mmproj a cote de ce modele : "
+                               "l'image jointe ne sera pas analysee.")
+        images = []
+    attached = attachment_block(docs or [])
+
+    history = trim_history(conv["messages"][:-1])
+    sources = []
+    if web:
+        step = emit_step(emit, "Preparation de la recherche", "think")
+        queries = [clean_query(text)[:120] or text[:120]]
+        try:
+            reply, _ = llm_complete(
+                [{"role": "system", "content": QUERY_SYSTEM + "\nNous sommes le " + today_fr()
+                  + " : vise l'actualite la plus recente, pas les annees passees."},
+                 {"role": "user", "content": text}], temperature=0.2, max_tokens=200)
+            parsed = parse_json_obj(reply) or {}
+            found = [clean_query(q)[:140] for q in (parsed.get("queries") or [])
+                     if isinstance(q, str)]
+            queries = [q for q in found if len(q) > 2][:3] or queries
+        except Exception:
+            pass
+        queries = scoped_queries(text, queries)
+        end_step(emit, step, " | ".join(queries))
+
+        step = emit_step(emit, "Recherche : " + " | ".join(queries), "search")
+        log("recherche web : " + " | ".join(queries))
+        rows, per_engine = run_search(queries, DEFAULT_ENGINES)
+        end_step(emit, step, f"{len(rows)} resultats" +
+                 (" · " + ", ".join(f"{engine_label(k)} {v}" for k, v in per_engine.items())
+                  if per_engine else ""))
+        wanted = [row for row in rows
+                  if not any(host in up.urlsplit(row["url"]).netloc.lower()
+                             for host in SKIP_HOSTS)] or rows
+        for index, row in enumerate(wanted[:MAX_SOURCES], 1):
+            sources.append({"id": index, "title": row["title"], "url": row["url"],
+                            "domain": up.urlsplit(row["url"]).netloc,
+                            "engines": row["engines"], "snippet": row["snippet"], "read": False})
+        emit("sources", sources=sources)
+        if not sources:
+            emit("notice", message="Aucun resultat web : reponse avec les connaissances du modele.")
+
+        for source in sources[:5]:
+            if cancelled.is_set():
+                emit("cancelled")
+                return
+            step = emit_step(emit, "Lecture : " + (source["domain"] or source["url"]), "read")
+            page = fetch_page(source["url"])
+            if page and page["chars"] >= MIN_PAGE_CHARS:
+                source["read"] = True
+                source["text"] = page["text"]
+                end_step(emit, step, f"{page['chars']} caracteres extraits")
+            else:
+                end_step(emit, step, FETCH_ERROR or
+                         ("page illisible" if not page else "page trop courte"), "failed")
+            emit("sources", sources=sources)
+
+    user_content = text
+    if web and sources:
+        blocks = []
+        for source in sources:
+            body = (source.get("text") or source.get("snippet") or "")[:SOURCE_CHARS]
+            if not body:
+                continue
+            note = "" if source.get("text") else \
+                "(extrait de resultat de recherche : page non lue)\n"
+            blocks.append(f"[{source['id']}] {source['title']}\nURL : {source['url']}\n{note}{body}")
+        context = "\n\n---\n\n".join(blocks)
+        user_content = (
+            f"QUESTION :\n{text}\n\nSOURCES (nous sommes le {today_fr()}) :\n{context[:24000]}\n\n"
+            "Reponds maintenant. Commence par les elements concrets directement en rapport "
+            "avec la question (nom + une ligne chacun), puis les details. Cite les sources [n]. "
+            "Respecte le nombre demande par la question (trois si on demande trois) et n'ajoute "
+            "pas de liste bonus. Date l'evenement raconte, pas la date de publication de "
+            "l'article : la liste doit rester coherente avec les dates du texte. Recopie les noms "
+            "propres et les organismes exactement comme dans les sources, sans reformuler. "
+            "N'affirme un chiffre que si une source LUE le contient ; sinon ecris (non confirme). "
+            "Pas de tableau sans en-tetes, pas de commentaire sur les classements eux-memes.")
+    elif web:
+        user_content = (f"QUESTION :\n{text}\n\nAucune source exploitable n'a ete trouvee. "
+                        "Dis-le en une phrase, puis reponds avec tes connaissances.")
+
+    if attached:
+        user_content = (user_content + "\n\n" + attached).strip()
+
+    messages = [{"role": "system", "content": CHAT_SYSTEM}] + history + \
+               [user_message(user_content, images or [])]
+    step = emit_step(emit, "Redaction de la reponse", "write")
+    emit("answer_start")
+    reasoning = []
+    finish = {}
+    answer = llm_stream(messages, lambda piece: emit("delta", text=piece),
+                        on_reasoning=lambda piece: reasoning.append(piece),
+                        temperature=0.6, max_tokens=MAX_ANSWER_TOKENS, cancelled=cancelled,
+                        finish=finish)
+    end_step(emit, step, f"{len(answer)} caracteres")
+    if finish.get("reason") == "length":
+        emit("notice", message="Reponse coupee par la limite de tokens : elle est incomplete.")
+    emit("done", answer=answer, sources=take_sources(sources),
+         reasoning=clean_text("".join(reasoning), 600) or None)
+
+
+def work_state(question, transcript, remaining, ws):
+    lines = [f"DOSSIER OUVERT : {ws['path']}",
+             f"COMMANDES AUTORISEES : {'oui' if ws['allow_run'] else 'non'}", "",
+             "CONTENU DU DOSSIER :"]
+    try:
+        lines.append(tool_list("."))
+    except Exception as exc:
+        lines.append(f"(illisible : {exc})")
+    lines += ["", "DEMANDE DE L'UTILISATEUR :", question]
+    if transcript:
+        lines += ["", "CE QUE TU AS DEJA FAIT :"] + transcript
+    lines += ["", f"ACTIONS RESTANTES : {remaining}. Decide. Reponds en JSON."]
+    return "\n".join(lines)
+
+
+def code_turn(text, conv, emit, cancelled, docs=None, images=None):
+    """Code : l'agent lit, ecrit et execute dans le dossier ouvert (avec accords)."""
+    if images:
+        emit("notice", message="Les images ne sont analysees qu'en mode Chat ; "
+                               "le mode Code travaille sur le texte des documents.")
+    if docs:
+        text = (text + "\n\n" + attachment_block(docs)).strip()
+    ws = get_workspace()
+    if not ws["path"]:
+        emit("error", message="Aucun dossier ouvert : indique un chemin puis clique sur Ouvrir.")
+        return
+    load_step = None
+    if not (LLM.get("state") == "ready" and llm_ready()):
+        load_step = emit_step(emit, "Chargement du modele local", "server")
+    if not ensure_model():
+        if load_step:
+            end_step(emit, load_step, "echec", "failed")
+        emit("error", message="Le modele n'a pas pu demarrer. " +
+             (LLM.get("error") or "Voir la console."))
+        return
+    if load_step:
+        end_step(emit, load_step, "modele pret")
+
+    emit("workspace", **ws)
+    transcript = []
+    for round_index in range(MAX_STEPS):
+        if cancelled.is_set():
+            emit("cancelled")
+            return
+        step = emit_step(emit, "L'agent choisit la prochaine action", "think")
+        try:
+            decision, _ = llm_complete(
+                [{"role": "system", "content": WORK_SYSTEM},
+                 {"role": "user", "content": work_state(text, transcript,
+                                                       MAX_STEPS - round_index, ws)}],
+                temperature=0.15, max_tokens=2400)
+        except Exception as exc:
+            end_step(emit, step, str(exc)[:140], "failed")
+            raise
+        parsed = parse_json_obj(decision) or {}
+        action = str(parsed.get("action") or "").strip().lower()
+        why = clean_text(parsed.get("why"), 200)
+        end_step(emit, step, why or None)
+        log(f"[code] {action or 'aucune action'} " +
+            clean_text(parsed.get("path") or parsed.get("command") or "", 100))
+
+        if action in ("final", "answer", ""):
+            answer = strip_think(str(parsed.get("answer") or "")).strip() or "Termine."
+            step = emit_step(emit, "Redaction de la reponse", "write")
+            emit("answer_start")
+            for piece in re.findall(r".{1,90}\s*|\.{90,}", answer, re.S):
+                emit("delta", text=piece)
+            end_step(emit, step, f"{len(answer)} caracteres")
+            emit("done", answer=answer, sources=[], reasoning=None)
+            return
+
+        out = ""
+        if action == "list":
+            rel = str(parsed.get("path") or ".")
+            step = emit_step(emit, "Liste : " + rel, "tool")
+            try:
+                out = tool_list(rel)
+                end_step(emit, step, f"{len(out.splitlines())} entrees")
+            except Exception as exc:
+                out = f"Erreur : {exc}"
+                end_step(emit, step, str(exc)[:140], "failed")
+
+        elif action == "read":
+            rel = str(parsed.get("path") or "")
+            step = emit_step(emit, "Lecture : " + (rel or "(vide)"), "read")
+            if not rel:
+                out = "Indique un chemin de fichier."
+                end_step(emit, step, "chemin manquant", "failed")
+            else:
+                try:
+                    out = tool_read(rel, parsed.get("start") or 1, parsed.get("lines") or 160)
+                    end_step(emit, step, f"{len(out)} caracteres")
+                except Exception as exc:
+                    out = f"Erreur : {exc}"
+                    end_step(emit, step, str(exc)[:140], "failed")
+
+        elif action == "search":
+            motif = str(parsed.get("pattern") or "")
+            step = emit_step(emit, "Recherche : " + (motif or "(vide)"), "search")
+            try:
+                out = tool_search(motif, str(parsed.get("glob") or "*"))
+                end_step(emit, step, f"{len(out.splitlines())} ligne(s)")
+            except Exception as exc:
+                out = f"Erreur : {exc}"
+                end_step(emit, step, str(exc)[:140], "failed")
+
+        elif action == "write":
+            rel = str(parsed.get("path") or "")
+            content = str(parsed.get("content") or "")
+            step = emit_step(emit, "Ecriture : " + (rel or "(vide)"), "write")
+            if not rel:
+                out = "Indique un chemin de fichier."
+                end_step(emit, step, "chemin manquant", "failed")
+            else:
+                preview = content[:800] + ("\n…" if len(content) > 800 else "")
+                if not request_approval(emit, "write", f"Ecrire {rel} ?",
+                                        f"{len(content)} caracteres\n\n{preview}", cancelled):
+                    out = "L'utilisateur a refuse cette ecriture. Propose autre chose."
+                    end_step(emit, step, "refuse", "failed")
+                else:
+                    try:
+                        out = tool_write(rel, content)
+                        end_step(emit, step, out[:140])
+                        emit("files", workspace=get_workspace())
+                    except Exception as exc:
+                        out = f"Erreur : {exc}"
+                        end_step(emit, step, str(exc)[:140], "failed")
+
+        elif action == "run":
+            command = str(parsed.get("command") or "").strip()
+            step = emit_step(emit, "Commande : " + (command[:60] or "(vide)"), "tool")
+            if not command:
+                out = "Commande vide."
+                end_step(emit, step, "vide", "failed")
+            elif not ws["allow_run"]:
+                out = ("Les commandes ne sont pas autorisees : demande a l'utilisateur de cocher "
+                       "\"Autoriser les commandes\".")
+                end_step(emit, step, "non autorise", "failed")
+            elif not request_approval(emit, "run", "Executer cette commande ?", command, cancelled):
+                out = "L'utilisateur a refuse la commande."
+                end_step(emit, step, "refuse", "failed")
+            else:
+                out = tool_run(command)
+                end_step(emit, step, (out.splitlines() or ["execute"])[0][:140])
+
+        else:
+            step = emit_step(emit, "Action invalide : " + (action or "?"), "tool")
+            out = (f"Action inconnue : {action}. Actions valides : list, read, search, "
+                   "write, run, final.")
+            end_step(emit, step, action[:60], "failed")
+
+        transcript.append(f"[{action}] {clean_text(out, MAX_TOOL_CHARS)}")
+        transcript = transcript[-6:]
+
+    emit("notice", message="Limite d'actions atteinte : l'agent s'arrete la.")
+    emit("done", answer="Limite d'actions atteinte.", sources=[], reasoning=None)
+
+
+def emit_step(emit, label, kind="tool"):
+    token = f"st-{time.time_ns()}"
+    emit("step", id=token, label=label, state="run", kind=kind)
+    return token
+
+
+def end_step(emit, token, detail=None, state="done"):
+    emit("step", id=token, state=state, detail=detail)
+
+
+def take_sources(sources):
+    return [{"id": s["id"], "title": s["title"], "url": s["url"], "domain": s["domain"],
+             "engines": s["engines"], "read": s.get("read", False)} for s in sources]
+
+
+# --------------------------------------------------------------------------- #
+# Serveur HTTP
+# --------------------------------------------------------------------------- #
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "DebridAI/1.0"
+
+    def log_message(self, fmt, *args):
+        status = args[1] if len(args) > 1 else ""
+        if isinstance(status, str) and status.startswith(("4", "5")):
+            log("[http] " + (fmt % args))
+
+    # -- helpers ---------------------------------------------------------- #
+    def origin_allowed(self):
+        """Refuse les requetes venues d'une autre page (CSRF local, DNS rebinding).
+
+        Le Host doit etre celui du Studio ; si un Origin est present, il doit
+        etre le Studio ; et Sec-Fetch-Site (Chromium, WebView2) doit valoir
+        same-origin ou none. Les appels sans Origin ni Sec-Fetch-Site (curl,
+        scripts locaux) restent acceptes.
+        """
+        hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", f"[::1]:{PORT}"}
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host and host not in hosts:
+            return False
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin and origin not in {"http://" + name for name in hosts}:
+            return False
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site and site not in ("same-origin", "none"):
+            return False
+        return True
+
+    def deny_origin(self):
+        log(f"[http] requete refusee (origine) : {self.path}")
+        self.send_json({"error": "Requete refusee : origine non autorisee."}, 403)
+
+    def send_json(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(length) or b"{}")
+        except Exception:
+            return {}
+
+    def sse_open(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache, no-transform")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+    def sse(self, event, data):
+        frame = f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+        self.wfile.write(frame.encode("utf-8"))
+        self.wfile.flush()
+
+    # -- GET -------------------------------------------------------------- #
+    def do_GET(self):
+        if not self.origin_allowed():
+            self.deny_origin()
+            return
+        path = up.urlsplit(self.path).path
+        if path in ("/", "/index.html"):
+            try:
+                body = UI_FILE.read_bytes()
+            except OSError:
+                self.send_json({"error": "ui.html introuvable"}, 500)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/api/status":
+            model = get_model()
+            self.send_json({
+                "version": VERSION,
+                "models": [{k: v for k, v in m.items()} for m in find_models()],
+                "model": model["name"] if model else None,
+                "label": model["label"] if model else None,
+                "llm": llm_state(),
+                "workspace": get_workspace(),
+                "stt": stt_status(),
+                "bin": str(server_binary(model) or ""),
+                "ctx": CTX,
+                "external": EXTERNAL_LLM,
+            })
+            return
+
+        if path == "/api/logs":
+            query = up.parse_qs(up.urlsplit(self.path).query)
+            try:
+                after = int((query.get("after") or ["0"])[0])
+            except ValueError:
+                after = 0
+            with LOG_LOCK:
+                rows = [row for row in LOG_LINES if row["seq"] > after]
+                last = LOG_LINES[-1]["seq"] if LOG_LINES else after
+            payload = {"lines": rows, "last": last}
+            if (query.get("llama") or ["0"])[0] == "1":
+                payload["llama"] = llama_log_text()
+            self.send_json(payload)
+            return
+
+        if path == "/api/settings":
+            self.send_json({
+                "values": current_settings(),
+                "defaults": SETTING_DEFAULTS,
+                "choices": {"ctx": CTX_CHOICES, "stt_model": STT_CHOICES,
+                            "stt_lang": STT_LANG_CHOICES, "engines": engine_choices()},
+                "runtime": {
+                    "version": VERSION,
+                    "port": PORT,
+                    "llm_port": LLM_PORT,
+                    "external": EXTERNAL_LLM,
+                    "data_dir": str(DATA),
+                    "bin": str(server_binary(get_model()) or ""),
+                    "models": [m["label"] for m in find_models()],
+                    "model": (get_model() or {}).get("name"),
+                    "workspace": get_workspace(),
+                    "stt": stt_status(),
+                },
+            })
+            return
+
+        if path == "/api/chats":
+            self.send_json({"chats": list_chats()})
+            return
+
+        if path.startswith("/api/chats/"):
+            chat_id = path.rsplit("/", 1)[-1]
+            conv = load_chat(chat_id)
+            if not conv:
+                self.send_json({"error": "conversation introuvable"}, 404)
+                return
+            self.send_json(conv)
+            return
+
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
+        self.send_json({"error": "not found"}, 404)
+
+    # -- POST ------------------------------------------------------------- #
+    def do_POST(self):
+        if not self.origin_allowed():
+            self.deny_origin()
+            return
+        path = up.urlsplit(self.path).path
+        if path == "/api/chat":
+            self.handle_chat()
+            return
+        if path == "/api/model":
+            body = self.read_json()
+            name = body.get("model")
+            if not name:
+                self.send_json({"error": "modele manquant"}, 400)
+                return
+            model = get_model(name)
+            if not model:
+                self.send_json({"error": "modele inconnu"}, 404)
+                return
+            write_settings({"model": model["name"]})
+            threading.Thread(target=start_model, args=(model["name"], "interface"),
+                             daemon=True).start()
+            self.send_json({"ok": True, "model": model["name"]})
+            return
+        if path == "/api/unload":
+            self.handle_unload()
+            return
+        if path == "/api/stop":
+            body = self.read_json()
+            with CANCEL_LOCK:
+                event = CANCEL.get(body.get("chat_id"))
+            if event:
+                event.set()
+            self.send_json({"ok": bool(event)})
+            return
+        if path == "/api/benchmark":
+            body = self.read_json()
+            if not llm_ready():
+                self.send_json({"error": "Aucun modele charge : charge un modele avant le test."}, 409)
+                return
+            try:
+                max_tokens = _clamp_int(int(body.get("max_tokens") or 64), 16, 256)
+            except (TypeError, ValueError):
+                max_tokens = 64
+            try:
+                result = llm_benchmark(max_tokens)
+            except Exception as exc:
+                self.send_json({"error": "Test impossible : " + str(exc)}, 502)
+                return
+            log(f"test de vitesse : {result.get('reply_tps')} tok/s en generation, "
+                f"{result.get('prompt_tps')} tok/s en lecture")
+            self.send_json(result)
+            return
+        if path == "/api/reddit/test":
+            body = self.read_json()
+            result = reddit_probe(
+                str(body.get("reddit_client_id") or "").strip(),
+                str(body.get("reddit_secret") or "").strip(),
+                str(body.get("reddit_user") or "").strip(),
+                str(body.get("reddit_password") or ""))
+            self.send_json(result, 200 if result.get("ok") else 400)
+            return
+        if path == "/api/settings":
+            body = self.read_json()
+            before = current_settings()
+            values, error = clean_settings(body)
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            write_settings(values)
+            apply_settings(values)
+            workspace = get_workspace()
+            if "allow_run" in body:
+                workspace = set_workspace(None, bool(body["allow_run"]))
+            restart = (before["ctx"] != values["ctx"] or before["ngl"] != values["ngl"]
+                       or before["qwen4_ncmoe"] != values["qwen4_ncmoe"]
+                       or before["reasoning_effort"] != values["reasoning_effort"])
+            self.send_json({"ok": True, "values": values, "workspace": workspace,
+                            "restart_model": restart,
+                            "reload_stt": before["stt_model"] != values["stt_model"]})
+            return
+        if path == "/api/workspace":
+            body = self.read_json()
+            if "path" in body or "allow_run" in body:
+                result = set_workspace(body.get("path"), body.get("allow_run"))
+                self.send_json(result, 200 if result.get("ok") else 400)
+            else:
+                self.send_json(get_workspace())
+            return
+        if path == "/api/approve":
+            body = self.read_json()
+            with APPROVAL_LOCK:
+                box = APPROVALS.get(body.get("id"))
+            if box:
+                box["ok"] = bool(body.get("ok"))
+                box["event"].set()
+            self.send_json({"ok": bool(box)})
+            return
+        if path == "/api/chats":
+            body = self.read_json()
+            conv = load_chat(body.get("id"))
+            if not conv:
+                self.send_json({"error": "conversation introuvable"}, 404)
+                return
+            conv["title"] = clean_text(body.get("title") or conv.get("title"), 80)
+            save_chat(conv)
+            self.send_json({"ok": True, "title": conv["title"]})
+            return
+        if path == "/api/export/pdf":
+            body = self.read_json()
+            try:
+                target = export_chat_pdf(body.get("chat") or body.get("chat_id"))
+            except Exception as exc:
+                self.send_json({"error": "export impossible : " + str(exc)}, 400)
+                return
+            self.send_json({"ok": True, "path": str(target), "name": target.name})
+            return
+        if path == "/api/transcribe":
+            self.handle_transcribe()
+            return
+        self.send_json({"error": "not found"}, 404)
+
+    def do_DELETE(self):
+        if not self.origin_allowed():
+            self.deny_origin()
+            return
+        path = up.urlsplit(self.path).path
+        if path.startswith("/api/chats/"):
+            chat_id = path.rsplit("/", 1)[-1]
+            target = chat_file(chat_id)
+            if target.exists():
+                target.unlink()
+            self.send_json({"ok": True})
+            return
+        self.send_json({"error": "not found"}, 404)
+
+    # -- modele ----------------------------------------------------------- #
+    def handle_unload(self):
+        self.read_json()
+        if EXTERNAL_LLM:
+            self.send_json({"error": "Le modele est servi par un autre programme "
+                                     f"({LLM_URL}) : decharge-le depuis son interface."}, 409)
+            return
+        with LLM_LOCK:
+            state = LLM["state"]
+            proc = LLM["proc"]
+        if state == "loading":
+            self.send_json({"error": "Chargement en cours : attends que le modele "
+                                     "soit pret avant de le decharger."}, 409)
+            return
+        if proc is None and state == "idle":
+            self.send_json({"ok": True, "already": True, "llm": llm_state()})
+            return
+        stop_llm()
+        log("modele decharge (memoire liberee)")
+        self.send_json({"ok": True, "llm": llm_state()})
+
+    # -- dictee ----------------------------------------------------------- #
+    def handle_transcribe(self):
+        if not stt_status()["available"]:
+            self.send_json({"error": "Dictee indisponible : lance une fois Start_DebridAI.bat "
+                                     "(installation de faster-whisper), puis rouvre DebridAI."}, 503)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            self.send_json({"error": "audio vide"}, 400)
+            return
+        if length > 25 * 1024 * 1024:
+            self.send_json({"error": "audio trop long (25 Mo max)"}, 413)
+            return
+        data = self.rfile.read(length)
+        try:
+            text, duration = transcribe_audio(data, self.headers.get("Content-Type"))
+        except Exception as exc:
+            self.send_json({"error": f"{type(exc).__name__} : {exc}"}, 500)
+            return
+        log(f"dictee : {round(duration, 1)} s -> {len(text)} caracteres")
+        self.send_json({"text": text, "duration": round(duration, 2)})
+
+    # -- chat ------------------------------------------------------------- #
+    def handle_chat(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length > 60 * 1024 * 1024:
+            self.send_json({"error": "pieces jointes trop volumineuses (60 Mo max)"}, 413)
+            return
+        body = self.read_json()
+        text = (body.get("text") or "").strip()
+        raw_attachments = body.get("attachments")
+        docs, images, errors = prepare_attachments(
+            raw_attachments if isinstance(raw_attachments, list) else [])
+        if not text and not docs and not images:
+            self.send_json({"error": "; ".join(errors) or "message vide"}, 400)
+            return
+        if not text:
+            text = "Analyse la piece jointe." if docs else "Decris cette image."
+        mode = "code" if body.get("mode") == "code" else "chat"
+        web = bool(body.get("web")) and mode == "chat"
+        auto_web = False
+        if not web and mode == "chat" and auto_web_wanted(text):
+            web, auto_web = True, True
+        log(f"message [{mode}{' + web' if web else ''}] {len(text)} caracteres"
+            + (f", {len(docs)} document(s)" if docs else "")
+            + (f", {len(images)} image(s)" if images else ""))
+        stored = [{"name": doc["name"], "kind": "document", "chars": doc["chars"],
+                   "text": doc["text"]} for doc in docs] + \
+                 [{"name": image["name"], "kind": "image"} for image in images]
+
+        conv = load_chat(body.get("chat_id")) or {
+            "id": new_chat_id(), "title": clean_text(text, 70), "mode": mode,
+            "created": time.time(), "messages": [],
+        }
+        conv["messages"].append({"role": "user", "content": text, "attachments": stored})
+        conv["mode"] = mode
+        if len(conv["messages"]) == 1:
+            conv["title"] = clean_text(text, 70)
+        save_chat(conv)
+
+        chat_id = conv["id"]
+        cancelled = threading.Event()
+        with CANCEL_LOCK:
+            CANCEL[chat_id] = cancelled
+
+        steps, sources, answer_parts, reasoning_parts = [], [], [], []
+
+        def emit(event, **data):
+            try:
+                if event == "step":
+                    if data.get("state") == "run":
+                        steps.append({"id": data.get("id"), "label": data.get("label"),
+                                      "kind": data.get("kind"), "state": "run", "detail": ""})
+                    else:
+                        for item in steps:
+                            if item["id"] == data.get("id"):
+                                item["state"] = data.get("state") or "done"
+                                item["detail"] = data.get("detail") or ""
+                                break
+                elif event == "sources":
+                    sources[:] = data.get("sources") or []
+                elif event == "delta":
+                    answer_parts.append(data.get("text") or "")
+                self.sse(event, data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                cancelled.set()
+
+        try:
+            self.sse_open()
+            emit("chat", id=chat_id, title=conv["title"], mode=mode)
+            for message in errors:
+                emit("notice", message=message)
+            if auto_web:
+                emit("notice", message="Question d'actualite : recherche web lancee "
+                                       "automatiquement.")
+            if mode == "code":
+                code_turn(text, conv, emit, cancelled, docs=docs, images=images)
+            else:
+                chat_turn(text, conv, mode, web, emit, cancelled, docs=docs, images=images)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            cancelled.set()
+        except requests.exceptions.ConnectionError:
+            try:
+                emit("error", message="Serveur LLM injoignable. Le modele est-il toujours charge ?")
+            except Exception:
+                pass
+        except Exception as exc:
+            try:
+                emit("error", message=f"{type(exc).__name__} : {exc}")
+            except Exception:
+                pass
+        finally:
+            with CANCEL_LOCK:
+                CANCEL.pop(chat_id, None)
+            answer = "".join(answer_parts).strip()
+            if answer:
+                conv["messages"].append({
+                    "role": "assistant", "content": answer, "steps": steps,
+                    "sources": take_sources(sources) if mode == "chat" else [],
+                    "reasoning": clean_text("".join(reasoning_parts), 700) or None,
+                })
+                save_chat(conv)
+            self.close_connection = True
+
+
+class StudioServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+    daemon_threads = True
+
+
+def existing_app(url):
+    try:
+        resp = requests.get(url + "/api/status", timeout=(2, 3))
+        return resp.status_code == 200 and "version" in resp.json()
+    except Exception:
+        return False
+
+
+def main():
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+    url = f"http://127.0.0.1:{PORT}"
+    try:
+        httpd = StudioServer(("127.0.0.1", PORT), Handler)
+    except OSError:
+        if existing_app(url):
+            print("DebridAI tourne deja : " + url)
+            if OPEN_BROWSER:
+                webbrowser.open(url)
+                time.sleep(2)
+            return
+        print(f"[erreur] Port {PORT} deja utilise. Ferme l'autre programme ou change DEBRIDAI_PORT.")
+        input("\nEntree pour fermer...")
+        return
+
+    binary = find_llama_bin()
+    qwen4_binary = server_binary({"arch": "qwen4exp"})
+    models = find_models()
+    print("=" * 68)
+    print("  DebridAI - chat et code avec des modeles locaux")
+    print("=" * 68)
+    print(f"  Interface   : {url}")
+    print(f"  Modeles     : {len(models)} trouve(s)")
+    print(f"  llama-server: {binary or 'INTROUVABLE'}")
+    if qwen4_binary and qwen4_binary != binary:
+        print(f"  Qwen4       : {qwen4_binary}")
+    print(f"  Port LLM    : {LLM_PORT}")
+    print("  Ctrl+C pour arreter (le modele charge est decharge).")
+    print("=" * 68)
+    log(f"DebridAI {VERSION} demarre sur {url}")
+    log(f"{len(models)} modele(s) trouve(s), llama-server : {binary or 'introuvable'}")
+
+    model = get_model()
+    if model and server_binary(model) and should_autoload():
+        print(f"  Chargement de {model['label']} en arriere-plan...")
+        threading.Thread(target=start_model, args=(model["name"], "demarrage"),
+                         daemon=True).start()
+
+    if OPEN_BROWSER:
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nArret de DebridAI.")
+    finally:
+        stop_llm()
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()

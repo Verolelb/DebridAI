@@ -1,0 +1,59 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""PyInstaller : "DebridAI.exe" (fenetre native, fichier unique).
+
+Construit par ..\\Build_DebridAI_EXE.bat. L'exe se place a la racine du
+projet (a cote des .gguf) ; il reutilise studio\\data pour les conversations.
+"""
+
+from PyInstaller.utils.hooks import collect_data_files
+
+datas = [("ui.html", "."), ("assets/debridai.ico", "assets"), ("stt_worker.py", ".")]
+datas += collect_data_files("webview")
+datas += collect_data_files("pythonnet")
+datas += collect_data_files("clr_loader")
+
+hiddenimports = [
+    "webview.platforms.winforms",
+    "webview.platforms.edgechromium",
+    "clr",
+    "pythonnet",
+    "clr_loader",
+]
+
+# La dictee (faster-whisper) reste reservee a la version .bat : l'embarquer
+# ajouterait plusieurs centaines de Mo au .exe.
+excludes = [
+    "faster_whisper", "ctranslate2", "onnxruntime", "torch", "torchaudio",
+    "torchvision", "numpy", "tokenizers", "transformers", "huggingface_hub",
+    "av", "scipy", "pandas", "matplotlib", "PyQt5", "PyQt6", "PySide2",
+    "PySide6", "gtk", "cefpython3", "IPython", "pytest",
+]
+
+a = Analysis(
+    ["desktop.py"],
+    pathex=[],
+    binaries=[],
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=excludes,
+    noarchive=False,
+)
+
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name="DebridAI",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    icon="assets/debridai.ico",
+)

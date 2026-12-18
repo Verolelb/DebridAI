@@ -1,0 +1,2343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DebridAI</title>
+<style>
+  :root{
+    --bg:#0a0b0b; --side:#0c0d0e; --panel:#111213; --panel2:#151617;
+    --line:#1e2021; --line2:#282b2d;
+    --text:#eceeef; --muted:#9aa0a3; --dim:#6a7074;
+    --accent:#49d69b; --accent-dim:#1f6b4a; --warn:#e3b341; --err:#e2685c;
+    --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text); overflow:hidden;
+    font:14px/1.6 "Inter","Segoe UI",Roboto,system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  a{color:var(--accent)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#232628;border-radius:8px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  .app{display:grid;grid-template-columns:266px 1fr;height:100vh}
+
+  /* ------------------------- barre laterale ------------------------- */
+  .side{
+    background:var(--side); border-right:1px solid var(--line);
+    display:flex; flex-direction:column; min-height:0;
+  }
+  .brand{display:flex;align-items:center;gap:9px;padding:16px 14px 10px}
+  .brand .logo{
+    width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    background:linear-gradient(150deg,#1c6b4a,#0e2f22); border:1px solid #2c7d59;
+    font-size:14px;
+  }
+  .brand b{font-size:14px;letter-spacing:.2px;font-weight:600}
+  .brand span{color:var(--dim);font-size:12.5px}
+  .newbtn{
+    margin:6px 12px 12px;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);
+    background:var(--panel); display:flex;align-items:center;gap:8px;font-size:13px;
+    transition:.14s;
+  }
+  .newbtn:hover{background:var(--panel2);border-color:#35393b}
+  .newbtn kbd{
+    margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim);
+    border:1px solid var(--line2);border-radius:4px;padding:0 4px
+  }
+  .side-label{
+    font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);
+    padding:0 16px 6px;font-weight:600
+  }
+  .chats{flex:1;overflow-y:auto;padding:0 8px 8px;min-height:0}
+  .chat{
+    display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;
+    font-size:12.8px;color:#c9ced0;cursor:pointer;border:1px solid transparent;
+  }
+  .chat:hover{background:#141617}
+  .chat.on{background:#171a1b;border-color:var(--line2);color:#fff}
+  .chat .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat .tag{font-family:var(--mono);font-size:9.5px;color:var(--dim);
+    border:1px solid var(--line2);border-radius:4px;padding:0 3px}
+  .chat .x{opacity:0;color:var(--dim);font-size:13px;padding:0 2px;border-radius:4px}
+  .chat:hover .x{opacity:1}
+  .chat .x:hover{color:var(--err)}
+  .chats .none{color:var(--dim);font-size:12px;padding:6px 8px;font-style:italic}
+
+  .side-foot{border-top:1px solid var(--line);padding:10px 10px 12px;display:flex;flex-direction:column;gap:8px}
+  .side-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .side-card .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:6px;font-weight:600}
+  .wsrow{display:flex;gap:5px}
+  .wsrow input{
+    flex:1;min-width:0;background:#0e1011;border:1px solid var(--line2);border-radius:7px;
+    color:var(--text);font-family:var(--mono);font-size:11px;padding:5px 7px
+  }
+  .wsrow input:focus{outline:0;border-color:var(--accent-dim)}
+  .mini{
+    border:1px solid var(--line2);border-radius:7px;padding:4px 8px;font-size:11.5px;
+    background:#141617;color:#dfe3e4
+  }
+  .mini:hover{border-color:#3b4143}
+  .mini:disabled{opacity:.4;cursor:default}
+  .mini.pri{background:linear-gradient(150deg,#1d6f4c,#14503a);border-color:#2c8159;color:#eafff4}
+  .check{display:flex;align-items:center;gap:7px;font-size:11.8px;color:var(--muted);margin-top:7px;cursor:pointer}
+  .check input{accent-color:var(--accent);width:13px;height:13px}
+  .wspath{font-family:var(--mono);font-size:10.5px;color:#b9c2bd;word-break:break-all;line-height:1.35;margin-bottom:6px}
+  .muted{color:var(--dim)}
+
+  /* ---------------------------- principal ---------------------------- */
+  main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+  .top{
+    height:52px;flex:0 0 52px;display:flex;align-items:center;gap:10px;padding:0 14px;
+    border-bottom:1px solid var(--line);background:rgba(10,11,11,.86);backdrop-filter:blur(8px);
+    position:relative;z-index:5
+  }
+  .seg{display:flex;background:#0e1011;border:1px solid var(--line);border-radius:8px;padding:2px}
+  .seg button{padding:4px 11px;border-radius:6px;font-size:12.5px;color:var(--muted)}
+  .seg button.on{background:#1c1f20;color:#fff;box-shadow:0 1px 0 #ffffff0a inset}
+  .top .sp{flex:1}
+  select#model{
+    max-width:330px;background:#0e1011;color:#e6e9ea;border:1px solid var(--line2);
+    border-radius:8px;padding:5px 8px;font-size:12.5px;font-family:var(--mono)
+  }
+  select#model:focus{outline:0;border-color:var(--accent-dim)}
+  .pill{
+    display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);
+    border:1px solid var(--line);border-radius:999px;padding:3px 9px;background:#0e1011;
+    font-family:var(--mono);max-width:290px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+  }
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:0 0 7px}
+  .pill.ready .dot{background:var(--accent);box-shadow:0 0 8px #49d69b88}
+  .pill.loading .dot{background:var(--warn);animation:pulse 1.1s infinite}
+  .pill.error .dot{background:var(--err)}
+  @keyframes pulse{50%{opacity:.3}}
+  .ghost{
+    border:1px solid var(--line2);border-radius:8px;padding:5px 10px;font-size:12px;color:#cdd2d4
+  }
+  .ghost:hover{background:#151718}
+  .ghost:disabled{opacity:.35;cursor:default}
+  .ghost.ico{padding:4px 9px;font-size:13px;line-height:1.1}
+  .langsel{background:#0e1011;color:#cdd2d4;border:1px solid var(--line2);border-radius:8px;
+    padding:4px 6px;font-size:12px;cursor:pointer}
+  .langsel:hover{background:#151718}
+  .langsel:focus{outline:0;border-color:var(--accent-dim)}
+
+  .thread{flex:1;overflow-y:auto;padding:26px 0 8px;min-height:0}
+  .wrap{max-width:800px;margin:0 auto;padding:0 24px}
+
+  .empty{padding:16vh 0 0;text-align:center}
+  .empty .mark{
+    width:52px;height:52px;margin:0 auto 18px;border-radius:14px;display:grid;place-items:center;
+    font-size:24px;background:linear-gradient(150deg,#1b5f44,#0d2a1f);border:1px solid #2b7355
+  }
+  .empty h1{font-size:23px;font-weight:600;margin:0 0 6px;letter-spacing:-.2px}
+  .empty p{color:var(--dim);margin:0 0 22px;font-size:13.5px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  .chip{
+    border:1px solid var(--line2);background:var(--panel);border-radius:999px;
+    padding:6px 13px;font-size:12.5px;color:#cdd3d5;transition:.14s
+  }
+  .chip:hover{border-color:var(--accent-dim);background:#121a16;color:#eafff5}
+
+  .turn{margin-bottom:26px}
+  .turn.user{display:flex;justify-content:flex-end}
+  .turn.user .bubble{
+    max-width:78%;background:#1a1d1e;border:1px solid var(--line2);border-radius:14px 14px 4px 14px;
+    padding:9px 13px;white-space:pre-wrap;word-break:break-word;font-size:13.6px
+  }
+  .head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+  .avatar{
+    width:23px;height:23px;border-radius:7px;display:grid;place-items:center;font-size:11px;
+    font-weight:600;background:#132b22;border:1px solid #265b45;color:#8fe9bf
+  }
+  .head .who{font-size:12.6px;font-weight:600;letter-spacing:.1px}
+  .head .sub{font-size:11px;color:var(--dim);font-family:var(--mono);overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+  .head .acts{margin-left:auto;display:flex;gap:6px;opacity:0;transition:.15s}
+  .turn:hover .head .acts{opacity:1}
+  .head .acts button{color:var(--dim);font-size:11.5px;border:1px solid var(--line2);
+    border-radius:6px;padding:2px 7px}
+  .head .acts button:hover{color:#dfe4e6;border-color:#3a4042}
+
+  .steps{display:flex;flex-direction:column;gap:3px;margin:0 0 10px}
+  .step{
+    display:flex;align-items:flex-start;gap:8px;font-size:12.2px;color:#aab0b3;
+    padding:2px 0;min-width:0
+  }
+  .step .ico{width:13px;flex:0 0 13px;text-align:center;font-size:10px;color:var(--dim)}
+  .step.run .ico{color:var(--warn)}
+  .step.done .ico{color:var(--accent)}
+  .step.failed .ico{color:var(--err)}
+  .step .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .step .det{
+    color:var(--dim);font-size:11px;font-family:var(--mono);padding-left:6px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+  .spin{display:inline-block;width:8px;height:8px;border-radius:50%;
+    border:1.5px solid var(--warn);border-top-color:transparent;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .body{font-size:13.8px;line-height:1.68;word-wrap:break-word;overflow-wrap:anywhere}
+  .body > *:first-child{margin-top:0}
+  .body > *:last-child{margin-bottom:0}
+  .body p{margin:0 0 10px}
+  .body h1,.body h2,.body h3{margin:18px 0 8px;line-height:1.3;font-weight:600}
+  .body h1{font-size:18px} .body h2{font-size:16px} .body h3{font-size:14.5px}
+  .body ul,.body ol{margin:0 0 11px;padding-left:22px}
+  .body li{margin:3px 0}
+  .body code{font-family:var(--mono);font-size:12.2px;background:#191b1c;border:1px solid var(--line);
+    border-radius:5px;padding:1px 5px}
+  .body a{text-decoration:none;border-bottom:1px solid #2f6b52}
+  .body blockquote{margin:0 0 11px;padding:2px 0 2px 12px;border-left:2px solid var(--line2);color:#b9c0c2}
+  .body hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+  .body strong{color:#fff;font-weight:600}
+  .code{border:1px solid var(--line2);border-radius:10px;overflow:hidden;margin:0 0 12px;background:#0d0f10}
+  .code-h{display:flex;align-items:center;gap:8px;padding:5px 10px;background:#121415;
+    border-bottom:1px solid var(--line);font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+  .code-h button{margin-left:auto;font-size:10.5px;color:var(--dim);border:1px solid var(--line2);
+    border-radius:5px;padding:1px 6px}
+  .code-h button:hover{color:#e6e9ea}
+  .code pre{margin:0;padding:10px 12px;overflow-x:auto}
+  .code pre code{background:none;border:0;padding:0;font-size:12.2px;line-height:1.55}
+  .cursor::after{content:"▍";color:var(--accent);animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  .sources{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .src{
+    display:inline-flex;align-items:center;gap:6px;max-width:340px;text-decoration:none;
+    border:1px solid var(--line);border-radius:7px;padding:3px 8px;background:#0e1112;
+    font-size:11.5px;color:#b7bec0
+  }
+  .src:hover{border-color:var(--accent-dim);color:#e9f6ef}
+  .src b{color:var(--accent);font-family:var(--mono);font-weight:500;font-size:10.5px}
+  .src span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .approve{
+    border:1px solid #6a5628;border-left:3px solid var(--warn);background:#191610;
+    border-radius:10px;padding:10px 12px;margin:2px 0 10px
+  }
+  .approve .at{font-size:12.5px;color:#f0d9a8;margin-bottom:6px;font-weight:600}
+  .approve pre{
+    margin:0 0 9px;max-height:210px;overflow:auto;font-family:var(--mono);font-size:11.5px;
+    color:#d3e7dc;background:#0c100e;border:1px solid var(--line);border-radius:7px;
+    padding:8px;white-space:pre-wrap
+  }
+  .approve .ab{display:flex;gap:7px;align-items:center}
+  .approve .ab button{padding:4px 13px;font-size:12px}
+  .approve.done{opacity:.75}
+  .approve .state{font-size:11.5px;font-family:var(--mono);color:var(--muted)}
+
+  .notice{font-size:11.5px;color:var(--dim);font-style:italic;margin:0 0 8px}
+  .errbox{border:1px solid #6a3733;background:#1b1211;border-radius:9px;padding:9px 11px;
+    font-size:12.5px;color:#f0c1bc;white-space:pre-wrap;margin:0 0 10px}
+
+  /* ----------------------------- composer ---------------------------- */
+  .composer-wrap{flex:0 0 auto;padding:10px 24px 16px;background:linear-gradient(180deg,transparent,var(--bg) 40%)}
+  .composer{
+    max-width:800px;margin:0 auto;border:1px solid var(--line2);border-radius:14px;
+    background:#101213;box-shadow:0 8px 30px #00000055;padding:8px 10px 6px;
+    transition:border-color .15s
+  }
+  .composer:focus-within{border-color:#33403b}
+  .composer.drag-on{
+    border-color:var(--accent);background:#0f1a15;
+    box-shadow:0 0 0 2px #2f5f47 inset,0 8px 30px #00000055
+  }
+  #input{
+    width:100%;border:0;outline:0;resize:none;background:transparent;color:var(--text);
+    font:inherit;font-size:13.8px;line-height:1.55;padding:4px 4px 6px;max-height:220px
+  }
+  .composer-bar{display:flex;align-items:center;gap:8px;padding:2px 2px 0}
+  .cbtn{
+    display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);
+    border:1px solid var(--line2);border-radius:8px;padding:3px 8px
+  }
+  .cbtn:hover{color:#e6e9ea;border-color:#3a4042}
+  .files{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 4px}
+  .files:empty{display:none}
+  .fchip{
+    display:inline-flex;align-items:center;gap:6px;max-width:270px;font-size:11.5px;color:#cfd6d2;
+    border:1px solid var(--line2);border-radius:8px;background:#141617;padding:3px 6px
+  }
+  .fchip img{width:22px;height:22px;object-fit:cover;border-radius:5px;display:block}
+  .fchip .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fchip .s{color:var(--dim);font-family:var(--mono);font-size:10px}
+  .fchip .x{color:var(--dim);padding:0 2px;cursor:pointer}
+  .fchip .x:hover{color:var(--err)}
+  .turn.user .files{justify-content:flex-end;margin-bottom:5px}
+  .cbtn.rec{color:#ffd9d4;border-color:#6d3a34;background:#241514}
+  .cbtn.on{color:#0c1a13;background:var(--accent);border-color:var(--accent);font-weight:600}
+  .cbtn.auto{font-size:11.5px;padding:0 9px;margin-right:6px}
+  .cbtn:disabled{opacity:.4}
+  .grow{flex:1}
+  .hint{font-size:10.5px;color:var(--dim);font-family:var(--mono)}
+  .send{
+    width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:14px;
+    background:var(--accent);color:#08211a;border:1px solid #57e0a8
+  }
+  .send:hover{filter:brightness(1.08)}
+  .send:disabled{opacity:.35;cursor:default}
+  .footnote{max-width:800px;margin:8px auto 0;text-align:center;font-size:10.5px;color:#4d5356}
+
+  .toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .toast{
+    background:#1a1d1e;border:1px solid var(--line2);border-left:3px solid var(--accent);
+    border-radius:9px;padding:8px 12px;font-size:12.5px;color:#e2e6e7;max-width:380px;
+    box-shadow:0 10px 30px #0007;animation:in .18s ease
+  }
+  .toast.bad{border-left-color:var(--err)}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}}
+
+  /* ------------------------------ terminal ------------------------------ */
+  .ghost.ico.on{background:#16211b;border-color:var(--accent-dim);color:#d7f7e7}
+  .term{display:none;flex:0 0 auto;flex-direction:column;min-height:0;height:34vh;
+    border-top:1px solid var(--line2);background:#070909}
+  .term.on{display:flex}
+  .term-h{display:flex;align-items:center;gap:6px;padding:5px 10px;
+    border-bottom:1px solid var(--line);background:#0b0d0d}
+  .ttab{font-size:11.5px;color:var(--dim);border:1px solid transparent;border-radius:6px;
+    padding:2px 8px;font-family:var(--mono)}
+  .ttab:hover{color:#dfe4e6}
+  .ttab.on{color:#eafaf1;background:#141819;border-color:var(--line2)}
+  .term-live{font-size:10px;color:var(--accent);font-family:var(--mono);opacity:.85;margin-left:4px}
+  .term-body{flex:1;min-height:0;overflow:auto;padding:6px 10px 10px;font-family:var(--mono);
+    font-size:11.5px;line-height:1.55;color:#b6bdbf}
+  .term-line{display:flex;gap:8px;white-space:pre-wrap;word-break:break-word}
+  .term-line .t{color:#5c6467;flex:0 0 auto}
+  .term-pre{margin:0;font:inherit;color:#a9b1b3;white-space:pre-wrap;word-break:break-word}
+  .term-pre[hidden]{display:none}
+
+  /* ------------------------------ reglages ------------------------------ */
+  .brand .gear{margin-left:auto;color:var(--dim);font-size:14px;line-height:1;padding:3px 6px;border-radius:6px}
+  .brand .gear:hover{color:#e6e9ea;background:#161819}
+  .sheet{position:fixed;inset:0;z-index:60;background:#050606cc;backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;padding:24px}
+  .sheet[hidden]{display:none}
+  .sheet-box{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;
+    background:var(--panel);border:1px solid var(--line2);border-radius:14px;
+    box-shadow:0 30px 80px #000a;overflow:hidden}
+  .sheet-h{display:flex;align-items:flex-start;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .sheet-h b{font-size:14.5px}
+  .sheet-h span{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .sheet-x{margin-left:auto;color:var(--dim);font-size:18px;line-height:1;padding:2px 7px;border-radius:6px}
+  .sheet-x:hover{color:#fff;background:#1c1f20}
+  .sheet-b{overflow-y:auto;padding:2px 16px 8px}
+  .set{padding:12px 0;border-bottom:1px solid var(--line)}
+  .set:last-child{border-bottom:0}
+  .set h3{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.9px;
+    color:var(--dim);font-weight:600}
+  .srow{display:flex;align-items:center;gap:16px;padding:7px 0}
+  .srow > div{flex:1;min-width:0}
+  .srow b{display:block;font-size:12.8px;font-weight:500;color:#e7eaeb}
+  .srow small{display:block;color:var(--dim);font-size:11.2px;line-height:1.4;margin-top:1px}
+  .srow select,.srow input[type=number]{
+    background:#0e1011;color:#e6e9ea;border:1px solid var(--line2);border-radius:7px;
+    padding:5px 7px;font-size:12.5px;font-family:var(--mono);min-width:92px
+  }
+  .srow select{max-width:280px}
+  .srow select:focus,.srow input:focus{outline:0;border-color:var(--accent-dim)}
+  .srow input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px}
+  .engines{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+  .engines label{display:flex;align-items:center;gap:5px;font-size:12.4px;color:var(--muted)}
+  .crow{display:flex;gap:6px;align-items:center;margin:0 0 8px}
+  .crow input{flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--line);
+    background:var(--panel);color:var(--text);font-size:12.5px}
+  .crow input:focus{outline:0;border-color:var(--accent-dim)}
+  .crow button{flex:0 0 auto}
+  .info{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:12px;color:var(--muted)}
+  .info b{color:#d9dedf;font-weight:500}
+  .info code{font-family:var(--mono);font-size:11px;color:#c3cacb;word-break:break-all}
+  .sheet-f{display:flex;align-items:center;gap:8px;padding:11px 16px;border-top:1px solid var(--line);
+    background:#0e1011}
+  .sheet-note{margin-right:auto;color:var(--dim);font-size:10.8px}
+
+  .followbar{
+    position:fixed;left:50%;bottom:116px;transform:translateX(-50%);z-index:30;
+    display:flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;
+    border:1px solid var(--line2);background:#1b1f21f2;color:#e5e9ea;font-family:inherit;
+    font-size:11.8px;font-weight:500;line-height:1;cursor:pointer;
+    box-shadow:0 8px 22px #00000066;backdrop-filter:blur(6px)
+  }
+  .followbar:hover{border-color:var(--accent-dim);color:#fff}
+  .followbar[hidden]{display:none}
+
+  @media (max-width:860px){
+    .app{grid-template-columns:60px 1fr}
+    .brand span,.brand b,.side-label,.newbtn span,.chat .t,.chat .tag,.side-foot{display:none}
+    .composer-wrap{padding:8px 10px 12px}
+    .wrap{padding:0 12px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">🔓</div><b>DebridAI</b>
+      <button class="gear" id="settingsBtn" data-i18n-title="settings_tip"
+        data-i18n-aria="settings" title="Settings (Ctrl ,)" aria-label="Settings">⚙</button></div>
+    <button class="newbtn" id="newChat"><span data-i18n="new_chat">+ New chat</span><kbd>Ctrl K</kbd></button>
+    <div class="side-label" data-i18n="conversations">Conversations</div>
+    <div class="chats" id="chats"><div class="none" data-i18n="no_chats">No conversations</div></div>
+
+    <div class="side-foot">
+      <div class="side-card" id="wsCard">
+        <div class="lbl" data-i18n="workspace">Working folder</div>
+        <div class="wspath" id="wsPath" data-i18n="no_folder">no folder open</div>
+        <div class="wsrow">
+          <input id="wsInput" data-i18n-placeholder="ws_ph" placeholder="C:\Users\me\project" spellcheck="false">
+          <button class="mini pri" id="wsOpen" data-i18n="open">Open</button>
+          <button class="mini" id="wsClose" disabled>×</button>
+        </div>
+        <label class="check"><input type="checkbox" id="wsRun"> <span data-i18n="allow_commands">Allow commands</span></label>
+      </div>
+      <div class="side-card">
+        <div class="lbl" data-i18n="model">Model</div>
+        <div class="wspath" id="modelInfo">—</div>
+        <div class="wsrow">
+          <button class="mini pri" id="modelLoad" data-i18n="load">Load</button>
+          <button class="mini" id="modelReload" data-i18n="reload">Reload</button>
+        </div>
+        <div class="wsrow" style="margin-top:5px">
+          <button class="mini" id="modelUnload" style="flex:1"
+            data-i18n="unload_model" data-i18n-title="unload_tip">Unload model</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="top">
+      <div class="seg">
+        <button id="modeChat" class="on" data-i18n="chat">Chat</button>
+        <button id="modeCode" data-i18n="code">Code</button>
+      </div>
+      <select id="model" data-i18n-title="model_select_tip" title="Local model in use"></select>
+      <span class="pill" id="llmPill"><i class="dot"></i><span id="llmText">—</span></span>
+      <button class="ghost ico" id="modelUnloadTop"
+        data-i18n-title="unload_model_tip"
+        data-i18n-aria="unload_model"
+        title="Unload the model and free GPU memory"
+        aria-label="Unload model">⏏</button>
+      <div class="sp"></div>
+      <select id="langSel" class="langsel" data-i18n-title="language"
+        aria-label="Language" title="Interface language">
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+        <option value="es">Español</option>
+        <option value="zh">中文</option>
+      </select>
+      <button class="ghost ico" id="exportPdf" data-i18n-title="export_tip"
+        data-i18n-aria="export_tip" title="Export conversation as PDF"
+        aria-label="Export conversation as PDF">⤓</button>
+      <button class="ghost ico" id="termBtn" data-i18n-title="terminal_tip"
+        data-i18n-aria="terminal" title="Terminal: what the program does (Ctrl + `)"
+        aria-label="Terminal">&gt;_</button>
+      <button class="ghost" id="stopBtn" data-i18n="stop" disabled>Stop</button>
+    </header>
+
+    <div class="thread" id="thread">
+      <div class="wrap" id="stream"></div>
+    </div>
+    <button class="followbar" id="followBtn" hidden data-i18n="follow" data-i18n-title="follow_tip" title="Go back to the bottom and follow the text as it is written">↓ Follow the answer</button>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <div class="files" id="files"></div>
+        <textarea id="input" rows="1" data-i18n-placeholder="input_ph_chat" placeholder="Ask your question…"></textarea>
+        <div class="composer-bar">
+          <button class="cbtn" id="mic" data-i18n-title="mic_tip" title="Dictate (local Whisper)">🎙</button>
+          <button class="cbtn" id="attach" data-i18n-title="attach_tip" title="Attach a document or image">📎</button>
+          <button class="cbtn" id="web" data-i18n-title="web_tip" title="Search the web before answering">🌐 <span data-i18n="web">Web</span></button>
+          <input type="file" id="file" multiple hidden
+            accept=".txt,.md,.markdown,.csv,.tsv,.json,.log,.py,.js,.ts,.html,.htm,.css,.xml,.yaml,.yml,.ini,.bat,.ps1,.sh,.sql,.pdf,.docx,image/png,image/jpeg,image/webp,image/gif,image/bmp">
+          <div class="grow"></div>
+          <span class="hint" id="sendHint" data-i18n="send_hint">Enter to send</span>
+          <button class="cbtn auto" id="autosend"
+            data-i18n-title="autosend_tip"
+            title="Send the message automatically when dictation is transcribed"
+            aria-pressed="false">⏎ auto</button>
+          <button class="send" id="send" disabled>↑</button>
+        </div>
+      </div>
+      <div class="footnote" data-i18n="footnote">Models and data stay on this computer. The agent only reads and writes inside the open folder.</div>
+    </div>
+
+    <section class="term" id="term">
+      <div class="term-h">
+        <button class="ttab on" data-src="app" data-i18n="tab_app">Application</button>
+        <button class="ttab" data-src="llama">llama-server</button>
+        <span class="term-live" id="termLive" data-i18n="live">live</span>
+        <div class="grow"></div>
+        <button class="mini" id="termClear" data-i18n="clear" data-i18n-title="clear_tip" title="Clear the display (studio\data\studio.log is kept)">Clear</button>
+        <button class="mini" id="termClose" data-i18n-title="close_term_tip" title="Hide the terminal">×</button>
+      </div>
+      <div class="term-body">
+        <div class="term-lines" id="termLines"></div>
+        <pre class="term-pre" id="termLlama" hidden></pre>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" data-i18n-aria="settings" aria-label="Settings">
+    <div class="sheet-h">
+      <div><b data-i18n="settings">Settings</b><span id="setSub">DebridAI</span></div>
+      <button class="sheet-x" id="setClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <section class="set">
+        <h3 data-i18n="sec_model">Model and performance</h3>
+        <div class="srow">
+          <div><b data-i18n="ctx">Context size</b>
+            <small data-i18n="ctx_desc">Tokens the model keeps in memory. Larger = longer conversations, but more GPU memory.</small></div>
+          <select id="setCtx"></select>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="ngl">Layers on the GPU (−ngl)</b>
+            <small data-i18n="ngl_desc">99 = whole model on the card. Lower this value if loading runs out of memory.</small></div>
+          <input type="number" id="setNgl" min="0" max="999" step="1">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="ncmoe">Qwen4: experts on the CPU</b>
+            <small data-i18n="ncmoe_desc">Number of layers whose experts stay in RAM, to leave the GPU for the rest. Only for Qwen4 models; 28 suits 16 GB of VRAM.</small></div>
+          <input type="number" id="setNcmoe" min="0" max="200" step="1">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="effort">Reasoning effort</b>
+            <small data-i18n="effort_desc">Lower = more direct and faster answers. Qwen4 only knows low/high/xhigh: the app uses high for “medium”.</small></div>
+          <select id="setEffort">
+            <option value="low" data-i18n="effort_low">low · direct</option>
+            <option value="medium" data-i18n="effort_medium">medium · balanced</option>
+            <option value="high" data-i18n="effort_high">high · thoughtful</option>
+          </select>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="bench">Speed test</b>
+            <small data-i18n="bench_desc">Sends a fixed request to the loaded model (64 tokens) and shows tokens/s for reading and generation.</small></div>
+          <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap">
+            <span class="hint" id="benchResult"></span>
+            <button class="mini" type="button" id="runBench" data-i18n="test">Test</button>
+          </div>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="startup_model">Model at startup</b>
+            <small data-i18n="startup_model_desc">The one that loads when the app opens.</small></div>
+          <select id="setModel"></select>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="autoload">Load the model at startup</b>
+            <small data-i18n="autoload_desc">Uncheck to open the app without using the GPU.</small></div>
+          <input type="checkbox" id="setAutoload">
+        </div>
+      </section>
+
+      <section class="set">
+        <h3 data-i18n="sec_web">Web search</h3>
+        <div class="srow">
+          <div><b data-i18n="engines">Search engines</b>
+            <small data-i18n="engines_desc">The 🌐 Web button searches these engines and combines the results.</small></div>
+          <div class="engines" id="setEngines"></div>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="custom_engines">Custom engines</b>
+            <small data-i18n-html="custom_engines_desc">Paste the search page address of a site and replace the keywords with <b>{query}</b>:<br>
+              <code>https://example.com/search?q={query}</code><br>
+              The engine gets your search instead of {query} (e.g. SearXNG:
+              <code>https://searx.example.com/search?q={query}</code>). You can also type
+              just the name of a DuckDuckGo backend (brave, mojeek, yandex…). Leave the URL
+              empty to remove the engine.</small></div>
+          <button class="mini" type="button" id="addEngine" data-i18n="add_engine">+ Add</button>
+        </div>
+        <div id="customEngines"></div>
+        <div class="srow">
+          <div><b data-i18n="sources">Sources kept</b>
+            <small data-i18n="sources_desc">Number of pages cited in the answer.</small></div>
+          <input type="number" id="setSources" min="1" max="12" step="1">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="page_chars">Text read per page</b>
+            <small data-i18n="page_chars_desc">Characters extracted from each page before answering.</small></div>
+          <input type="number" id="setPageChars" min="1000" max="20000" step="500">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="reddit">Reddit reading</b>
+            <small data-i18n="reddit_desc">Threads (/comments/…) already load without credentials, via the official embed page. For subreddit lists, create an app at reddit.com/prefs/apps and paste the ID and secret below (they stay on this computer).</small></div>
+          <button class="mini" type="button" id="redditTest" data-i18n="test">Test</button>
+        </div>
+        <div class="crow">
+          <input id="setRedditId" data-i18n-placeholder="reddit_id_ph" placeholder="Reddit client ID" autocomplete="off">
+          <input id="setRedditSecret" data-i18n-placeholder="secret_ph" placeholder="Secret" autocomplete="off">
+        </div>
+        <div class="crow">
+          <input id="setRedditUser" data-i18n-placeholder="reddit_user_ph" placeholder="Username (optional)" autocomplete="off">
+          <input id="setRedditPass" type="password" data-i18n-placeholder="reddit_pass_ph" placeholder="Password (optional)" autocomplete="off">
+        </div>
+      </section>
+
+      <section class="set">
+        <h3 data-i18n="sec_code">Code mode</h3>
+        <div class="srow">
+          <div><b data-i18n="max_steps">Maximum steps</b>
+            <small data-i18n="max_steps_desc">Number of actions the agent can chain before it concludes.</small></div>
+          <input type="number" id="setSteps" min="1" max="30" step="1">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="timeout">Command timeout</b>
+            <small data-i18n="timeout_desc">Seconds given to a command before it is stopped.</small></div>
+          <input type="number" id="setTimeout" min="5" max="900" step="5">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="allow_cmds">Allow commands</b>
+            <small data-i18n="allow_cmds_desc">Each command still asks for approval in the conversation.</small></div>
+          <input type="checkbox" id="setAllowRun">
+        </div>
+      </section>
+
+      <section class="set">
+        <h3 data-i18n="sec_stt">Dictation</h3>
+        <div class="srow">
+          <div><b data-i18n="whisper_model">Whisper model</b>
+            <small data-i18n="whisper_desc">large-v3-turbo is much more accurate than small in French, and faster than large-v3. First use: ~1.6 GB to download.</small></div>
+          <select id="setSttModel"></select>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="stt_lang">Spoken language</b>
+            <small data-i18n="stt_lang_desc">Expected spoken language, or automatic detection.</small></div>
+          <select id="setSttLang"></select>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="silence">Stop on silence</b>
+            <small data-i18n="silence_desc">Dictation stops by itself after this time without speech. 0 = off.</small></div>
+          <input type="number" id="setSilence" min="0" max="10" step="0.5">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="autosend_label">Send after dictation</b>
+            <small data-i18n="autosend_desc">The message is sent as soon as the transcription is ready. In Code mode, a folder must be open.</small></div>
+          <input type="checkbox" id="setAutosend">
+        </div>
+      </section>
+
+      <section class="set">
+        <h3 data-i18n="sec_app">Application</h3>
+        <div class="info" id="setRuntime"></div>
+      </section>
+    </div>
+    <div class="sheet-f">
+      <span class="sheet-note" data-i18n="saved_note">Saved in studio\data\settings.json</span>
+      <button class="mini" id="setCancel" data-i18n="cancel">Cancel</button>
+      <button class="mini pri" id="setSave" data-i18n="save">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const el = (id) => document.getElementById(id);
+
+/* ------------------------------- langues --------------------------------- */
+const LANGS = ["en", "fr", "es", "zh"];
+const LANG_HTML = {en: "en", fr: "fr", es: "es", zh: "zh-CN"};
+const I18N = {
+  en: {
+    settings: "Settings", settings_tip: "Settings (Ctrl ,)", new_chat: "+ New chat",
+    conversations: "Conversations", no_chats: "No conversations", workspace: "Working folder",
+    no_folder: "no folder open", ws_ph: "C:\\Users\\me\\project", open: "Open",
+    allow_commands: "Allow commands", model: "Model", load: "Load", reload: "Reload",
+    unload_model: "Unload model", unload_tip: "Stop llama-server and free GPU memory",
+    unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
+    chat: "Chat", code: "Code", export_tip: "Export conversation as PDF",
+    terminal: "Terminal", terminal_tip: "Terminal: what the program does (Ctrl + `)", stop: "Stop",
+    follow: "↓ Follow the answer", follow_tip: "Go back to the bottom and follow the text as it is written",
+    input_ph_chat: "Ask your question…",
+    input_ph_code: "What should I do in the folder? (e.g. summarize the .txt files, create a note…)",
+    mic_tip: "Dictate (local Whisper)", attach_tip: "Attach a document or image",
+    web_tip: "Search the web before answering", web: "Web", send_hint: "Enter to send",
+    autosend_tip: "Send the message automatically when dictation is transcribed",
+    footnote: "Models and data stay on this computer. The agent only reads and writes inside the open folder.",
+    tab_app: "Application", live: "live", model_log: "model log", clear: "Clear",
+    clear_tip: "Clear the display (studio\\data\\studio.log is kept)",
+    close_term_tip: "Hide the terminal", close: "Close",
+    sec_model: "Model and performance", ctx: "Context size",
+    ctx_desc: "Tokens the model keeps in memory. Larger = longer conversations, but more GPU memory.",
+    ngl: "Layers on the GPU (−ngl)",
+    ngl_desc: "99 = whole model on the card. Lower this value if loading runs out of memory.",
+    ncmoe: "Qwen4: experts on the CPU",
+    ncmoe_desc: "Number of layers whose experts stay in RAM, to leave the GPU for the rest. Only for Qwen4 models; 28 suits 16 GB of VRAM.",
+    effort: "Reasoning effort",
+    effort_desc: "Lower = more direct and faster answers. Qwen4 only knows low/high/xhigh: the app uses high for “medium”.",
+    effort_low: "low · direct", effort_medium: "medium · balanced", effort_high: "high · thoughtful",
+    bench: "Speed test",
+    bench_desc: "Sends a fixed request to the loaded model (64 tokens) and shows tokens/s for reading and generation.",
+    test: "Test", startup_model: "Model at startup",
+    startup_model_desc: "The one that loads when the app opens.",
+    autoload: "Load the model at startup", autoload_desc: "Uncheck to open the app without using the GPU.",
+    sec_web: "Web search", engines: "Search engines",
+    engines_desc: "The 🌐 Web button searches these engines and combines the results.",
+    custom_engines: "Custom engines",
+    custom_engines_desc: "Paste the search page address of a site and replace the keywords with <b>{query}</b>:<br>\n              <code>https://example.com/search?q={query}</code><br>\n              The engine gets your search instead of {query} (e.g. SearXNG:\n              <code>https://searx.example.com/search?q={query}</code>). You can also type\n              just the name of a DuckDuckGo backend (brave, mojeek, yandex…). Leave the URL\n              empty to remove the engine.",
+    add_engine: "+ Add", sources: "Sources kept", sources_desc: "Number of pages cited in the answer.",
+    page_chars: "Text read per page", page_chars_desc: "Characters extracted from each page before answering.",
+    reddit: "Reddit reading",
+    reddit_desc: "Threads (/comments/…) already load without credentials, via the official embed page. For subreddit lists, create an app at reddit.com/prefs/apps and paste the ID and secret below (they stay on this computer).",
+    reddit_id_ph: "Reddit client ID", secret_ph: "Secret",
+    reddit_user_ph: "Username (optional)", reddit_pass_ph: "Password (optional)",
+    sec_code: "Code mode", max_steps: "Maximum steps",
+    max_steps_desc: "Number of actions the agent can chain before it concludes.",
+    timeout: "Command timeout", timeout_desc: "Seconds given to a command before it is stopped.",
+    allow_cmds: "Allow commands", allow_cmds_desc: "Each command still asks for approval in the conversation.",
+    sec_stt: "Dictation", whisper_model: "Whisper model",
+    whisper_desc: "large-v3-turbo is much more accurate than small in French, and faster than large-v3. First use: ~1.6 GB to download.",
+    stt_lang: "Spoken language", stt_lang_desc: "Expected spoken language, or automatic detection.",
+    auto_detect: "automatic detection", silence: "Stop on silence",
+    silence_desc: "Dictation stops by itself after this time without speech. 0 = off.",
+    autosend_label: "Send after dictation",
+    autosend_desc: "The message is sent as soon as the transcription is ready. In Code mode, a folder must be open.",
+    sec_app: "Application", saved_note: "Saved in studio\\data\\settings.json", cancel: "Cancel", save: "Save",
+    language: "Interface language",
+    stt_tiny: "tiny · very fast, less accurate", stt_base: "base · fast",
+    stt_small: "small · balanced", stt_medium: "medium · accurate",
+    stt_large_turbo: "large-v3-turbo · very accurate and fast",
+    stt_large: "large-v3 · most accurate, slower",
+    empty_title: "What do you want to do?",
+    empty_code_p: "Open a folder on the left: I can read it, change it, and run commands.",
+    empty_chat_p: "A question, a search, a document. Everything runs locally.",
+    chip_code_1: "Summarize the files in this folder", chip_code_2: "Create a README for this project",
+    chip_code_3: "Find the TODOs and list them", chip_chat_1: "Explain what you can do",
+    chip_chat_2: "Compare two technical approaches", chip_chat_3: "Summarize the latest AI news",
+    regenerate: "Regenerate", copy: "Copy", copied: "Copied", remove: "Remove", delete: "Delete",
+    just_now: "just now", unit_min: "min", unit_h: "h", unit_day: "d", kb: "KB", mb: "MB",
+    read_error: "cannot read file", pasted_image: "pasted-image-", unnamed_file: "unnamed-file.txt",
+    unsupported_format: "Unsupported format: {name}",
+    too_large: "{name} exceeds {limit} MB", empty_file: "{name}: empty file",
+    max_files: "6 attachments maximum", unreachable: "interface unreachable",
+    chat_unreadable: "Cannot read the conversation", no_model_found: "no model found",
+    autosend_on_tip: "Automatic send after dictation: on (click to turn off)",
+    autosend_off_tip: "Automatic send after dictation: off (click to turn on)",
+    ready: "ready", loading: "loading…", load_error: "loading error", model_stopped: "model stopped",
+    open_folder_first: "Open a folder in the left panel first",
+    describe_image: "Describe this image.", analyze_attachment: "Analyze the attachment.",
+    need_folder_code: "Open a folder before using Code mode", thinking: "thinking…",
+    bad_response: "invalid server response", error_prefix: "Error:", no_answer: "No answer.",
+    allow: "Allow", deny: "Deny", allowed: "✓ allowed", denied: "✕ denied",
+    unknown_error: "Unknown error", interrupted: "Answer interrupted.",
+    folder_refused: "Folder refused", save_folder_error: "Cannot save the folder: {msg}",
+    folder_opened: "Folder opened", folder_closed: "Folder closed",
+    cmds_allowed: "Commands allowed (approval asked each time)", cmds_disabled: "Commands disabled",
+    switch_model_error: "Cannot change model: {msg}", no_model_loaded: "No model loaded.",
+    model_unloaded: "Model unloaded: GPU memory freed. It will reload on the next message.",
+    unload_error: "Cannot unload: {msg}",
+    model_start_error: "The model could not start. Details in studio\\data\\studio.log (or the console with Start_DebridAI.bat).",
+    model_ready: "Model ready: {label}",
+    stt_unavailable: "Dictation unavailable: run Start_DebridAI.bat once (installs faster-whisper), then reopen DebridAI.",
+    stt_error: "Dictation failed: {msg}", stt_silence_stop: "Dictation stopped after {n} s of silence.",
+    mic_error: "Microphone unavailable: {msg}", settings_read_error: "Cannot read settings: {msg}",
+    runtime_version: "Version", runtime_address: "Address", runtime_llm_port: "Model port",
+    runtime_external: "external server · {url}", runtime_internal: "{port} (internal)",
+    runtime_missing: "not found", runtime_data: "Data", runtime_models: "Models found",
+    runtime_workspace: "Working folder", none: "none",
+    engine_name_ph: "Name (SearXNG)", engine_url_ph: "https://my-searxng/search?q={query} or backend",
+    engine_remove_tip: "Remove this engine", bench_running: "test running…",
+    bench_prompt: "read {v} tok/s", bench_gen: "generation {v} tok/s", no_measure: "no measurement",
+    bench_result: "{tokens} tokens in {seconds} s", bench_error: "Test failed: {msg}",
+    need_engine: "Choose at least one search engine", settings_saved: "Settings saved",
+    settings_saved_restart: "reload the model to apply the context",
+    settings_saved_stt: "dictation will use the new model", save_settings_error: "Cannot save: {msg}",
+    llama_empty: "(llama-server has not written anything yet)",
+    nothing_to_export: "No conversation to export", pdf_exported: "PDF exported: {name}",
+    pdf_export_error: "PDF export failed: {msg}", reddit_ok: "Reddit readable: {n} characters extracted",
+    reddit_error: "Reddit test failed: {msg}", need_folder_path: "Enter a folder path",
+    autosend_enabled: "Automatic send after dictation: on", autosend_disabled: "Automatic send after dictation: off",
+    setting_error: "Cannot change setting: {msg}",
+  },
+  fr: {
+    settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
+    conversations: "Conversations", no_chats: "Aucune conversation", workspace: "Dossier de travail",
+    no_folder: "aucun dossier ouvert", ws_ph: "C:\\Users\\moi\\projet", open: "Ouvrir",
+    allow_commands: "Autoriser les commandes", model: "Modèle", load: "Charger", reload: "Recharger",
+    unload_model: "Décharger le modèle", unload_tip: "Arrêter llama-server et libérer la mémoire graphique",
+    unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
+    chat: "Chat", code: "Code", export_tip: "Exporter la conversation en PDF",
+    terminal: "Terminal", terminal_tip: "Terminal : ce que fait le programme (Ctrl + `)", stop: "Arrêter",
+    follow: "↓ Suivre la réponse", follow_tip: "Revenir en bas et suivre le texte qui s'écrit",
+    input_ph_chat: "Pose ta question…",
+    input_ph_code: "Que dois-je faire dans le dossier ? (ex. résume les .txt, crée une note…)",
+    mic_tip: "Dicter (Whisper local)", attach_tip: "Joindre un document ou une image",
+    web_tip: "Chercher sur le web avant de répondre", web: "Web", send_hint: "Entrée pour envoyer",
+    autosend_tip: "Envoyer le message tout seul quand la dictée est transcrite",
+    footnote: "Modèles et données restent sur cet ordinateur. L'agent lit et écrit uniquement dans le dossier ouvert.",
+    tab_app: "Application", live: "en direct", model_log: "journal du modèle", clear: "Effacer",
+    clear_tip: "Vider l'affichage (studio\\data\\studio.log est conservé)",
+    close_term_tip: "Masquer le terminal", close: "Fermer",
+    sec_model: "Modèle et performances", ctx: "Taille du contexte",
+    ctx_desc: "Tokens que le modèle garde en mémoire. Plus grand = conversations plus longues, mais plus de mémoire graphique.",
+    ngl: "Couches sur le GPU (−ngl)",
+    ngl_desc: "99 = tout le modèle sur la carte. Baisse cette valeur si le chargement manque de mémoire.",
+    ncmoe: "Qwen4 : experts sur le CPU",
+    ncmoe_desc: "Nombre de couches dont les experts restent en mémoire vive, pour laisser la carte au reste. Ne concerne que les modèles Qwen4 ; 28 convient à 16 Go de VRAM.",
+    effort: "Effort de raisonnement",
+    effort_desc: "Plus bas = réponses plus directes et plus rapides. Qwen4 ne connaît que low/high/xhigh : l'app utilise high pour « moyen ».",
+    effort_low: "low · direct", effort_medium: "medium · équilibré", effort_high: "high · réfléchi",
+    bench: "Test de vitesse",
+    bench_desc: "Envoie une requête fixe au modèle chargé (64 tokens) et affiche les tokens/s en lecture et en génération.",
+    test: "Tester", startup_model: "Modèle au démarrage",
+    startup_model_desc: "Celui qui se charge quand l'application s'ouvre.",
+    autoload: "Charger le modèle au démarrage", autoload_desc: "Décoche pour ouvrir l'application sans occuper la carte graphique.",
+    sec_web: "Recherche web", engines: "Moteurs interrogés",
+    engines_desc: "Le bouton 🌐 Web lance la recherche sur ces moteurs et croise les résultats.",
+    custom_engines: "Moteurs personnalisés",
+    custom_engines_desc: "Colle l'adresse de la page de recherche du site et remplace les mots-clés par <b>{query}</b> :<br>\n              <code>https://exemple.fr/recherche?q={query}</code><br>\n              Le moteur reçoit ta recherche à la place de {query} (ex. SearXNG :\n              <code>https://searx.exemple.fr/search?q={query}</code>). Tu peux aussi taper\n              juste le nom d'un backend DuckDuckGo (brave, mojeek, yandex…). Laisse l'URL\n              vide pour retirer le moteur.",
+    add_engine: "+ Ajouter", sources: "Sources gardées", sources_desc: "Nombre de pages citées dans la réponse.",
+    page_chars: "Texte lu par page", page_chars_desc: "Caractères extraits de chaque page avant de répondre.",
+    reddit: "Lecture de Reddit",
+    reddit_desc: "Les fils (/comments/…) se lisent déjà sans identifiants, via la page d'embed officielle. Pour les listes de sous-reddits, crée une app sur reddit.com/prefs/apps et colle l'identifiant et le secret ci-dessous (ils restent sur cet ordinateur).",
+    reddit_id_ph: "Client ID Reddit", secret_ph: "Secret",
+    reddit_user_ph: "Nom d'utilisateur (optionnel)", reddit_pass_ph: "Mot de passe (optionnel)",
+    sec_code: "Mode Code", max_steps: "Étapes maximales",
+    max_steps_desc: "Nombre d'actions que l'agent peut enchaîner avant de conclure.",
+    timeout: "Délai des commandes", timeout_desc: "Secondes accordées à une commande avant de l'interrompre.",
+    allow_cmds: "Autoriser les commandes", allow_cmds_desc: "Chaque commande demande quand même un accord dans la conversation.",
+    sec_stt: "Dictée", whisper_model: "Modèle Whisper",
+    whisper_desc: "large-v3-turbo est nettement plus juste que small en français, et plus rapide que large-v3. Premier usage : ~1,6 Go à télécharger.",
+    stt_lang: "Langue", stt_lang_desc: "Langue parlée attendue, ou détection automatique.",
+    auto_detect: "détection automatique", silence: "Arrêt sur silence",
+    silence_desc: "La dictée s'arrête seule après ce temps sans parole. 0 = désactivé.",
+    autosend_label: "Envoyer après la dictée",
+    autosend_desc: "Le message part tout seul dès que la transcription est prête. En mode Code, il faut un dossier ouvert.",
+    sec_app: "Application", saved_note: "Enregistré dans studio\\data\\settings.json", cancel: "Annuler", save: "Enregistrer",
+    language: "Langue de l'interface",
+    stt_tiny: "tiny · très rapide, moins juste", stt_base: "base · rapide",
+    stt_small: "small · équilibré", stt_medium: "medium · précis",
+    stt_large_turbo: "large-v3-turbo · très précis et rapide",
+    stt_large: "large-v3 · le plus précis, plus lent",
+    empty_title: "Que veux-tu faire ?",
+    empty_code_p: "Ouvre un dossier à gauche : je peux le lire, le modifier et lancer des commandes.",
+    empty_chat_p: "Une question, une recherche, un document. Tout tourne en local.",
+    chip_code_1: "Résume les fichiers de ce dossier", chip_code_2: "Crée un README pour ce projet",
+    chip_code_3: "Cherche les TODO et liste-les", chip_chat_1: "Explique-moi ce que tu sais faire",
+    chip_chat_2: "Compare deux approches techniques", chip_chat_3: "Résume-moi l'actualité de l'IA",
+    regenerate: "Régénérer", copy: "Copier", copied: "Copié", remove: "Retirer", delete: "Supprimer",
+    just_now: "à l'instant", unit_min: "min", unit_h: "h", unit_day: "j", kb: "Ko", mb: "Mo",
+    read_error: "lecture impossible", pasted_image: "image-collee-", unnamed_file: "fichier-sans-nom.txt",
+    unsupported_format: "Format non pris en charge : {name}",
+    too_large: "{name} dépasse {limit} Mo", empty_file: "{name} : fichier vide",
+    max_files: "6 pièces jointes maximum", unreachable: "interface injoignable",
+    chat_unreadable: "Conversation illisible", no_model_found: "aucun modèle trouvé",
+    autosend_on_tip: "Envoi automatique après la dictée : activé (cliquer pour désactiver)",
+    autosend_off_tip: "Envoi automatique après la dictée : désactivé (cliquer pour activer)",
+    ready: "prêt", loading: "chargement…", load_error: "erreur de chargement", model_stopped: "modèle arrêté",
+    open_folder_first: "Ouvre d'abord un dossier dans le panneau de gauche",
+    describe_image: "Décris cette image.", analyze_attachment: "Analyse la pièce jointe.",
+    need_folder_code: "Ouvre un dossier avant d'utiliser le mode Code", thinking: "réflexion…",
+    bad_response: "réponse invalide du serveur", error_prefix: "Erreur :", no_answer: "Aucune réponse.",
+    allow: "Autoriser", deny: "Refuser", allowed: "✓ autorisé", denied: "✕ refusé",
+    unknown_error: "Erreur inconnue", interrupted: "Réponse interrompue.",
+    folder_refused: "Dossier refusé", save_folder_error: "Impossible d'enregistrer le dossier : {msg}",
+    folder_opened: "Dossier ouvert", folder_closed: "Dossier fermé",
+    cmds_allowed: "Commandes autorisées (accord demandé à chaque fois)", cmds_disabled: "Commandes désactivées",
+    switch_model_error: "Changement de modèle impossible : {msg}", no_model_loaded: "Aucun modèle chargé.",
+    model_unloaded: "Modèle déchargé : mémoire graphique libérée. Il se rechargera au prochain message.",
+    unload_error: "Déchargement impossible : {msg}",
+    model_start_error: "Le modèle n'a pas pu démarrer. Détail dans studio\\data\\studio.log (ou la console avec Start_DebridAI.bat).",
+    model_ready: "Modèle prêt : {label}",
+    stt_unavailable: "Dictée indisponible : lance une fois Start_DebridAI.bat (installation de faster-whisper), puis rouvre DebridAI.",
+    stt_error: "Dictée impossible : {msg}", stt_silence_stop: "Dictée arrêtée après {n} s de silence.",
+    mic_error: "Micro inaccessible : {msg}", settings_read_error: "Réglages illisibles : {msg}",
+    runtime_version: "Version", runtime_address: "Adresse", runtime_llm_port: "Port du modèle",
+    runtime_external: "serveur externe · {url}", runtime_internal: "{port} (interne)",
+    runtime_missing: "introuvable", runtime_data: "Données", runtime_models: "Modèles trouvés",
+    runtime_workspace: "Dossier de travail", none: "aucun",
+    engine_name_ph: "Nom (SearXNG)", engine_url_ph: "https://mon-searxng/search?q={query} ou backend",
+    engine_remove_tip: "Retirer ce moteur", bench_running: "test en cours…",
+    bench_prompt: "lecture {v} tok/s", bench_gen: "génération {v} tok/s", no_measure: "pas de mesure",
+    bench_result: "{tokens} tokens en {seconds} s", bench_error: "Test impossible : {msg}",
+    need_engine: "Choisis au moins un moteur de recherche", settings_saved: "Réglages enregistrés",
+    settings_saved_restart: "recharge le modèle pour appliquer le contexte",
+    settings_saved_stt: "la dictée utilisera le nouveau modèle", save_settings_error: "Enregistrement impossible : {msg}",
+    llama_empty: "(llama-server n'a rien écrit pour l'instant)",
+    nothing_to_export: "Aucune conversation à exporter", pdf_exported: "PDF exporté : {name}",
+    pdf_export_error: "Export PDF impossible : {msg}", reddit_ok: "Reddit lisible : {n} caractères extraits",
+    reddit_error: "Test Reddit impossible : {msg}", need_folder_path: "Indique un chemin de dossier",
+    autosend_enabled: "Envoi automatique après la dictée : activé", autosend_disabled: "Envoi automatique après la dictée : désactivé",
+    setting_error: "Réglage impossible : {msg}",
+  },
+  es: {
+    settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
+    conversations: "Conversaciones", no_chats: "Ninguna conversación", workspace: "Carpeta de trabajo",
+    no_folder: "ninguna carpeta abierta", ws_ph: "C:\\Users\\yo\\proyecto", open: "Abrir",
+    allow_commands: "Permitir comandos", model: "Modelo", load: "Cargar", reload: "Recargar",
+    unload_model: "Descargar modelo", unload_tip: "Detener llama-server y liberar la memoria de la GPU",
+    unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
+    chat: "Chat", code: "Código", export_tip: "Exportar la conversación a PDF",
+    terminal: "Terminal", terminal_tip: "Terminal: lo que hace el programa (Ctrl + `)", stop: "Detener",
+    follow: "↓ Seguir la respuesta", follow_tip: "Volver abajo y seguir el texto mientras se escribe",
+    input_ph_chat: "Haz tu pregunta…",
+    input_ph_code: "¿Qué hago en la carpeta? (p. ej., resume los .txt, crea una nota…)",
+    mic_tip: "Dictar (Whisper local)", attach_tip: "Adjuntar un documento o una imagen",
+    web_tip: "Buscar en la web antes de responder", web: "Web", send_hint: "Intro para enviar",
+    autosend_tip: "Enviar el mensaje solo cuando termine la transcripción",
+    footnote: "Los modelos y los datos se quedan en este ordenador. El agente solo lee y escribe en la carpeta abierta.",
+    tab_app: "Aplicación", live: "en vivo", model_log: "registro del modelo", clear: "Borrar",
+    clear_tip: "Limpiar la pantalla (studio\\data\\studio.log se conserva)",
+    close_term_tip: "Ocultar la terminal", close: "Cerrar",
+    sec_model: "Modelo y rendimiento", ctx: "Tamaño del contexto",
+    ctx_desc: "Tokens que el modelo guarda en memoria. Más grande = conversaciones más largas, pero más memoria de la GPU.",
+    ngl: "Capas en la GPU (−ngl)",
+    ngl_desc: "99 = todo el modelo en la tarjeta. Baja este valor si la carga se queda sin memoria.",
+    ncmoe: "Qwen4: expertos en la CPU",
+    ncmoe_desc: "Número de capas cuyos expertos se quedan en la memoria RAM, para dejar la GPU al resto. Solo para modelos Qwen4; 28 va bien para 16 GB de VRAM.",
+    effort: "Esfuerzo de razonamiento",
+    effort_desc: "Más bajo = respuestas más directas y rápidas. Qwen4 solo conoce low/high/xhigh: la app usa high para «medium».",
+    effort_low: "low · directo", effort_medium: "medium · equilibrado", effort_high: "high · reflexivo",
+    bench: "Prueba de velocidad",
+    bench_desc: "Envía una petición fija al modelo cargado (64 tokens) y muestra los tokens/s de lectura y generación.",
+    test: "Probar", startup_model: "Modelo al iniciar",
+    startup_model_desc: "El que se carga al abrir la aplicación.",
+    autoload: "Cargar el modelo al iniciar", autoload_desc: "Desmarca para abrir la aplicación sin ocupar la GPU.",
+    sec_web: "Búsqueda web", engines: "Motores de búsqueda",
+    engines_desc: "El botón 🌐 Web busca en estos motores y cruza los resultados.",
+    custom_engines: "Motores personalizados",
+    custom_engines_desc: "Pega la dirección de la página de búsqueda del sitio y sustituye las palabras clave por <b>{query}</b>:<br>\n              <code>https://ejemplo.es/buscar?q={query}</code><br>\n              El motor recibe tu búsqueda en lugar de {query} (p. ej. SearXNG:\n              <code>https://searx.ejemplo.es/search?q={query}</code>). También puedes escribir\n              solo el nombre de un backend de DuckDuckGo (brave, mojeek, yandex…). Deja la URL\n              vacía para quitar el motor.",
+    add_engine: "+ Añadir", sources: "Fuentes guardadas", sources_desc: "Número de páginas citadas en la respuesta.",
+    page_chars: "Texto leído por página", page_chars_desc: "Caracteres extraídos de cada página antes de responder.",
+    reddit: "Lectura de Reddit",
+    reddit_desc: "Los hilos (/comments/…) ya se leen sin credenciales, mediante la página de embed oficial. Para listas de subreddits, crea una app en reddit.com/prefs/apps y pega el ID y el secreto abajo (se quedan en este ordenador).",
+    reddit_id_ph: "Client ID de Reddit", secret_ph: "Secreto",
+    reddit_user_ph: "Nombre de usuario (opcional)", reddit_pass_ph: "Contraseña (opcional)",
+    sec_code: "Modo Código", max_steps: "Pasos máximos",
+    max_steps_desc: "Número de acciones que el agente puede encadenar antes de concluir.",
+    timeout: "Tiempo límite de comandos", timeout_desc: "Segundos que se dan a un comando antes de interrumpirlo.",
+    allow_cmds: "Permitir comandos", allow_cmds_desc: "Cada comando pide igualmente aprobación en la conversación.",
+    sec_stt: "Dictado", whisper_model: "Modelo Whisper",
+    whisper_desc: "large-v3-turbo es bastante más preciso que small en francés y más rápido que large-v3. Primer uso: ~1,6 GB para descargar.",
+    stt_lang: "Idioma hablado", stt_lang_desc: "Idioma hablado esperado, o detección automática.",
+    auto_detect: "detección automática", silence: "Parar por silencio",
+    silence_desc: "El dictado se detiene solo tras este tiempo sin hablar. 0 = desactivado.",
+    autosend_label: "Enviar tras el dictado",
+    autosend_desc: "El mensaje se envía solo en cuanto la transcripción está lista. En modo Código, hace falta una carpeta abierta.",
+    sec_app: "Aplicación", saved_note: "Guardado en studio\\data\\settings.json", cancel: "Cancelar", save: "Guardar",
+    language: "Idioma de la interfaz",
+    stt_tiny: "tiny · muy rápido, menos preciso", stt_base: "base · rápido",
+    stt_small: "small · equilibrado", stt_medium: "medium · preciso",
+    stt_large_turbo: "large-v3-turbo · muy preciso y rápido",
+    stt_large: "large-v3 · el más preciso, más lento",
+    empty_title: "¿Qué quieres hacer?",
+    empty_code_p: "Abre una carpeta a la izquierda: puedo leerla, modificarla y ejecutar comandos.",
+    empty_chat_p: "Una pregunta, una búsqueda, un documento. Todo funciona en local.",
+    chip_code_1: "Resume los archivos de esta carpeta", chip_code_2: "Crea un README para este proyecto",
+    chip_code_3: "Busca los TODO y lístalos", chip_chat_1: "Explícame qué sabes hacer",
+    chip_chat_2: "Compara dos enfoques técnicos", chip_chat_3: "Resúmeme la actualidad de la IA",
+    regenerate: "Regenerar", copy: "Copiar", copied: "Copiado", remove: "Quitar", delete: "Eliminar",
+    just_now: "ahora mismo", unit_min: "min", unit_h: "h", unit_day: "d", kb: "KB", mb: "MB",
+    read_error: "no se puede leer", pasted_image: "imagen-pegada-", unnamed_file: "archivo-sin-nombre.txt",
+    unsupported_format: "Formato no admitido: {name}",
+    too_large: "{name} supera los {limit} MB", empty_file: "{name}: archivo vacío",
+    max_files: "Máximo 6 archivos adjuntos", unreachable: "interfaz inaccesible",
+    chat_unreadable: "No se puede leer la conversación", no_model_found: "ningún modelo encontrado",
+    autosend_on_tip: "Envío automático tras el dictado: activado (clic para desactivar)",
+    autosend_off_tip: "Envío automático tras el dictado: desactivado (clic para activar)",
+    ready: "listo", loading: "cargando…", load_error: "error de carga", model_stopped: "modelo detenido",
+    open_folder_first: "Abre primero una carpeta en el panel izquierdo",
+    describe_image: "Describe esta imagen.", analyze_attachment: "Analiza el archivo adjunto.",
+    need_folder_code: "Abre una carpeta antes de usar el modo Código", thinking: "pensando…",
+    bad_response: "respuesta no válida del servidor", error_prefix: "Error:", no_answer: "Sin respuesta.",
+    allow: "Permitir", deny: "Denegar", allowed: "✓ permitido", denied: "✕ denegado",
+    unknown_error: "Error desconocido", interrupted: "Respuesta interrumpida.",
+    folder_refused: "Carpeta rechazada", save_folder_error: "No se puede guardar la carpeta: {msg}",
+    folder_opened: "Carpeta abierta", folder_closed: "Carpeta cerrada",
+    cmds_allowed: "Comandos permitidos (se pide aprobación cada vez)", cmds_disabled: "Comandos desactivados",
+    switch_model_error: "No se puede cambiar de modelo: {msg}", no_model_loaded: "Ningún modelo cargado.",
+    model_unloaded: "Modelo descargado: memoria de la GPU liberada. Se recargará en el próximo mensaje.",
+    unload_error: "No se puede descargar: {msg}",
+    model_start_error: "El modelo no pudo iniciarse. Detalles en studio\\data\\studio.log (o en la consola con Start_DebridAI.bat).",
+    model_ready: "Modelo listo: {label}",
+    stt_unavailable: "Dictado no disponible: ejecuta Start_DebridAI.bat una vez (instala faster-whisper) y vuelve a abrir DebridAI.",
+    stt_error: "Dictado fallido: {msg}", stt_silence_stop: "Dictado detenido tras {n} s de silencio.",
+    mic_error: "Micrófono inaccesible: {msg}", settings_read_error: "No se pueden leer los ajustes: {msg}",
+    runtime_version: "Versión", runtime_address: "Dirección", runtime_llm_port: "Puerto del modelo",
+    runtime_external: "servidor externo · {url}", runtime_internal: "{port} (interno)",
+    runtime_missing: "no encontrado", runtime_data: "Datos", runtime_models: "Modelos encontrados",
+    runtime_workspace: "Carpeta de trabajo", none: "ninguna",
+    engine_name_ph: "Nombre (SearXNG)", engine_url_ph: "https://mi-searxng/search?q={query} o backend",
+    engine_remove_tip: "Quitar este motor", bench_running: "prueba en curso…",
+    bench_prompt: "lectura {v} tok/s", bench_gen: "generación {v} tok/s", no_measure: "sin medición",
+    bench_result: "{tokens} tokens en {seconds} s", bench_error: "Prueba fallida: {msg}",
+    need_engine: "Elige al menos un motor de búsqueda", settings_saved: "Ajustes guardados",
+    settings_saved_restart: "recarga el modelo para aplicar el contexto",
+    settings_saved_stt: "el dictado usará el nuevo modelo", save_settings_error: "No se puede guardar: {msg}",
+    llama_empty: "(llama-server aún no ha escrito nada)",
+    nothing_to_export: "Ninguna conversación para exportar", pdf_exported: "PDF exportado: {name}",
+    pdf_export_error: "No se puede exportar el PDF: {msg}", reddit_ok: "Reddit legible: {n} caracteres extraídos",
+    reddit_error: "Prueba de Reddit fallida: {msg}", need_folder_path: "Indica una ruta de carpeta",
+    autosend_enabled: "Envío automático tras el dictado: activado", autosend_disabled: "Envío automático tras el dictado: desactivado",
+    setting_error: "No se puede cambiar el ajuste: {msg}",
+  },
+  zh: {
+    settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
+    conversations: "对话", no_chats: "暂无对话", workspace: "工作文件夹",
+    no_folder: "未打开文件夹", ws_ph: "C:\\Users\\me\\project", open: "打开",
+    allow_commands: "允许运行命令", model: "模型", load: "加载", reload: "重新加载",
+    unload_model: "卸载模型", unload_tip: "停止 llama-server 并释放显存",
+    unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
+    chat: "对话", code: "代码", export_tip: "将对话导出为 PDF",
+    terminal: "终端", terminal_tip: "终端：查看程序运行情况 (Ctrl + `)", stop: "停止",
+    follow: "↓ 跟随回答", follow_tip: "回到底部并跟随正在生成的文字",
+    input_ph_chat: "输入你的问题…",
+    input_ph_code: "要在文件夹里做什么？（例如：汇总 .txt 文件、创建笔记……）",
+    mic_tip: "语音输入（本地 Whisper）", attach_tip: "添加文档或图片",
+    web_tip: "回答前先搜索网页", web: "网页", send_hint: "按 Enter 发送",
+    autosend_tip: "语音转写完成后自动发送消息",
+    footnote: "模型和数据都保存在这台电脑上。代理只会在打开的文件夹内读写。",
+    tab_app: "应用", live: "实时", model_log: "模型日志", clear: "清空",
+    clear_tip: "清空显示（保留 studio\\data\\studio.log）",
+    close_term_tip: "隐藏终端", close: "关闭",
+    sec_model: "模型与性能", ctx: "上下文长度",
+    ctx_desc: "模型在内存中保留的 token 数量。越大，对话越长，但占用更多显存。",
+    ngl: "GPU 层数 (−ngl)",
+    ngl_desc: "99 = 整个模型放在显卡上。如果加载时显存不足，就调低这个值。",
+    ncmoe: "Qwen4：专家放在 CPU 上",
+    ncmoe_desc: "专家的权重保留在内存中的层数，以便把显存留给其他部分。仅适用于 Qwen4 模型；16 GB 显存用 28 即可。",
+    effort: "推理强度",
+    effort_desc: "越低，回答越直接、越快。Qwen4 只支持 low/high/xhigh：应用会把 medium 当作 high。",
+    effort_low: "low · 直接", effort_medium: "medium · 均衡", effort_high: "high · 深入思考",
+    bench: "速度测试",
+    bench_desc: "向已加载的模型发送一个固定请求（64 个 token），显示读取和生成的速度（tokens/s）。",
+    test: "测试", startup_model: "启动时加载的模型",
+    startup_model_desc: "打开应用时加载的模型。",
+    autoload: "启动时加载模型", autoload_desc: "取消勾选可打开应用而不占用显卡。",
+    sec_web: "网页搜索", engines: "搜索引擎",
+    engines_desc: "🌐 网页按钮会在这些引擎中搜索并汇总结果。",
+    custom_engines: "自定义搜索引擎",
+    custom_engines_desc: "粘贴网站的搜索页面地址，并把关键词替换为 <b>{query}</b>：<br>\n              <code>https://example.com/search?q={query}</code><br>\n              引擎会收到你的搜索词而不是 {query}（例如 SearXNG：\n              <code>https://searx.example.com/search?q={query}</code>）。也可以只填写\n              DuckDuckGo 后端名称（brave、mojeek、yandex……）。URL 留空即可移除该引擎。",
+    add_engine: "+ 添加", sources: "保留的来源数", sources_desc: "回答中引用的页面数量。",
+    page_chars: "每页读取的文本量", page_chars_desc: "回答前从每个页面提取的字符数。",
+    reddit: "Reddit 读取",
+    reddit_desc: "帖子（/comments/…）无需凭据即可通过官方嵌入页面读取。若要读取子版块列表，请在 reddit.com/prefs/apps 创建应用，并在下方填入 ID 和密钥（它们只保存在这台电脑上）。",
+    reddit_id_ph: "Reddit Client ID", secret_ph: "Secret",
+    reddit_user_ph: "用户名（可选）", reddit_pass_ph: "密码（可选）",
+    sec_code: "代码模式", max_steps: "最大步骤数",
+    max_steps_desc: "代理在得出结论前可以连续执行的操作数。",
+    timeout: "命令超时", timeout_desc: "每条命令允许运行的时间（秒），超时后会被中断。",
+    allow_cmds: "允许运行命令", allow_cmds_desc: "每条命令仍会在对话中请求批准。",
+    sec_stt: "语音输入", whisper_model: "Whisper 模型",
+    whisper_desc: "在法语中，large-v3-turbo 比 small 准确得多，也比 large-v3 更快。首次使用需下载约 1.6 GB。",
+    stt_lang: "语音语言", stt_lang_desc: "预期的语音语言，或自动检测。",
+    auto_detect: "自动检测", silence: "静音自动停止",
+    silence_desc: "超过这段时间没有声音，语音输入会自动停止。0 = 关闭。",
+    autosend_label: "语音结束后发送",
+    autosend_desc: "转写完成后立即发送消息。代码模式需要先打开文件夹。",
+    sec_app: "应用", saved_note: "保存在 studio\\data\\settings.json", cancel: "取消", save: "保存",
+    language: "界面语言",
+    stt_tiny: "tiny · 很快，准确度较低", stt_base: "base · 快速",
+    stt_small: "small · 均衡", stt_medium: "medium · 准确",
+    stt_large_turbo: "large-v3-turbo · 准确又快速",
+    stt_large: "large-v3 · 最准确，但较慢",
+    empty_title: "你想做什么？",
+    empty_code_p: "在左侧打开一个文件夹：我可以读取、修改它，并运行命令。",
+    empty_chat_p: "一个问题、一次搜索、一份文档。一切都在本地运行。",
+    chip_code_1: "汇总这个文件夹里的文件", chip_code_2: "为这个项目创建 README",
+    chip_code_3: "找出所有 TODO 并列出来", chip_chat_1: "介绍一下你能做什么",
+    chip_chat_2: "比较两种技术方案", chip_chat_3: "汇总最新的 AI 新闻",
+    regenerate: "重新生成", copy: "复制", copied: "已复制", remove: "移除", delete: "删除",
+    just_now: "刚刚", unit_min: "分钟", unit_h: "小时", unit_day: "天", kb: "KB", mb: "MB",
+    read_error: "无法读取", pasted_image: "粘贴的图片-", unnamed_file: "无名称文件.txt",
+    unsupported_format: "不支持的文件格式：{name}",
+    too_large: "{name} 超过 {limit} MB", empty_file: "{name}：文件为空",
+    max_files: "最多 6 个附件", unreachable: "无法连接界面",
+    chat_unreadable: "无法读取对话", no_model_found: "未找到模型",
+    autosend_on_tip: "语音结束后自动发送：已开启（点击关闭）",
+    autosend_off_tip: "语音结束后自动发送：已关闭（点击开启）",
+    ready: "就绪", loading: "加载中…", load_error: "加载出错", model_stopped: "模型已停止",
+    open_folder_first: "请先在左侧面板打开一个文件夹",
+    describe_image: "描述这张图片。", analyze_attachment: "分析这个附件。",
+    need_folder_code: "使用代码模式前请先打开一个文件夹", thinking: "思考中…",
+    bad_response: "服务器响应无效", error_prefix: "错误：", no_answer: "没有回答。",
+    allow: "允许", deny: "拒绝", allowed: "✓ 已允许", denied: "✕ 已拒绝",
+    unknown_error: "未知错误", interrupted: "回答已中断。",
+    folder_refused: "文件夹被拒绝", save_folder_error: "无法保存文件夹：{msg}",
+    folder_opened: "文件夹已打开", folder_closed: "文件夹已关闭",
+    cmds_allowed: "已允许运行命令（每次都会请求批准）", cmds_disabled: "已禁用命令",
+    switch_model_error: "无法切换模型：{msg}", no_model_loaded: "未加载模型。",
+    model_unloaded: "模型已卸载：显存已释放。下一条消息时会重新加载。",
+    unload_error: "无法卸载：{msg}",
+    model_start_error: "模型无法启动。详情见 studio\\data\\studio.log（或用 Start_DebridAI.bat 打开的窗口）。",
+    model_ready: "模型已就绪：{label}",
+    stt_unavailable: "语音输入不可用：请先运行一次 Start_DebridAI.bat（安装 faster-whisper），然后重新打开 DebridAI。",
+    stt_error: "语音输入失败：{msg}", stt_silence_stop: "静音 {n} 秒后已停止语音输入。",
+    mic_error: "无法使用麦克风：{msg}", settings_read_error: "无法读取设置：{msg}",
+    runtime_version: "版本", runtime_address: "地址", runtime_llm_port: "模型端口",
+    runtime_external: "外部服务器 · {url}", runtime_internal: "{port}（内部）",
+    runtime_missing: "未找到", runtime_data: "数据", runtime_models: "已找到的模型",
+    runtime_workspace: "工作文件夹", none: "无",
+    engine_name_ph: "名称（SearXNG）", engine_url_ph: "https://my-searxng/search?q={query} 或后端名称",
+    engine_remove_tip: "移除此搜索引擎", bench_running: "测试中…",
+    bench_prompt: "读取 {v} tok/s", bench_gen: "生成 {v} tok/s", no_measure: "无测量结果",
+    bench_result: "{tokens} 个 token，用时 {seconds} s", bench_error: "测试失败：{msg}",
+    need_engine: "请至少选择一个搜索引擎", settings_saved: "设置已保存",
+    settings_saved_restart: "重新加载模型以应用上下文",
+    settings_saved_stt: "语音输入将使用新模型", save_settings_error: "无法保存：{msg}",
+    llama_empty: "（llama-server 尚未输出任何内容）",
+    nothing_to_export: "没有可导出的对话", pdf_exported: "PDF 已导出：{name}",
+    pdf_export_error: "PDF 导出失败：{msg}", reddit_ok: "Reddit 可读取：已提取 {n} 个字符",
+    reddit_error: "Reddit 测试失败：{msg}", need_folder_path: "请输入文件夹路径",
+    autosend_enabled: "语音结束后自动发送：已开启", autosend_disabled: "语音结束后自动发送：已关闭",
+    setting_error: "无法修改设置：{msg}",
+  },
+};
+let LANG = (() => {
+  try {
+    const saved = localStorage.getItem("debridai.lang");
+    return LANGS.includes(saved) ? saved : "en";
+  } catch (e) { return "en"; }
+})();
+function t(key, vars){
+  const table = I18N[LANG] || I18N.en;
+  let text = table[key] != null ? table[key] : (I18N.en[key] != null ? I18N.en[key] : key);
+  if (vars) for (const name in vars) text = text.split("{" + name + "}").join(String(vars[name]));
+  return text;
+}
+function applyI18n(){
+  document.documentElement.lang = LANG_HTML[LANG] || LANG;
+  document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-html]").forEach((node) => { node.innerHTML = t(node.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-title]").forEach((node) => { node.title = t(node.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-aria]").forEach((node) => { node.setAttribute("aria-label", t(node.dataset.i18nAria)); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => { node.placeholder = t(node.dataset.i18nPlaceholder); });
+}
+function setLang(lang){
+  if (!LANGS.includes(lang)) lang = "en";
+  LANG = lang;
+  try { localStorage.setItem("debridai.lang", lang); } catch (e) {}
+  el("langSel").value = lang;
+  applyI18n();
+  setMode(state.mode, true);
+  paintLlm(); paintAutosend(); paintWorkspace(); loadChats();
+  if (!el("stream").querySelector(".turn")) renderEmpty();
+  if (!el("settings").hidden) openSettings();
+  try { paintTermTabs(); } catch (e) {}
+}
+const state = {
+  mode: "chat", chatId: null, streaming: false, ctrl: null,
+  models: [], model: null, llm: {}, ws: {}, stt: {}, web: false, rec: null, files: []
+};
+
+/* ------------------------------ utilitaires ------------------------------ */
+function esc(value){
+  return String(value ?? "").replace(/[&<>"']/g, (c) => (
+    {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function toast(message, bad){
+  const node = document.createElement("div");
+  node.className = "toast" + (bad ? " bad" : "");
+  node.textContent = message;
+  el("toasts").appendChild(node);
+  setTimeout(() => { node.style.opacity = 0; setTimeout(() => node.remove(), 300); }, 4200);
+}
+/* Bip de fin de reponse : deux notes courtes (880 puis 1175 Hz). */
+function audioCtx(){
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!state.audio) state.audio = new Ctx();
+    if (state.audio.state === "suspended") state.audio.resume();
+    return state.audio;
+  } catch (e) { return null; }
+}
+function beep(){
+  const ctx = audioCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.setValueAtTime(1175, now + 0.14);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.15, now + 0.02);
+    gain.gain.setValueAtTime(0.15, now + 0.24);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  } catch (e) {}
+}
+function timeAgo(ts){
+  if (!ts) return "";
+  const diff = Math.max(0, Date.now() / 1000 - ts);
+  if (diff < 60) return t("just_now");
+  if (diff < 3600) return Math.floor(diff / 60) + " " + t("unit_min");
+  if (diff < 86400) return Math.floor(diff / 3600) + " " + t("unit_h");
+  return Math.floor(diff / 86400) + " " + t("unit_day");
+}
+
+/* -------------------------------- markdown ------------------------------- */
+function md(text){
+  const blocks = [];
+  let src = String(text || "").replace(/```([\w+-]*)\r?\n?([\s\S]*?)```/g, (m, lang, code) => {
+    blocks.push({lang: lang || "", code: code.replace(/\s+$/, "")});
+    return "\u0000B" + (blocks.length - 1) + "\u0000";
+  });
+  src = esc(src);
+  src = src.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  src = src.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  src = src.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  src = src.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+
+  const out = [];
+  let list = null;
+  const closeList = () => { if (list) { out.push("</" + list + ">"); list = null; } };
+  for (const raw of src.split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    if (!line.trim()) { closeList(); continue; }
+    if (/^\u0000B\d+\u0000$/.test(line.trim())) { closeList(); out.push(line.trim()); continue; }
+    let m;
+    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
+      closeList(); out.push("<h" + m[1].length + ">" + m[2] + "</h" + m[1].length + ">"); continue;
+    }
+    if (/^(---+|\*\*\*+)$/.test(line.trim())) { closeList(); out.push("<hr>"); continue; }
+    if (/^&gt;\s?/.test(line)) { closeList(); out.push("<blockquote>" + line.replace(/^&gt;\s?/, "") + "</blockquote>"); continue; }
+    if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) {
+      if (list !== "ul") { closeList(); out.push("<ul>"); list = "ul"; }
+      out.push("<li>" + m[1] + "</li>"); continue;
+    }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      if (list !== "ol") { closeList(); out.push("<ol>"); list = "ol"; }
+      out.push("<li>" + m[1] + "</li>"); continue;
+    }
+    closeList();
+    out.push("<p>" + line + "</p>");
+  }
+  closeList();
+
+  let html = out.join("");
+  html = html.replace(/\u0000B(\d+)\u0000/g, (m, index) => {
+    const block = blocks[Number(index)];
+    return '<div class="code"><div class="code-h"><span>' + esc(block.lang || "code") +
+      '</span><button data-copy>' + esc(t("copy")) + '</button></div><pre><code>' + esc(block.code) +
+      "</code></pre></div>";
+  });
+  return html;
+}
+
+/* --------------------------------- rendu --------------------------------- */
+function stepInner(step){
+  const icon = step.state === "run" ? '<span class="spin"></span>'
+    : step.state === "failed" ? "✕" : "✓";
+  return '<span class="ico">' + icon + '</span><span class="lab">' + esc(step.label || "") +
+    "</span>" + (step.detail ? '<span class="det">' + esc(step.detail) + "</span>" : "");
+}
+function stepHtml(step){
+  return '<div class="step ' + esc(step.state || "done") + '">' +
+    stepInner({...step, state: step.state || "done"}) + "</div>";
+}
+function sourcesHtml(sources){
+  if (!sources || !sources.length) return "";
+  return '<div class="sources">' + sources.map((s) =>
+    '<a class="src" href="' + esc(s.url) + '" target="_blank" rel="noopener" title="' + esc(s.title) + '">' +
+    "<b>[" + s.id + "]</b><span>" + esc(s.domain || s.url) + "</span></a>").join("") + "</div>";
+}
+function turnUser(text, attachments){
+  const node = document.createElement("div");
+  node.className = "turn user";
+  node.innerHTML = chipsHtml(attachments, false) + '<div class="bubble">' + esc(text) + "</div>";
+  return node;
+}
+
+/* ----------------------------- pieces jointes ---------------------------- */
+const MAX_FILES = 6;
+const IMAGE_LIMIT = 8 * 1024 * 1024;
+const DOC_LIMIT = 16 * 1024 * 1024;
+const IMAGE_NAME = /\.(png|jpe?g|webp|gif|bmp)$/i;
+const DOC_NAME = /\.(txt|md|markdown|csv|tsv|json|log|py|js|ts|html?|css|xml|ya?ml|ini|bat|ps1|sh|sql|c|h|cpp|java|rs|go|pdf|docx)$/i;
+
+function fmtSize(bytes){
+  if (!bytes) return "";
+  return bytes > 1048576 ? (bytes / 1048576).toFixed(1) + " " + t("mb")
+    : Math.max(1, Math.round(bytes / 1024)) + " " + t("kb");
+}
+function chipsHtml(list, removable){
+  if (!list || !list.length) return "";
+  return '<div class="files">' + list.map((f, i) =>
+    '<span class="fchip">' +
+      (f.preview ? '<img src="' + esc(f.preview) + '" alt="">'
+        : '<span>' + (f.kind === "image" ? "🖼" : "📄") + "</span>") +
+      '<span class="n">' + esc(f.name) + "</span>" +
+      (f.size ? '<span class="s">' + fmtSize(f.size) + "</span>" : "") +
+      (removable ? '<span class="x" data-del="' + i + '" title="' + esc(t("remove")) + '">×</span>' : "") +
+    "</span>").join("") + "</div>";
+}
+function paintFiles(){
+  el("files").innerHTML = chipsHtml(state.files, true);
+}
+function readBase64(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+    reader.onerror = () => reject(reader.error || new Error(t("read_error")));
+    reader.readAsDataURL(file);
+  });
+}
+function extOf(mime){
+  const known = {"image/png":"png", "image/jpeg":"jpg", "image/webp":"webp",
+    "image/gif":"gif", "image/bmp":"bmp"};
+  return known[String(mime || "").toLowerCase()] || "png";
+}
+async function addFile(file){
+  const image = /^image\//.test(file.type) || IMAGE_NAME.test(file.name);
+  // Copier-coller et glisser-deposer donnent souvent un fichier sans nom.
+  const name = file.name || (image
+    ? t("pasted_image") + (state.files.length + 1) + "." + extOf(file.type)
+    : t("unnamed_file"));
+  if (!image && !DOC_NAME.test(name)) {
+    toast(t("unsupported_format", {name}), true);
+    return;
+  }
+  if (file.size > (image ? IMAGE_LIMIT : DOC_LIMIT)) {
+    toast(t("too_large", {name, limit: image ? "8" : "16"}), true);
+    return;
+  }
+  try {
+    const data = await readBase64(file);
+    if (!data) { toast(t("empty_file", {name}), true); return; }
+    const mime = file.type || (image ? "image/png" : "text/plain");
+    state.files.push({name, mime, size: file.size,
+      kind: image ? "image" : "document", data,
+      preview: image ? "data:" + mime + ";base64," + data : null});
+  } catch (err) { toast(name + " : " + err.message, true); }
+}
+async function addFiles(list){
+  for (const file of Array.from(list || [])) {
+    if (state.files.length >= MAX_FILES) { toast(t("max_files"), true); break; }
+    await addFile(file);
+  }
+  paintFiles(); syncSend();
+}
+function turnAssistant(modelLabel){
+  const node = document.createElement("div");
+  node.className = "turn";
+  node.innerHTML =
+    '<div class="head"><span class="avatar">D</span><span class="who">DebridAI</span>' +
+    '<span class="sub">' + esc(modelLabel || "") + "</span>" +
+    '<span class="acts"><button data-retry>' + esc(t("regenerate")) + '</button></span></div>' +
+    '<div class="steps"></div><div class="body"></div><div class="sources"></div>';
+  return node;
+}
+function renderEmpty(){
+  const chips = state.mode === "code"
+    ? [t("chip_code_1"), t("chip_code_2"), t("chip_code_3")]
+    : [t("chip_chat_1"), t("chip_chat_2"), t("chip_chat_3")];
+  el("stream").innerHTML =
+    '<div class="empty"><div class="mark">🔓</div><h1>' + esc(t("empty_title")) + '</h1>' +
+    "<p>" + esc(state.mode === "code" ? t("empty_code_p") : t("empty_chat_p")) + "</p>" +
+    '<div class="chips">' + chips
+      .map((label) => '<button class="chip">' + esc(label) + "</button>").join("") + "</div></div>";
+  el("stream").querySelectorAll(".chip").forEach((chip) => {
+    chip.onclick = () => { el("input").value = chip.textContent; el("input").focus(); autoGrow(); syncSend(); };
+  });
+}
+/* Defilement : le suivi s'arrete des qu'on remonte lire, il reprend au retour. */
+let followBottom = true;
+let autoTop = 0;
+let detachAt = 0;
+function threadNearBottom(){
+  const thread = el("thread");
+  return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 48;
+}
+function setFollow(on){
+  followBottom = !!on;
+  if (!followBottom) detachAt = performance.now();
+  el("followBtn").hidden = followBottom;
+}
+function scrollDown(){
+  if (!followBottom) return;
+  const thread = el("thread");
+  thread.scrollTop = thread.scrollHeight;
+  autoTop = thread.scrollTop;   // position exacte ecrite par l'app
+}
+el("thread").addEventListener("wheel", (event) => {
+  if (event.deltaY < 0) setFollow(false);
+  else if (event.deltaY > 0 && threadNearBottom()) setFollow(true);
+}, {passive:true});
+el("thread").addEventListener("touchmove", () => setFollow(false), {passive:true});
+el("thread").addEventListener("scroll", () => {
+  const thread = el("thread");
+  if (followBottom) {
+    // Une position plus haute que celle qu'on vient d'ecrire = geste de l'utilisateur
+    // (molette ou barre de defilement) : on lache le suivi.
+    if (thread.scrollTop < autoTop - 2) setFollow(false);
+    return;
+  }
+  // On ne se reaccroche qu'une fois le geste termine, sinon la moindre remontee
+  // de 30 px etait annulee par le retour en bas.
+  if (threadNearBottom() && performance.now() - detachAt > 400) setFollow(true);
+});
+el("followBtn").onclick = () => {
+  setFollow(true);
+  el("thread").scrollTo({top: el("thread").scrollHeight, behavior:"smooth"});
+};
+function renderConversation(conv){
+  el("stream").innerHTML = "";
+  if (!conv || !conv.messages || !conv.messages.length) { renderEmpty(); return; }
+  for (const message of conv.messages) {
+    if (message.role === "user") {
+      el("stream").appendChild(turnUser(message.content, message.attachments));
+      continue;
+    }
+    const node = turnAssistant(conv.label || "");
+    node.querySelector(".steps").innerHTML = (message.steps || []).map((s) =>
+      stepHtml({...s, state: s.state === "run" ? "done" : s.state})).join("");
+    node.querySelector(".body").innerHTML = md(message.content);
+    node.querySelector(".sources").innerHTML = sourcesHtml(message.sources);
+    node.querySelector("[data-retry]").onclick = () => retry(message);
+    el("stream").appendChild(node);
+  }
+  setFollow(true);
+  scrollDown();
+}
+
+/* -------------------------------- appels --------------------------------- */
+async function api(path, options){
+  const response = await fetch(path, options);
+  const text = await response.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+  if (!response.ok && !data.error) throw new Error("HTTP " + response.status);
+  return data;
+}
+
+async function loadStatus(){
+  try {
+    const data = await api("/api/status", {cache:"no-store"});
+    state.models = data.models || [];
+    state.model = data.model;
+    state.llm = data.llm || {};
+    state.stt = data.stt || {};
+    state.external = !!data.external;
+    paintModels();
+    paintLlm();
+    if (data.workspace) { state.ws = data.workspace; paintWorkspace(); }
+  } catch (e) {
+    el("llmPill").className = "pill error";
+    el("llmText").textContent = t("unreachable");
+  }
+}
+
+async function loadChats(){
+  try {
+    const data = await api("/api/chats", {cache:"no-store"});
+    paintChats(data.chats || []);
+  } catch (e) {}
+}
+
+function paintChats(chats){
+  const box = el("chats");
+  if (!chats.length) { box.innerHTML = '<div class="none">' + esc(t("no_chats")) + '</div>'; return; }
+  box.innerHTML = "";
+  for (const chat of chats) {
+    const node = document.createElement("div");
+    node.className = "chat" + (chat.id === state.chatId ? " on" : "");
+    node.innerHTML = '<span class="tag">' + (chat.mode === "code" ? "code" : "chat") + "</span>" +
+      '<span class="t">' + esc(chat.title) + "</span>" +
+      '<span class="x" title="' + esc(t("delete")) + '">×</span>';
+    node.onclick = (event) => {
+      if (event.target.classList.contains("x")) return;
+      openChat(chat.id);
+    };
+    node.querySelector(".x").onclick = async (event) => {
+      event.stopPropagation();
+      await fetch("/api/chats/" + chat.id, {method:"DELETE"});
+      if (chat.id === state.chatId) newChat();
+      loadChats();
+    };
+    box.appendChild(node);
+  }
+}
+
+async function openChat(id){
+  try {
+    const conv = await api("/api/chats/" + id, {cache:"no-store"});
+    state.chatId = conv.id;
+    state.mode = conv.mode === "code" ? "code" : "chat";
+    setMode(state.mode, true);
+    renderConversation(conv);
+    const active = document.querySelector('.chat.on');
+    if (active) active.classList.remove("on");
+    loadChats();
+  } catch (e) { toast(t("chat_unreadable"), true); }
+}
+
+function newChat(){
+  state.chatId = null;
+  renderEmpty();
+  el("input").value = "";
+  autoGrow(); syncSend();
+  loadChats();
+  el("input").focus();
+}
+
+function paintModels(){
+  const select = el("model");
+  select.innerHTML = state.models.map((m) =>
+    '<option value="' + esc(m.name) + '">' + esc(m.label) + " · " + esc(m.size_h) + "</option>").join("");
+  if (state.model) select.value = state.model;
+  const current = state.models.find((m) => m.name === state.model);
+  el("modelInfo").textContent = current
+    ? current.label + " · " + current.size_h + (current.multimodal ? "" : "")
+    : t("no_model_found");
+  el("modelLoad").disabled = el("modelReload").disabled = !state.models.length;
+}
+
+function paintAutosend(){
+  const on = !!state.stt.autosend;
+  const button = el("autosend");
+  button.classList.toggle("on", on);
+  button.setAttribute("aria-pressed", on ? "true" : "false");
+  button.title = on ? t("autosend_on_tip") : t("autosend_off_tip");
+}
+
+function paintLlm(){
+  const llm = state.llm || {};
+  const pill = el("llmPill");
+  const ready = llm.ready || llm.state === "ready";
+  pill.className = "pill " + (ready ? "ready" : llm.state === "error" ? "error"
+    : llm.state === "loading" ? "loading" : "");
+  const label = (state.models.find((m) => m.name === llm.model) || {}).label || "";
+  el("llmText").textContent = ready ? t("ready") + " · " + label
+    : llm.state === "loading" ? t("loading")
+    : llm.state === "error" ? t("load_error")
+    : t("model_stopped");
+  el("stopBtn").disabled = !state.streaming;
+  paintAutosend();
+  const unloadOff = !!state.external || llm.state === "loading"
+    || (!ready && llm.state === "idle");
+  el("modelUnload").disabled = unloadOff;
+  el("modelUnloadTop").disabled = unloadOff;
+}
+
+function paintWorkspace(){
+  const ws = state.ws || {};
+  el("wsPath").textContent = ws.path || t("no_folder");
+  el("wsPath").style.color = ws.path ? "#cfe6da" : "var(--dim)";
+  if (ws.path) el("wsInput").value = ws.path;
+  el("wsRun").checked = !!ws.allow_run;
+  el("wsClose").disabled = !ws.path;
+  el("wsCard").style.borderColor = state.mode === "code" ? "#2c4a3d" : "var(--line)";
+}
+
+function setMode(mode, silent){
+  state.mode = mode;
+  el("modeChat").classList.toggle("on", mode === "chat");
+  el("modeCode").classList.toggle("on", mode === "code");
+  el("web").style.display = mode === "chat" ? "" : "none";
+  el("input").placeholder = t(mode === "code" ? "input_ph_code" : "input_ph_chat");
+  paintWorkspace();
+  if (!silent && !state.chatId) renderEmpty();
+  if (mode === "code" && !state.ws.path) toast(t("open_folder_first"), true);
+}
+
+/* ------------------------------ envoi / SSE ------------------------------ */
+function autoGrow(){
+  const input = el("input");
+  input.style.height = "auto";
+  input.style.height = Math.min(220, input.scrollHeight) + "px";
+}
+function syncSend(){
+  el("send").disabled = state.streaming ||
+    (!el("input").value.trim() && !state.files.length);
+}
+
+async function send(){
+  const files = state.files.slice();
+  const typed = el("input").value.trim();
+  const text = typed || (files.length
+    ? (files.some((f) => f.kind === "image") ? t("describe_image") : t("analyze_attachment"))
+    : "");
+  if (!text || state.streaming) return;
+  if (state.mode === "code" && !state.ws.path) {
+    toast(t("need_folder_code"), true);
+    return;
+  }
+  if (!el("stream").querySelector(".turn") || el("stream").querySelector(".empty")) {
+    el("stream").innerHTML = "";
+  }
+  el("stream").appendChild(turnUser(text, files));
+  const turn = turnAssistant((state.models.find((m) => m.name === state.model) || {}).label || "");
+  el("stream").appendChild(turn);
+  setFollow(true);
+  scrollDown();
+
+  el("input").value = "";
+  state.files = [];
+  paintFiles();
+  autoGrow(); syncSend();
+  state.streaming = true;
+  el("stopBtn").disabled = false;
+  state.ctrl = new AbortController();
+  audioCtx(); // prepare le son des le clic (sinon le navigateur peut le bloquer)
+
+
+  const stepsBox = turn.querySelector(".steps");
+  const body = turn.querySelector(".body");
+  const sourcesBox = turn.querySelector(".sources");
+  let answer = "";
+  let pending = false;
+  const paintBody = () => {
+    pending = false;
+    const thread = el("thread");
+    // En lecture libre, on remet la position apres le rendu : sinon les blocs
+    // de code et les images changes de hauteur font glisser le texte sous les yeux.
+    const keep = followBottom ? null : thread.scrollTop;
+    body.innerHTML = md(answer);
+    body.classList.add("cursor");
+    if (keep === null) scrollDown(); else thread.scrollTop = keep;
+  };
+  body.innerHTML = '<div class="notice">' + esc(t("thinking")) + '</div>';
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({chat_id: state.chatId, text, mode: state.mode, web: state.web,
+        attachments: files.map((f) => ({name: f.name, mime: f.mime, data: f.data}))}),
+      signal: state.ctrl.signal
+    });
+    if (!response.ok || !response.body) throw new Error(t("bad_response"));
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        handleFrame(frame);
+      }
+    }
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      const box = document.createElement("div");
+      box.className = "errbox";
+      box.textContent = t("error_prefix") + " " + err.message;
+      turn.insertBefore(box, stepsBox);
+    }
+  } finally {
+    state.streaming = false;
+    state.ctrl = null;
+    el("stopBtn").disabled = true;
+    body.classList.remove("cursor");
+    if (!answer.trim() && !stepsBox.children.length) {
+      body.innerHTML = '<div class="notice">' + esc(t("no_answer")) + '</div>';
+    }
+    syncSend();
+    loadChats();
+  }
+
+  function handleFrame(frame){
+    let event = "message";
+    const lines = [];
+    for (const line of frame.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) lines.push(line.slice(5).trim());
+    }
+    let data = {};
+    try { data = lines.length ? JSON.parse(lines.join("\n")) : {}; } catch (e) { return; }
+
+    if (event === "chat") {
+      state.chatId = data.id;
+      loadChats();
+    } else if (event === "step") {
+      if (data.state === "run") {
+        const node = document.createElement("div");
+        node.className = "step run";
+        node.dataset.id = data.id;
+        node.innerHTML = '<span class="ico"><span class="spin"></span></span>' +
+          '<span class="lab">' + esc(data.label) + "</span>";
+        stepsBox.appendChild(node);
+      } else {
+        const node = stepsBox.querySelector('[data-id="' + CSS.escape(String(data.id)) + '"]');
+        if (node) {
+          const state = data.state || "done";
+          node.className = "step " + state;
+          node.innerHTML = stepInner({label: node.querySelector(".lab").textContent,
+            detail: data.detail, state});
+        }
+      }
+      scrollDown();
+    } else if (event === "delta") {
+      if (body.querySelector(".notice")) body.innerHTML = "";
+      answer += data.text || "";
+      if (!pending) { pending = true; setTimeout(paintBody, 60); }
+    } else if (event === "answer_start") {
+      body.innerHTML = "";
+    } else if (event === "sources") {
+      sourcesBox.innerHTML = sourcesHtml(data.sources);
+    } else if (event === "approval") {
+      const card = document.createElement("div");
+      card.className = "approve";
+      card.innerHTML = '<div class="at">' + esc(data.title) + "</div><pre>" + esc(data.detail) +
+        '</pre><div class="ab"><button class="mini pri" data-yes>' + esc(t("allow")) + '</button>' +
+        '<button class="mini" data-no>' + esc(t("deny")) + '</button></div>';
+      const settle = async (ok) => {
+        card.classList.add("done");
+        card.querySelector(".ab").innerHTML = '<span class="state">' +
+          (ok ? t("allowed") : t("denied")) + "</span>";
+        try {
+          await fetch("/api/approve", {method:"POST", headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({id: data.id, ok})});
+        } catch (e) {}
+      };
+      card.querySelector("[data-yes]").onclick = () => settle(true);
+      card.querySelector("[data-no]").onclick = () => settle(false);
+      stepsBox.appendChild(card);
+      scrollDown();
+    } else if (event === "notice") {
+      const note = document.createElement("div");
+      note.className = "notice";
+      note.textContent = data.message || "";
+      stepsBox.appendChild(note);
+      scrollDown();
+    } else if (event === "workspace") {
+      state.ws = {path: data.path, allow_run: data.allow_run};
+      paintWorkspace();
+    } else if (event === "done") {
+      if (typeof data.answer === "string" && !answer) answer = data.answer;
+      const thread = el("thread");
+      const keep = followBottom ? null : thread.scrollTop;
+      body.innerHTML = md(answer);
+      if (keep === null) scrollDown(); else thread.scrollTop = keep;
+      sourcesBox.innerHTML = sourcesHtml(data.sources);
+      turn.querySelector("[data-retry]").onclick = () => retry({content: answer});
+      beep();
+    } else if (event === "error") {
+      const box = document.createElement("div");
+      box.className = "errbox";
+      box.textContent = data.message || t("unknown_error");
+      turn.insertBefore(box, stepsBox);
+      scrollDown();
+    } else if (event === "cancelled") {
+      const note = document.createElement("div");
+      note.className = "notice";
+      note.textContent = t("interrupted");
+      stepsBox.appendChild(note);
+    }
+  }
+}
+
+function retry(){
+  const input = el("input");
+  if (!input.value.trim()) {
+    const turns = el("stream").querySelectorAll(".turn.user .bubble");
+    if (turns.length) input.value = turns[turns.length - 1].textContent;
+  }
+  send();
+}
+
+async function stopRun(){
+  if (!state.chatId) { if (state.ctrl) state.ctrl.abort(); return; }
+  try {
+    await fetch("/api/stop", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({chat_id: state.chatId})});
+  } catch (e) {}
+}
+
+/* -------------------------------- dossier -------------------------------- */
+async function saveWorkspace(payload, message){
+  try {
+    const data = await api("/api/workspace", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});
+    if (!data.ok) { toast(data.error || t("folder_refused"), true); return false; }
+    state.ws = {path: data.path, allow_run: data.allow_run};
+    paintWorkspace();
+    if (message) toast(message);
+    return true;
+  } catch (err) { toast(t("save_folder_error", {msg: err.message}), true); return false; }
+}
+
+/* --------------------------------- modele -------------------------------- */
+async function switchModel(name){
+  el("llmPill").className = "pill loading";
+  el("llmText").textContent = t("loading");
+  try {
+    const data = await api("/api/model", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({model: name})});
+    if (data.error) { toast(data.error, true); return; }
+    state.model = data.model;
+    paintModels();
+    polling = true;
+    pollLlm();
+  } catch (err) { toast(t("switch_model_error", {msg: err.message}), true); }
+}
+
+async function unloadModel(){
+  el("modelUnload").disabled = true;
+  el("modelUnloadTop").disabled = true;
+  try {
+    const data = await api("/api/unload", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body:"{}"});
+    if (data.error) { toast(data.error, true); await loadStatus(); return; }
+    await loadStatus();
+    toast(t(data.already ? "no_model_loaded" : "model_unloaded"));
+  } catch (err) {
+    toast(t("unload_error", {msg: err.message}), true);
+    el("modelUnload").disabled = false;
+    el("modelUnloadTop").disabled = false;
+  }
+}
+
+let polling = false;
+async function pollLlm(){
+  await loadStatus();
+  const llm = state.llm || {};
+  if (polling && (llm.state === "loading" || !llm.ready && llm.state !== "error")) {
+    setTimeout(pollLlm, 1500);
+  } else if (polling) {
+    polling = false;
+    if (llm.state === "error") {
+      toast(t("model_start_error"), true);
+    } else if (llm.ready) {
+      toast(t("model_ready", {label: (state.models.find((m) => m.name === llm.model) || {}).label || ""}));
+    }
+  }
+}
+
+/* --------------------------------- dictee -------------------------------- */
+async function toggleMic(){
+  const button = el("mic");
+  if (state.rec) {
+    state.rec.stop();
+    return;
+  }
+  if (!state.stt.available) { toast(t("stt_unavailable"), true); return; }
+  const silence = Math.max(0, Number(state.stt.silence || 0));
+  let audioCtx = null, frame = 0;
+  const stopWatch = () => {
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+  };
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    recorder.onstop = async () => {
+      stopWatch();
+      stream.getTracks().forEach((track) => track.stop());
+      state.rec = null;
+      button.classList.remove("rec");
+      button.textContent = "🎙";
+      const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+      if (!blob.size) return;
+      button.textContent = "…";
+      try {
+        const response = await fetch("/api/transcribe", {method:"POST",
+          headers:{"Content-Type": blob.type}, body: blob});
+        const data = await response.json();
+        if (data.error) { toast(data.error, true); }
+        else if (data.text) {
+          const input = el("input");
+          input.value = (input.value ? input.value + " " : "") + data.text;
+          autoGrow(); syncSend(); input.focus();
+          if (state.stt.autosend && input.value.trim() && !state.streaming) {
+            setTimeout(() => { if (el("input").value.trim()) send(); }, 150);
+          }
+        }
+      } catch (err) { toast(t("stt_error", {msg: err.message}), true); }
+      button.textContent = "🎙";
+    };
+    recorder.start();
+    state.rec = recorder;
+    button.classList.add("rec");
+    button.textContent = "■";
+
+    // Arret automatique : N secondes sans parole (reglage dans les settings).
+    if (silence > 0) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        let lastSound = performance.now();
+        const tick = () => {
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const value = (samples[i] - 128) / 128;
+            sum += value * value;
+          }
+          const now = performance.now();
+          if (Math.sqrt(sum / samples.length) > 0.02) lastSound = now;
+          if (now - lastSound >= silence * 1000) {
+            if (recorder.state === "recording") {
+              const shown = (LANG === "en" || LANG === "zh")
+                ? String(silence) : String(silence).replace(".", ",");
+              toast(t("stt_silence_stop", {n: shown}));
+              recorder.stop();
+            }
+            return;
+          }
+          frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+      } catch (err) {
+        stopWatch();
+      }
+    }
+  } catch (err) {
+    stopWatch();
+    toast(t("mic_error", {msg: err.message}), true);
+  }
+}
+
+/* -------------------------------- reglages ------------------------------- */
+function sttLabels(){
+  return {
+    tiny: t("stt_tiny"),
+    base: t("stt_base"),
+    small: t("stt_small"),
+    medium: t("stt_medium"),
+    "large-v3-turbo": t("stt_large_turbo"),
+    "large-v3": t("stt_large"),
+  };
+}
+
+function runtimeHtml(rt){
+  const models = (rt.models || []).join(", ") || t("none");
+  const rows = [
+    [t("runtime_version"), esc(rt.version || "—")],
+    [t("runtime_address"), esc(location.origin)],
+    [t("runtime_llm_port"), rt.external ? esc(t("runtime_external", {url: rt.external}))
+      : esc(t("runtime_internal", {port: rt.llm_port}))],
+    ["llama-server", "<code>" + esc(rt.bin || t("runtime_missing")) + "</code>"],
+    [t("runtime_data"), "<code>" + esc(rt.data_dir || "") + "</code>"],
+    [t("runtime_models"), esc(models)],
+    [t("runtime_workspace"), "<code>" + esc((rt.workspace && rt.workspace.path) || t("none")) + "</code>"],
+  ];
+  return rows.map(([key, value]) => "<b>" + key + "</b><span>" + value + "</span>").join("");
+}
+
+function engineRow(spec){
+  const row = document.createElement("div");
+  row.className = "crow";
+  const name = document.createElement("input");
+  name.className = "cname";
+  name.placeholder = t("engine_name_ph");
+  name.value = spec.name || "";
+  const target = document.createElement("input");
+  target.className = "ctarget";
+  target.placeholder = t("engine_url_ph");
+  target.value = spec.url || spec.backend || "";
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "mini";
+  del.textContent = "×";
+  del.title = t("engine_remove_tip");
+  del.onclick = () => row.remove();
+  row.append(name, target, del);
+  return row;
+}
+
+function paintEngines(choices, selected){
+  el("setEngines").innerHTML = (choices || []).map((choice) =>
+    '<label><input type="checkbox" value="' + esc(choice.id) + '"' +
+    ((selected || []).includes(choice.id) ? " checked" : "") + "> " +
+    esc(choice.label) + "</label>").join("");
+}
+
+function paintCustomEngines(list){
+  const box = el("customEngines");
+  box.innerHTML = "";
+  (list || []).forEach((spec) => box.append(engineRow(spec)));
+}
+
+async function openSettings(){
+  try {
+    const data = await api("/api/settings", {cache:"no-store"});
+    const values = data.values || {}, runtime = data.runtime || {};
+    const ctx = el("setCtx");
+    ctx.innerHTML = (data.choices.ctx || []).map((n) =>
+      '<option value="' + n + '">' + (n / 1024) + "k tokens</option>").join("");
+    ctx.value = String(values.ctx);
+    const model = el("setModel");
+    model.innerHTML = state.models.map((m) =>
+      '<option value="' + esc(m.name) + '">' + esc(m.label) + " · " + esc(m.size_h) + "</option>").join("");
+    model.value = runtime.model || state.model || "";
+    el("setNgl").value = values.ngl;
+    el("setNcmoe").value = values.qwen4_ncmoe;
+    el("setEffort").value = values.reasoning_effort;
+    el("setAutoload").checked = !!values.autoload;
+    paintEngines(data.choices.engines, values.engines);
+    paintCustomEngines(values.custom_engines);
+    el("setRedditId").value = values.reddit_client_id || "";
+    el("setRedditSecret").value = values.reddit_secret || "";
+    el("setRedditUser").value = values.reddit_user || "";
+    el("setRedditPass").value = values.reddit_password || "";
+    el("setSources").value = values.max_sources;
+    el("setPageChars").value = values.page_chars;
+    el("setSteps").value = values.max_steps;
+    el("setTimeout").value = values.run_timeout;
+    el("setAllowRun").checked = !!(runtime.workspace && runtime.workspace.allow_run);
+    const sttModel = el("setSttModel");
+    const labels = sttLabels();
+    sttModel.innerHTML = (data.choices.stt_model || []).map((name) =>
+      '<option value="' + name + '">' + esc(labels[name] || name) + "</option>").join("");
+    sttModel.value = values.stt_model;
+    const sttLang = el("setSttLang");
+    sttLang.innerHTML = (data.choices.stt_lang || []).map((code) =>
+      '<option value="' + code + '">' +
+      esc(code === "auto" ? t("auto_detect") : code) + "</option>").join("");
+    sttLang.value = values.stt_lang;
+    el("setSilence").value = values.stt_silence;
+    el("setAutosend").checked = !!values.stt_autosend;
+    el("setRuntime").innerHTML = runtimeHtml(runtime);
+    el("setSub").textContent = "DebridAI " + (runtime.version || "");
+    el("settings").hidden = false;
+  } catch (err) {
+    toast(t("settings_read_error", {msg: err.message}), true);
+  }
+}
+
+function closeSettings(){ el("settings").hidden = true; }
+
+async function runBenchmark(){
+  const button = el("runBench"), out = el("benchResult");
+  const fmtNum = (value) => Number(value).toFixed(1)
+    .replace(".", (LANG === "en" || LANG === "zh") ? "." : ",");
+  button.disabled = true;
+  out.textContent = t("bench_running");
+  try {
+    const data = await api("/api/benchmark", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify({max_tokens: 64})});
+    if (data.error) throw new Error(data.error);
+    const parts = [];
+    if (data.prompt_tps) parts.push(t("bench_prompt", {v: fmtNum(data.prompt_tps)}));
+    if (data.reply_tps) parts.push(t("bench_gen", {v: fmtNum(data.reply_tps)}));
+    out.textContent = (parts.join(" · ") || t("no_measure")) + " · " +
+      t("bench_result", {tokens: data.reply_tokens || 0, seconds: fmtNum(data.seconds)});
+  } catch (err) {
+    out.textContent = "";
+    toast(t("bench_error", {msg: err.message}), true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveSettings(){
+  const custom = Array.from(document.querySelectorAll("#customEngines .crow"))
+    .map((row) => ({name: row.querySelector(".cname").value.trim(),
+                    target: row.querySelector(".ctarget").value.trim()}))
+    .filter((item) => item.name || item.target);
+  const engines = Array.from(document.querySelectorAll("#settings .engines input"))
+    .filter((box) => box.checked).map((box) => box.value);
+  if (!engines.length) { toast(t("need_engine"), true); return; }
+  const patch = {
+    ctx: Number(el("setCtx").value),
+    ngl: Number(el("setNgl").value),
+    qwen4_ncmoe: Number(el("setNcmoe").value),
+    reasoning_effort: el("setEffort").value,
+    autoload: el("setAutoload").checked,
+    engines,
+    custom_engines: custom,
+    reddit_client_id: el("setRedditId").value.trim(),
+    reddit_secret: el("setRedditSecret").value.trim(),
+    reddit_user: el("setRedditUser").value.trim(),
+    reddit_password: el("setRedditPass").value,
+    max_sources: Number(el("setSources").value),
+    page_chars: Number(el("setPageChars").value),
+    max_steps: Number(el("setSteps").value),
+    run_timeout: Number(el("setTimeout").value),
+    stt_model: el("setSttModel").value,
+    stt_lang: el("setSttLang").value,
+    stt_silence: Number(el("setSilence").value),
+    stt_autosend: el("setAutosend").checked,
+    allow_run: el("setAllowRun").checked,
+    model: el("setModel").value,
+  };
+  try {
+    const data = await api("/api/settings", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(patch)});
+    if (data.error) { toast(data.error, true); return; }
+    closeSettings();
+    await loadStatus();
+    const notes = [t("settings_saved")];
+    if (data.restart_model) notes.push(t("settings_saved_restart"));
+    if (data.reload_stt) notes.push(t("settings_saved_stt"));
+    toast(notes.join(" · "));
+  } catch (err) {
+    toast(t("save_settings_error", {msg: err.message}), true);
+  }
+}
+
+/* ------------------------------- terminal -------------------------------- */
+const termState = {open:false, source:"app", after:0, timer:null};
+
+function termLine(row){
+  const line = document.createElement("div");
+  line.className = "term-line";
+  const time = document.createElement("span");
+  time.className = "t";
+  time.textContent = row.time || "";
+  const text = document.createElement("span");
+  text.textContent = row.text || "";
+  line.appendChild(time);
+  line.appendChild(text);
+  return line;
+}
+
+function termBody(){ return document.querySelector(".term-body"); }
+
+async function pollLogs(){
+  if (!termState.open) return;
+  const suffix = "?after=" + termState.after +
+    (termState.source === "llama" ? "&llama=1" : "");
+  try {
+    const data = await api("/api/logs" + suffix, {cache:"no-store"});
+    const body = termBody();
+    const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+    if (Array.isArray(data.lines) && data.lines.length) {
+      const box = el("termLines");
+      data.lines.forEach((row) => box.appendChild(termLine(row)));
+      while (box.children.length > 2000) box.removeChild(box.firstChild);
+    }
+    if (typeof data.last === "number" && data.last > termState.after) termState.after = data.last;
+    if (typeof data.llama === "string") {
+      el("termLlama").textContent = data.llama || t("llama_empty");
+    }
+    if (stick) body.scrollTop = body.scrollHeight;
+  } catch (err) {
+    // silencieux : le suivi reprend au prochain tick
+  }
+}
+
+function paintTermTabs(){
+  document.querySelectorAll(".ttab").forEach((tab) => {
+    tab.classList.toggle("on", tab.dataset.src === termState.source);
+  });
+  el("termLines").hidden = termState.source !== "app";
+  el("termLlama").hidden = termState.source !== "llama";
+  el("termLive").textContent = termState.source === "llama" ? t("model_log") : t("live");
+}
+
+function showTerm(open){
+  termState.open = open;
+  el("term").classList.toggle("on", open);
+  el("termBtn").classList.toggle("on", open);
+  if (open) {
+    if (!termState.timer) {
+      termState.after = 0;
+      el("termLines").innerHTML = "";
+      el("termLlama").textContent = "";
+      paintTermTabs();
+      pollLogs();
+      termState.timer = setInterval(pollLogs, 1000);
+    }
+  } else if (termState.timer) {
+    clearInterval(termState.timer);
+    termState.timer = null;
+  }
+}
+
+async function exportPdf(){
+  if (!state.chatId) { toast(t("nothing_to_export"), true); return; }
+  const button = el("exportPdf");
+  button.disabled = true;
+  button.classList.add("on");
+  try {
+    const data = await api("/api/export/pdf", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({chat: state.chatId}),
+    });
+    if (data.error) throw new Error(data.error);
+    toast(t("pdf_exported", {name: data.name || data.path}));
+  } catch (err) {
+    toast(t("pdf_export_error", {msg: err.message}), true);
+  } finally {
+    button.disabled = false;
+    button.classList.remove("on");
+  }
+}
+
+/* --------------------------------- events -------------------------------- */
+el("newChat").onclick = newChat;
+el("exportPdf").onclick = exportPdf;
+el("modeChat").onclick = () => setMode("chat");
+el("modeCode").onclick = () => setMode("code");
+el("send").onclick = send;
+el("stopBtn").onclick = stopRun;
+el("mic").onclick = toggleMic;
+el("attach").onclick = () => el("file").click();
+el("file").onchange = async (event) => {
+  const picked = Array.from(event.target.files || []);
+  event.target.value = "";
+  await addFiles(picked);
+};
+
+/* Images collees (Ctrl+V) ou deposees dans la zone de discussion. */
+const composer = document.querySelector(".composer");
+function dragFiles(event){
+  return Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes("Files");
+}
+document.addEventListener("paste", async (event) => {
+  const items = Array.from((event.clipboardData && event.clipboardData.items) || []);
+  const files = items.filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  event.preventDefault();
+  await addFiles(files);
+  el("input").focus();
+});
+["dragenter", "dragover"].forEach((name) => {
+  document.addEventListener(name, (event) => {
+    if (!dragFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    composer.classList.add("drag-on");
+  });
+});
+["dragleave", "dragend"].forEach((name) => {
+  document.addEventListener(name, (event) => {
+    if (event.target === document.documentElement || !dragFiles(event)) {
+      composer.classList.remove("drag-on");
+    }
+  });
+});
+document.addEventListener("drop", async (event) => {
+  // Sans ce preventDefault, la fenetre WebView ouvre le fichier depose.
+  event.preventDefault();
+  composer.classList.remove("drag-on");
+  const files = Array.from((event.dataTransfer && event.dataTransfer.files) || []);
+  if (!files.length) return;
+  await addFiles(files);
+  el("input").focus();
+});
+el("files").onclick = (event) => {
+  const cross = event.target.closest("[data-del]");
+  if (!cross) return;
+  state.files.splice(Number(cross.dataset.del), 1);
+  paintFiles(); syncSend();
+};
+el("web").onclick = () => {
+  state.web = !state.web;
+  el("web").classList.toggle("on", state.web);
+};
+el("autosend").onclick = async () => {
+  const next = !state.stt.autosend;
+  try {
+    const data = await api("/api/settings", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({stt_autosend: next})});
+    if (data.error) { toast(data.error, true); return; }
+    state.stt.autosend = !!((data.values || {}).stt_autosend);
+    paintAutosend();
+    el("setAutosend").checked = state.stt.autosend;
+    toast(t(state.stt.autosend ? "autosend_enabled" : "autosend_disabled"));
+  } catch (err) {
+    toast(t("setting_error", {msg: err.message}), true);
+  }
+};
+el("model").onchange = (event) => switchModel(event.target.value);
+el("modelLoad").onclick = () => switchModel(el("model").value);
+el("modelReload").onclick = () => switchModel(el("model").value);
+el("modelUnload").onclick = unloadModel;
+el("modelUnloadTop").onclick = unloadModel;
+el("settingsBtn").onclick = openSettings;
+el("langSel").onchange = (event) => setLang(event.target.value);
+el("addEngine").onclick = () => el("customEngines").append(engineRow({}));
+el("redditTest").onclick = async () => {
+  const button = el("redditTest");
+  button.disabled = true;
+  try {
+    const data = await api("/api/reddit/test", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({reddit_client_id: el("setRedditId").value.trim(),
+        reddit_secret: el("setRedditSecret").value.trim(),
+        reddit_user: el("setRedditUser").value.trim(),
+        reddit_password: el("setRedditPass").value})});
+    if (data.error) { toast("Reddit : " + data.error, true); }
+    else { toast(t("reddit_ok", {n: data.chars})); }
+  } catch (err) { toast(t("reddit_error", {msg: err.message}), true); }
+  button.disabled = false;
+};
+el("setClose").onclick = closeSettings;
+el("setCancel").onclick = closeSettings;
+el("setSave").onclick = saveSettings;
+el("runBench").onclick = runBenchmark;
+el("settings").addEventListener("mousedown", (event) => {
+  if (event.target === el("settings")) closeSettings();
+});
+el("termBtn").onclick = () => showTerm(!termState.open);
+el("termClose").onclick = () => showTerm(false);
+el("termClear").onclick = () => {
+  el("termLines").innerHTML = "";
+  el("termLlama").textContent = "";
+};
+document.querySelectorAll(".ttab").forEach((tab) => {
+  tab.onclick = () => {
+    termState.source = tab.dataset.src;
+    paintTermTabs();
+    pollLogs();
+  };
+});
+el("wsOpen").onclick = () => {
+  const value = el("wsInput").value.trim();
+  if (!value) { toast(t("need_folder_path"), true); return; }
+  saveWorkspace({path: value}, t("folder_opened"));
+};
+el("wsClose").onclick = () => saveWorkspace({path: ""}, t("folder_closed"));
+el("wsRun").onchange = () => saveWorkspace({allow_run: el("wsRun").checked},
+  el("wsRun").checked ? t("cmds_allowed") : t("cmds_disabled"));
+el("input").addEventListener("input", () => { autoGrow(); syncSend(); });
+el("input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); }
+});
+document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault(); newChat();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === ",") {
+    event.preventDefault(); openSettings();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === "`") {
+    event.preventDefault(); showTerm(!termState.open);
+  }
+  if (event.key === "Escape" && !el("settings").hidden) closeSettings();
+});
+document.addEventListener("click", (event) => {
+  const copy = event.target.closest("[data-copy]");
+  if (copy) {
+    const code = copy.closest(".code").querySelector("code").textContent;
+    navigator.clipboard.writeText(code).then(() => {
+      copy.textContent = t("copied");
+      setTimeout(() => { copy.textContent = t("copy"); }, 1400);
+    });
+  }
+});
+
+/* --------------------------------- demarrage ----------------------------- */
+(async function boot(){
+  el("langSel").value = LANG;
+  applyI18n();
+  setMode("chat", true);
+  await loadStatus();
+  await loadChats();
+  renderEmpty();
+  autoGrow(); syncSend();
+  setInterval(() => { if (!state.streaming) loadStatus(); }, 6000);
+  el("input").focus();
+})();
+</script>
+</body>
+</html>

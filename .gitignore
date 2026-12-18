@@ -1,0 +1,22 @@
+# Modeles et binaires locaux (trop lourds pour GitHub)
+*.gguf
+*.exe
+models/
+llama-prism/
+llama-qwen4/
+
+# Configuration personnelle (serveur du modele Bonsai)
+Start_Bonsai_25_27B_Heretic.bat
+bonsai25-heretic.ini
+
+# Donnees locales (conversations, reglages, journaux)
+studio/data/
+studio/dist/
+studio/build/
+studio/.venv/
+**/__pycache__/
+*.pyc
+
+# Outils locaux
+.freebuff/
+.cloud-attachments/
