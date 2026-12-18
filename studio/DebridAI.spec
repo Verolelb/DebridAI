@@ -1,12 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller : "DebridAI-Portable.exe" (fenetre native, fichier unique).
+"""PyInstaller : "DebridAI-Portable-<version>.exe" (fenetre native, fichier unique).
 
 Construit par ..\\Build_DebridAI_EXE.bat. L'exe se place a la racine du
 projet (a cote des .gguf) ; il reutilise studio\\data pour les conversations.
 L'installateur le renomme en DebridAI.exe dans le dossier d'installation.
 """
 
+import re
+from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
+
+# Numero de version lu dans server.py (APP_VERSION), pour le nom du fichier.
+APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
+                        (Path(SPECPATH) / "server.py").read_text(encoding="utf-8"),
+                        re.M).group(1)
 
 datas = [("ui.html", "."), ("assets/debridai.ico", "assets"), ("stt_worker.py", "."),
          ("../models/README.md", "templates/models"),
@@ -52,7 +59,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="DebridAI-Portable",
+    name=f"DebridAI-Portable-{APP_VERSION}",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

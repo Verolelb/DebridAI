@@ -45,7 +45,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 ### Option 1 — Windows installer (recommended)
 
-1. Download **`DebridAI-Setup-1.0.0.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
+1. Download **`DebridAI-Setup-1.0.1.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
 2. Run it. The wizard installs DebridAI in your user folder (`%LOCALAPPDATA%\Programs\DebridAI`), with no administrator rights needed. It creates the `models\` folder, the `llama-prism\` folder, Start menu shortcuts (DebridAI, Models folder, llama-server folder) and an optional desktop shortcut.
 3. Put your **`.gguf` models** in the `models\` folder (Start menu → *DebridAI - Models folder*). A `README.md` in that folder explains which files go there. For vision, add the matching `*mmproj*.gguf` next to the model.
 4. Put **`llama-server.exe`** and its DLL files (from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases)) in the `llama-prism\` folder (Start menu → *DebridAI - llama-server folder*).
@@ -53,7 +53,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 The installed version uses the native window (`DebridAI.exe`) and does not include dictation. Uninstall it from Windows Settings → Apps.
 
-A **portable** executable is also on the Releases page: **`DebridAI-Portable.exe`**. Put it in any folder and run it: on first launch it creates `models\` and `llama-prism\` folders with the same README guides next to the exe, and it keeps its chats in `studio\data\`. No installation, no administrator rights.
+A **portable** executable is also on the Releases page: **`DebridAI-Portable-1.0.1.exe`** (the version number in the name is the app version). Put it in any folder and run it: on first launch it creates `models\` and `llama-prism\` folders with the same README guides next to the exe, and it keeps its chats in `studio\data\`. No installation, no administrator rights.
 
 ### Option 2 — From source (browser version, with dictation)
 
@@ -84,13 +84,13 @@ A **portable** executable is also on the Releases page: **`DebridAI-Portable.exe
    Build_DebridAI_EXE.bat
    ```
 
-   It creates **`DebridAI-Portable.exe`** at the project root. To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+   It creates **`DebridAI-Portable-<version>.exe`** at the project root (version read from `APP_VERSION` in `studio\server.py`). To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
    ```bat
    Build_Installer.bat
    ```
 
-   It creates `dist_installer\DebridAI-Setup-1.0.0.exe`. The executable has no dictation (that feature stays in the `.bat` version).
+   It creates `dist_installer\DebridAI-Setup-<version>.exe`. The executable has no dictation (that feature stays in the `.bat` version).
 
 ## Usage
 
@@ -126,8 +126,8 @@ Chats, settings, and logs are stored in `studio\data\`. Nothing leaves your mach
 ```text
 DebridAI\
   Start_DebridAI.bat          Launcher (creates the venv, installs, starts)
-  Build_DebridAI_EXE.bat      Builds DebridAI-Portable.exe
-  Build_Installer.bat         Builds dist_installer\DebridAI-Setup-1.0.0.exe
+  Build_DebridAI_EXE.bat      Builds DebridAI-Portable-<version>.exe
+  Build_Installer.bat         Builds dist_installer\DebridAI-Setup-<version>.exe
   installer\                  Inno Setup script and pre-install notes (en, fr, es)
   studio\
     server.py                 Local HTTP server, LLM calls, search, agent, dictation

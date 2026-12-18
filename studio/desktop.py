@@ -7,7 +7,7 @@ console. A la fermeture, le modele charge est decharge (memoire graphique
 liberee).
 
 Lancement normal : Start_DebridAI.bat (version Python).
-Version .exe      : Build_DebridAI_EXE.bat -> "DebridAI-Portable.exe".
+Version .exe      : Build_DebridAI_EXE.bat -> "DebridAI-Portable-<version>.exe".
 """
 
 from __future__ import annotations
