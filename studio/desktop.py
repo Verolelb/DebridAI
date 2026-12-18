@@ -75,18 +75,59 @@ def start_server():
 
     Renvoie (httpd, url). httpd vaut None si une instance tourne deja : on s'y
     connecte sans la posseder (elle garde son modele et ses conversations).
+    Si le port est encore occupe par une instance en cours de fermeture, on
+    attend un peu qu'elle libere le port au lieu d'echouer.
     """
     url = f"http://127.0.0.1:{server.PORT}"
-    try:
-        httpd = server.StudioServer(("127.0.0.1", server.PORT), server.Handler)
-    except OSError:
+    deadline = time.time() + 20
+    while True:
+        try:
+            httpd = server.StudioServer(("127.0.0.1", server.PORT), server.Handler)
+        except OSError:
+            if server.existing_app(url):
+                server.log("instance deja active, connexion : " + url)
+                return None, url
+            if time.time() >= deadline:
+                raise
+            time.sleep(0.4)
+            continue
+        threading.Thread(target=httpd.serve_forever, daemon=True, name="studio-http").start()
+        server.log("serveur pret : " + url)
+        return httpd, url
+
+
+def watch_existing(window, url, state):
+    """Surveille l'instance a laquelle on s'est connecte. Si elle s'arrete
+    (sa fenetre est fermee), on demarre notre propre serveur et on recharge
+    l'interface, sinon la fenetre resterait sans serveur."""
+    while not state["stop"]:
+        time.sleep(1.0)
+        if state["stop"]:
+            return
         if server.existing_app(url):
-            server.log("instance deja active, connexion : " + url)
-            return None, url
-        raise
-    threading.Thread(target=httpd.serve_forever, daemon=True, name="studio-http").start()
-    server.log("serveur pret : " + url)
-    return httpd, url
+            continue
+        deadline = time.time() + 20
+        while not state["stop"]:
+            try:
+                httpd = server.StudioServer(("127.0.0.1", server.PORT), server.Handler)
+            except OSError:
+                if time.time() >= deadline:
+                    return
+                time.sleep(0.4)
+                continue
+            if state["stop"]:
+                httpd.server_close()
+                return
+            threading.Thread(target=httpd.serve_forever, daemon=True,
+                             name="studio-http").start()
+            state["httpd"] = httpd
+            server.log("instance existante fermee : serveur local demarre")
+            try:
+                window.load_url(url)
+            except Exception as exc:
+                server.log("rechargement impossible : " + repr(exc))
+            autoload_model()
+            return
 
 
 def autoload_model():
@@ -208,8 +249,12 @@ def main():
     if SELFTEST:
         run_selftest(window)
 
+    state = {"stop": False, "httpd": None}
     if httpd is not None:
         autoload_model()
+    else:
+        threading.Thread(target=watch_existing, args=(window, url, state),
+                         daemon=True, name="studio-watch").start()
 
     try:
         webview.start(private_mode=False, storage_path=str(STORAGE_DIR))
@@ -221,15 +266,23 @@ def main():
                     f"Detail : {exc}")
         raise
     finally:
+        state["stop"] = True
         save_window_size(window)
-        if httpd is not None:
+        active = state["httpd"] or httpd
+        if active is not None:
+            # Fermer le port d'abord : une nouvelle instance demarrera tout
+            # de suite, sans se connecter a une instance en train de mourir.
+            server.CLOSING = True
+            try:
+                active.shutdown()
+                active.server_close()
+            except Exception:
+                pass
             server.log("fermeture : dechargement du modele")
             try:
                 server.stop_llm()
             except Exception:
                 pass
-            httpd.shutdown()
-            httpd.server_close()
     return 0
 
 

@@ -69,7 +69,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -93,6 +93,8 @@ QWEN4_BIN = ROOT / "llama-qwen4"
 SERVER_BAT = ROOT / "Start_Bonsai_25_27B_Heretic.bat"
 OPEN_BROWSER = os.environ.get("DEBRIDAI_NO_BROWSER") != "1"
 NO_AUTOLOAD = os.environ.get("DEBRIDAI_NO_AUTOLOAD") == "1"
+# Passe a True pendant la fermeture : une nouvelle instance ne doit pas s'y connecter.
+CLOSING = False
 
 CTX = int(os.environ.get("DEBRIDAI_CTX", "32768"))
 MAX_STEPS = 12
@@ -2832,6 +2834,7 @@ class Handler(BaseHTTPRequestHandler):
             model = get_model()
             self.send_json({
                 "version": VERSION,
+                "closing": CLOSING,
                 "models": [{k: v for k, v in m.items()} for m in find_models()],
                 "model": model["name"] if model else None,
                 "label": model["label"] if model else None,
@@ -3244,12 +3247,16 @@ class StudioServer(ThreadingHTTPServer):
 def existing_app(url):
     try:
         resp = requests.get(url + "/api/status", timeout=(2, 3))
-        return resp.status_code == 200 and "version" in resp.json()
+        if resp.status_code != 200:
+            return False
+        data = resp.json()
+        return "version" in data and not data.get("closing")
     except Exception:
         return False
 
 
 def main():
+    global CLOSING
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
@@ -3301,8 +3308,12 @@ def main():
     except KeyboardInterrupt:
         print("\nArret de DebridAI.")
     finally:
+        CLOSING = True
+        try:
+            httpd.server_close()
+        except Exception:
+            pass
         stop_llm()
-        httpd.server_close()
 
 
 if __name__ == "__main__":
