@@ -3,7 +3,7 @@
 ; Output: ..\dist_installer\DebridAI-Setup-<version>.exe
 
 #define MyAppName "DebridAI"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "DebridAI"
 #define MyAppURL "https://github.com/Verolelb/DebridAI"
 #define MyAppExeName "DebridAI.exe"
@@ -34,10 +34,10 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 LicenseFile=..\LICENSE
-VersionInfoVersion=1.0.3.0
+VersionInfoVersion=1.0.4.0
 VersionInfoDescription=DebridAI Setup
 VersionInfoProductName=DebridAI
-VersionInfoProductVersion=1.0.3
+VersionInfoProductVersion=1.0.4
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "before_en.txt"
@@ -68,3 +68,18 @@ Name: "{autodesktop}\DebridAI"; Filename: "{app}\{#MyAppExeName}"; IconFilename:
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,DebridAI}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  { L'exe est un lanceur PyInstaller avec un processus enfant : le mecanisme
+    standard ne l'arrete pas toujours. On ferme l'application nous-memes :
+    fermeture propre, puis forcage si un processus reste apres quelques secondes. }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM DebridAI.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(4000);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM DebridAI.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+  Result := '';
+end;
