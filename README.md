@@ -6,7 +6,7 @@
 
 **A local chat and coding agent. Free, open, and unfiltered.** DebridAI runs GGUF large language models (LLMs) directly on your machine with [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`). No account, no cloud, no filter: you pick the model and it answers.
 
-[![☕ Buy me a coffee](https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://paypal.me/NicolasDEROUSSEAUX)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-PayPal-FFC439?logo=paypal&logoColor=white)](https://paypal.me/NicolasDEROUSSEAUX)
 
 If DebridAI is useful to you, you can buy me a coffee. Thank you!
 
