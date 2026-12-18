@@ -1,9 +1,21 @@
 # llama-server folder
 
-DebridAI needs `llama-server.exe` and its DLL files from [llama.cpp](https://github.com/ggml-org/llama.cpp/releases).
+DebridAI needs `llama-server.exe` and its DLL files.
 
-1. Download a recent release build for Windows (for NVIDIA cards, take the **CUDA 12/13 x64** build).
-2. Unpack it here, so the folder looks like this:
+## For Bonsai 2.5 27B (PQ2_0 / PTQ1_0 + MTP): the PrismML fork
+
+This project was built and tested with the **PrismML fork of llama.cpp**, a special fork made for Ternary Bonsai 2.5. It adds the `PQ2_0` / `PTQ1_0` packings and the built-in MTP draft head (speculative decoding).
+
+- **Fork repository**: https://github.com/PrismML-Eng/llama.cpp
+- **All prebuilt binaries (releases)**: https://github.com/PrismML-Eng/llama.cpp/releases
+- **Release used for this build** (`llama-server` 0.7.0-dev, build 12128, commit `d7b289683`): https://github.com/PrismML-Eng/llama.cpp/releases/tag/prism-b12128-d7b2896
+  Download the Windows x64 build (CUDA version for NVIDIA cards, e.g. `llama-prism-b12128-d7b2896-bin-win-cuda-13.3-x64.zip`) and unpack it here.
+
+Newer fork releases exist too (for example `prism-b12232-f702476`). The `Q2_0` files also run on upstream llama.cpp from build `b11556` or newer, but `PQ2_0`, `PTQ1_0` and MTP drafting need the PrismML fork.
+
+## Where to put the files
+
+Unpack the build here, so the folder looks like this:
 
 ```text
 llama-prism\

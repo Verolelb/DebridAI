@@ -2,6 +2,30 @@
 
 Put your **GGUF** model files in this folder. DebridAI finds every `.gguf` file in `models\` (and in its subfolders) and shows it in the model list.
 
+## Bonsai 2.5 27B (the model this project was made for)
+
+The build in this project uses **Ternary Bonsai 2.5 27B Uncensored Heretic** (PrismML's ternary model, uncensored Heretic version). Both files are on Hugging Face:
+
+- **Repository**: https://huggingface.co/OS-Software/Ternary-Bonsai-2.5-27B-Uncensored-Heretic-GGUF
+- **Chat model** (about 7.0 GB, `PQ2_0` packing with MTP draft head):
+  https://huggingface.co/OS-Software/Ternary-Bonsai-2.5-27B-Uncensored-Heretic-GGUF/blob/main/Ternary-Bonsai-2.5-27B-Uncensored-Heretic-PQ2_0-mtp.gguf
+- **Vision projector** (about 600 MB, needed for images):
+  https://huggingface.co/OS-Software/Ternary-Bonsai-2.5-27B-Uncensored-Heretic-GGUF/blob/main/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf
+
+Put both files directly in `models\`:
+
+```text
+models\
+  Ternary-Bonsai-2.5-27B-Uncensored-Heretic-PQ2_0-mtp.gguf
+  Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf
+```
+
+This `PQ2_0-mtp` file needs the **PrismML fork of llama.cpp** in `llama-prism\` (see the README in that folder for the direct links). The `Q2_0` variants of the same repository also run on upstream llama.cpp (`b11556` or newer). The official, non-Heretic model is here: https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF
+
+## Other models
+
+DebridAI runs any GGUF model supported by your `llama-server` build (Gemma 2/3/4, Qwen 2.5/3, Llama, Mistral, DeepSeek, Phi, GLM...).
+
 Example:
 
 ```text
