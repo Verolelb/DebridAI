@@ -399,6 +399,45 @@
   .ll-done b{font-size:13px;font-weight:600}
   .ll-done p{margin:3px 0 0;font-size:11.5px;color:var(--dim);line-height:1.45}
   .ll-err{font-size:11px;color:var(--err);margin-top:10px;line-height:1.4}
+  .dl-row{margin-top:7px;border-top:1px solid var(--line);padding-top:8px}
+  .dl-row .mini{width:100%}
+  .dl-urlrow{display:flex;gap:7px;margin-top:10px}
+  .dl-urlrow input{flex:1;min-width:0;background:#0e1011;border:1px solid var(--line2);border-radius:8px;
+    color:var(--text);font-family:var(--mono);font-size:12px;padding:7px 9px}
+  .dl-urlrow input:focus{outline:0;border-color:var(--accent-dim)}
+  .dl-repo{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);
+    background:#0e1011;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+  .dl-repo b{color:#cfe6dc;font-weight:500;font-family:var(--mono);font-size:11.5px;word-break:break-all}
+  .dl-repo .ok{margin-left:auto;font-size:10.5px;color:#8fe9bf;border:1px solid #265b45;
+    background:#132b22;border-radius:999px;padding:1px 8px;white-space:nowrap}
+  .dl-files{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto}
+  .dl-file{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line2);border-radius:9px;
+    background:#0e1011;padding:8px 10px;cursor:pointer}
+  .dl-file:hover{border-color:#3b4143}
+  .dl-file.on{border-color:#2c8159;background:#101b16}
+  .dl-file input{margin-top:3px;accent-color:var(--accent)}
+  .dl-file .n{font-family:var(--mono);font-size:11.3px;color:#e7eaeb;line-height:1.35;word-break:break-all}
+  .dl-file .m{font-size:10.5px;color:var(--dim);margin-top:2px}
+  .dl-file .sz{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+  .dl-vision{margin-top:10px;border:1px solid #265b45;background:#0d1a15;border-radius:9px;padding:9px 11px;
+    display:flex;gap:9px;align-items:flex-start}
+  .dl-vision input{margin-top:3px;accent-color:var(--accent)}
+  .dl-vision b{font-size:12.3px;font-weight:500;color:#cfe6dc}
+  .dl-vision p{margin:2px 0 0;font-size:10.8px;color:#8fa79c;line-height:1.4;word-break:break-word}
+  .dl-vision select{margin-top:6px;background:#0e1011;color:#e6e9ea;border:1px solid var(--line2);border-radius:7px;
+    padding:4px 7px;font-size:11px;font-family:var(--mono);max-width:100%}
+  .dl-warn{margin-top:10px;border:1px solid #6b5320;background:#1b1608;border-radius:9px;padding:9px 11px;
+    display:flex;gap:9px;align-items:flex-start}
+  .dl-warn .ic{color:var(--warn);flex:0 0 auto}
+  .dl-warn b{font-size:12.3px;font-weight:500;color:#f0d58a}
+  .dl-warn p{margin:2px 0 0;font-size:10.8px;color:#b9a878;line-height:1.4}
+  .dl-queue{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#0e1011;padding:8px 10px;
+    font-size:11px;color:var(--muted);line-height:1.55;max-height:130px;overflow-y:auto}
+  .dl-queue code{font-family:var(--mono);font-size:10.4px;color:#c3cacb;word-break:break-all}
+  .dl-queue .done{color:#8fe9bf}
+  .dl-queue .wait{color:var(--dim)}
+  .dl-queue .cur{color:#e7eaeb}
+  .dl-err{font-size:11px;color:var(--err);margin-top:9px;line-height:1.4}
 
   .followbar{
     position:fixed;left:50%;bottom:116px;transform:translateX(-50%);z-index:30;
@@ -449,6 +488,9 @@
         <div class="wsrow" style="margin-top:5px">
           <button class="mini" id="modelUnload" style="flex:1"
             data-i18n="unload_model" data-i18n-title="unload_tip">Unload model</button>
+        </div>
+        <div class="dl-row">
+          <button class="mini" id="modelDownload" data-i18n="dl_model">Download a model</button>
         </div>
       </div>
       <div class="side-card">
@@ -802,6 +844,53 @@
   </div>
 </div>
 
+<div class="sheet" id="dlSheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" data-i18n-aria="dl_title" aria-label="Download a model">
+    <div class="sheet-h">
+      <div><b data-i18n="dl_title">Download a model</b><span id="dlSub"></span></div>
+      <button class="sheet-x" id="dlClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div id="dlS1">
+        <div class="dl-urlrow">
+          <input id="dlUrl" spellcheck="false" data-i18n-placeholder="dl_url_ph" placeholder="https://huggingface.co/author/my-model-GGUF" autocomplete="off">
+          <button class="mini pri" id="dlInspect" data-i18n="dl_analyze">Analyze</button>
+        </div>
+        <div class="dl-err" id="dlInspectErr" hidden></div>
+        <div class="hint" data-i18n="dl_url_hint" style="margin-top:9px">Paste the address of a Hugging Face repository...</div>
+        <div class="dl-warn">
+          <span class="ic">⚠</span>
+          <div><b data-i18n="dl_vision_warn_title">For vision, choose a repository that also contains an mmproj file</b>
+            <p data-i18n="dl_vision_warn_desc">The mmproj file lets a model read images.</p></div>
+        </div>
+      </div>
+      <div id="dlS2" hidden></div>
+      <div id="dlS3" hidden>
+        <div id="dlProg">
+          <div class="ll-prog-top"><b id="dlProgTitle"></b><span id="dlProgNum"></span></div>
+          <div class="ll-bar"><i id="dlBar"></i></div>
+          <div class="ll-prog-d" id="dlProgDetail"></div>
+          <div class="dl-queue" id="dlQueue"></div>
+          <div class="ll-err" id="dlErr" hidden></div>
+        </div>
+        <div id="dlDone" hidden>
+          <div class="ll-done">
+            <div class="ic">✓</div>
+            <div><b data-i18n="dl_done_title">Model downloaded</b><p id="dlDoneDesc"></p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-f">
+      <span class="sheet-note" id="dlNote"></span>
+      <button class="mini" id="dlOpenFolder" hidden data-i18n="open_models">Open models folder</button>
+      <button class="mini" id="dlBack" hidden data-i18n="dl_back">← Back</button>
+      <button class="mini" id="dlCancel" hidden data-i18n="cancel">Cancel</button>
+      <button class="mini pri" id="dlGo" hidden data-i18n="dl_download">Download</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const el = (id) => document.getElementById(id);
 
@@ -996,6 +1085,40 @@ const I18N = {
     update_launch: "Starting the installer… DebridAI will close and reopen by itself.",
     update_install_fail: "Update failed: {msg}",
     update_install_note: "Your chats and settings are kept.",
+    unit_gb: "GB",
+    dl_model: "Download a model",
+    dl_title: "Download a model",
+    dl_step1: "Step 1 of 3 · Hugging Face repository",
+    dl_step2: "Step 2 of 3 · Choose the variant",
+    dl_step3: "Step 3 of 3 · Download",
+    dl_url_ph: "https://huggingface.co/author/my-model-GGUF",
+    dl_analyze: "Analyze",
+    dl_url_hint: "Paste the address of a Hugging Face repository that contains .gguf files (for example https://huggingface.co/author/my-model-GGUF). Public repositories work without an account.",
+    dl_vision_warn_title: "For vision, choose a repository that also contains an mmproj file",
+    dl_vision_warn_desc: "The mmproj file lets a model read images. Without it, the model still works for text, but it cannot see attached images. Repositories without mmproj are accepted: a warning reminds you at the next step.",
+    dl_inspect_error: "Cannot read this repository: {msg}",
+    dl_nothing_sent: "Nothing is downloaded before you confirm.",
+    dl_repo_count: "{n} GGUF files",
+    dl_split_note: "{n} parts, downloaded together",
+    dl_mmproj_found: "Vision file (mmproj) found — downloaded too",
+    dl_mmproj_desc: "Checked by default: it is placed next to the model and vision turns on by itself.",
+    dl_no_mmproj_title: "No mmproj file in this repository: no vision",
+    dl_no_mmproj_desc: "The model will download and work for text, but it cannot read images. For vision, choose a repository that contains an mmproj*.gguf file next to the models.",
+    dl_total: "Total: {size}",
+    dl_disk_checked: "Disk space is checked before starting.",
+    dl_back: "← Back",
+    dl_download: "Download",
+    dl_download_novision: "Download without vision",
+    dl_dl_title: "Downloading {name}",
+    dl_queue_wait: "waiting",
+    dl_queue_done: "done",
+    dl_cancel_note: "You can close this window: the download continues. The model appears in the list when everything is done.",
+    dl_done_title: "Model downloaded",
+    dl_done_desc: "It now appears in the model list. Click Load to use it.",
+    dl_done_vision: "Vision active (mmproj included).",
+    dl_done_novision: "Text only: no mmproj file was downloaded.",
+    dl_fail: "Download impossible: {msg}",
+    dl_retry: "Try again",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -1184,6 +1307,40 @@ const I18N = {
     update_launch: "Lancement de l'installateur… DebridAI va se fermer puis se rouvrir tout seul.",
     update_install_fail: "Échec de la mise à jour : {msg}",
     update_install_note: "Tes conversations et réglages sont conservés.",
+    unit_gb: "Go",
+    dl_model: "Télécharger un modèle",
+    dl_title: "Télécharger un modèle",
+    dl_step1: "Étape 1 sur 3 · Dépôt Hugging Face",
+    dl_step2: "Étape 2 sur 3 · Choisir la variante",
+    dl_step3: "Étape 3 sur 3 · Téléchargement",
+    dl_url_ph: "https://huggingface.co/auteur/mon-modele-GGUF",
+    dl_analyze: "Analyser",
+    dl_url_hint: "Colle l'adresse d'un dépôt Hugging Face qui contient des fichiers .gguf (par exemple https://huggingface.co/auteur/mon-modele-GGUF). Les dépôts publics marchent sans compte.",
+    dl_vision_warn_title: "Pour la vision, choisis un dépôt qui contient aussi un fichier mmproj",
+    dl_vision_warn_desc: "Le fichier mmproj permet à un modèle de lire les images. Sans lui, le modèle marche quand même pour le texte, mais il ne voit pas les images jointes. Les dépôts sans mmproj sont acceptés : un avertissement le rappelle à l'étape suivante.",
+    dl_inspect_error: "Impossible de lire ce dépôt : {msg}",
+    dl_nothing_sent: "Rien n'est téléchargé avant ta confirmation.",
+    dl_repo_count: "{n} fichiers GGUF",
+    dl_split_note: "{n} parties, téléchargées ensemble",
+    dl_mmproj_found: "Fichier vision (mmproj) trouvé — téléchargé aussi",
+    dl_mmproj_desc: "Coché d'office : il est placé à côté du modèle et la vision s'active toute seule.",
+    dl_no_mmproj_title: "Aucun fichier mmproj dans ce dépôt : pas de vision",
+    dl_no_mmproj_desc: "Le modèle se téléchargera et marchera pour le texte, mais il ne pourra pas lire les images. Pour la vision, choisis un dépôt qui contient un fichier mmproj*.gguf à côté des modèles.",
+    dl_total: "Total : {size}",
+    dl_disk_checked: "L'espace disque est vérifié avant de commencer.",
+    dl_back: "← Retour",
+    dl_download: "Télécharger",
+    dl_download_novision: "Télécharger sans vision",
+    dl_dl_title: "Téléchargement de {name}",
+    dl_queue_wait: "en attente",
+    dl_queue_done: "terminé",
+    dl_cancel_note: "Tu peux fermer cette fenêtre : le téléchargement continue. Le modèle apparaît dans la liste quand tout est fini.",
+    dl_done_title: "Modèle téléchargé",
+    dl_done_desc: "Il apparaît maintenant dans la liste des modèles. Clique sur « Charger » pour l'utiliser.",
+    dl_done_vision: "Vision active (mmproj inclus).",
+    dl_done_novision: "Texte seulement : aucun fichier mmproj n'a été téléchargé.",
+    dl_fail: "Téléchargement impossible : {msg}",
+    dl_retry: "Réessayer",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -1372,6 +1529,40 @@ const I18N = {
     update_launch: "Iniciando el instalador… DebridAI se cerrará y se abrirá solo.",
     update_install_fail: "Fallo de la actualización: {msg}",
     update_install_note: "Tus conversaciones y ajustes se conservan.",
+    unit_gb: "GB",
+    dl_model: "Descargar un modelo",
+    dl_title: "Descargar un modelo",
+    dl_step1: "Paso 1 de 3 · Repositorio de Hugging Face",
+    dl_step2: "Paso 2 de 3 · Elegir la variante",
+    dl_step3: "Paso 3 de 3 · Descarga",
+    dl_url_ph: "https://huggingface.co/autor/mi-modelo-GGUF",
+    dl_analyze: "Analizar",
+    dl_url_hint: "Pega la dirección de un repositorio de Hugging Face que contenga archivos .gguf (por ejemplo https://huggingface.co/autor/mi-modelo-GGUF). Los repositorios públicos funcionan sin cuenta.",
+    dl_vision_warn_title: "Para la visión, elige un repositorio que también contenga un archivo mmproj",
+    dl_vision_warn_desc: "El archivo mmproj permite a un modelo leer imágenes. Sin él, el modelo funciona para texto, pero no ve las imágenes adjuntas. Los repositorios sin mmproj se aceptan: un aviso lo recuerda en el paso siguiente.",
+    dl_inspect_error: "No se puede leer este repositorio: {msg}",
+    dl_nothing_sent: "No se descarga nada antes de tu confirmación.",
+    dl_repo_count: "{n} archivos GGUF",
+    dl_split_note: "{n} partes, descargadas juntas",
+    dl_mmproj_found: "Archivo de visión (mmproj) encontrado — se descarga también",
+    dl_mmproj_desc: "Marcado por defecto: se coloca junto al modelo y la visión se activa sola.",
+    dl_no_mmproj_title: "No hay archivo mmproj en este repositorio: sin visión",
+    dl_no_mmproj_desc: "El modelo se descargará y funcionará para texto, pero no podrá leer imágenes. Para la visión, elige un repositorio que contenga un archivo mmproj*.gguf junto a los modelos.",
+    dl_total: "Total: {size}",
+    dl_disk_checked: "El espacio en disco se comprueba antes de empezar.",
+    dl_back: "← Atrás",
+    dl_download: "Descargar",
+    dl_download_novision: "Descargar sin visión",
+    dl_dl_title: "Descargando {name}",
+    dl_queue_wait: "en espera",
+    dl_queue_done: "terminado",
+    dl_cancel_note: "Puedes cerrar esta ventana: la descarga continúa. El modelo aparece en la lista cuando todo termina.",
+    dl_done_title: "Modelo descargado",
+    dl_done_desc: "Ya aparece en la lista de modelos. Pulsa «Cargar» para usarlo.",
+    dl_done_vision: "Visión activa (mmproj incluido).",
+    dl_done_novision: "Solo texto: no se descargó ningún archivo mmproj.",
+    dl_fail: "Descarga imposible: {msg}",
+    dl_retry: "Reintentar",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -1560,6 +1751,40 @@ const I18N = {
     update_launch: "正在启动安装程序… DebridAI 会自动关闭并重新打开。",
     update_install_fail: "更新失败：{msg}",
     update_install_note: "你的对话和设置会保留。",
+    unit_gb: "GB",
+    dl_model: "下载模型",
+    dl_title: "下载模型",
+    dl_step1: "第 1 步，共 3 步 · Hugging Face 仓库",
+    dl_step2: "第 2 步，共 3 步 · 选择版本",
+    dl_step3: "第 3 步，共 3 步 · 下载",
+    dl_url_ph: "https://huggingface.co/作者/模型名-GGUF",
+    dl_analyze: "分析",
+    dl_url_hint: "粘贴包含 .gguf 文件的 Hugging Face 仓库地址（例如 https://huggingface.co/作者/模型名-GGUF）。公开仓库无需账号。",
+    dl_vision_warn_title: "如需视觉功能，请选择同时包含 mmproj 文件的仓库",
+    dl_vision_warn_desc: "mmproj 文件让模型能够读取图片。没有它，模型仍可用于文字，但看不到附加的图片。没有 mmproj 的仓库也可下载：下一步会有提示。",
+    dl_inspect_error: "无法读取此仓库：{msg}",
+    dl_nothing_sent: "确认前不会下载任何内容。",
+    dl_repo_count: "{n} 个 GGUF 文件",
+    dl_split_note: "{n} 个分卷，一起下载",
+    dl_mmproj_found: "已找到视觉文件（mmproj）— 一并下载",
+    dl_mmproj_desc: "默认已勾选：它会放在模型旁边，视觉功能自动启用。",
+    dl_no_mmproj_title: "此仓库没有 mmproj 文件：没有视觉功能",
+    dl_no_mmproj_desc: "模型可以下载并用于文字，但无法读取图片。如需视觉功能，请选择模型旁包含 mmproj*.gguf 文件的仓库。",
+    dl_total: "总计：{size}",
+    dl_disk_checked: "开始前会检查磁盘空间。",
+    dl_back: "← 返回",
+    dl_download: "下载",
+    dl_download_novision: "不带视觉下载",
+    dl_dl_title: "正在下载 {name}",
+    dl_queue_wait: "等待中",
+    dl_queue_done: "已完成",
+    dl_cancel_note: "可以关闭此窗口：下载会继续。全部完成后模型会出现在列表中。",
+    dl_done_title: "模型已下载",
+    dl_done_desc: "它现在出现在模型列表中。点击“加载”即可使用。",
+    dl_done_vision: "视觉功能已启用（包含 mmproj）。",
+    dl_done_novision: "仅文字：未下载 mmproj 文件。",
+    dl_fail: "无法下载：{msg}",
+    dl_retry: "重试",
   },
 };
 let LANG = (() => {
@@ -1600,7 +1825,9 @@ const state = {
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
-  updateJob: null
+  updateJob: null,
+  dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
+       progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false}
 };
 
 /* ------------------------------ utilitaires ------------------------------ */
@@ -2898,6 +3125,259 @@ el("updateSheet").addEventListener("mousedown", (event) => {
 });
 el("updGo").onclick = startUpdateInstall;
 el("updPage").onclick = updatePageOpen;
+
+/* ------------------- telechargement d'un modele Hugging Face -------------- */
+function dlSize(bytes){
+  if ((bytes || 0) >= 1073741824) return (bytes / 1073741824).toFixed(2) + " " + t("unit_gb");
+  return Math.max(1, Math.round((bytes || 0) / 1048576)) + " " + t("mb");
+}
+function dlSetStep(step){
+  state.dl.step = step;
+  [1, 2, 3].forEach((n) => { el("dlS" + n).hidden = n !== step; });
+  el("dlSub").textContent = t(["dl_step1", "dl_step2", "dl_step3"][step - 1]);
+  const p = state.dl.progress || {};
+  const running = step === 3 && !!p.running;
+  el("dlBack").hidden = step !== 2;
+  el("dlCancel").hidden = step !== 3;
+  el("dlCancel").textContent = running ? t("cancel") : t("close");
+  el("dlOpenFolder").hidden = !(step === 3 && p.stage === "done");
+  el("dlGo").hidden = step !== 2 && !(step === 3 && (p.stage === "error" || p.stage === "idle"));
+  if (step === 2){
+    const hasVision = !!(state.dl.data && (state.dl.data.mmproj || []).length);
+    el("dlGo").textContent = hasVision && state.dl.useMmproj ? t("dl_download")
+      : t("dl_download_novision");
+    el("dlGo").disabled = !state.dl.model;
+  } else if (step === 3){
+    el("dlGo").textContent = t("dl_retry");
+    el("dlGo").disabled = false;
+  }
+}
+function paintDlStep2(){
+  const data = state.dl.data;
+  if (!data) return;
+  const models = data.models || [];
+  const mms = data.mmproj || [];
+  let count = 0;
+  models.concat(mms).forEach((g) => { count += (g.parts || [g.name]).length; });
+  let html = '<div class="dl-repo"><b>' + esc(data.repo) + '</b><span class="ok">' +
+    esc(t("dl_repo_count", {n: count})) + '</span></div>';
+  html += '<div class="dl-files">';
+  models.forEach((m) => {
+    const on = m.name === state.dl.model;
+    html += '<label class="dl-file' + (on ? ' on' : '') + '"><input type="radio" name="dlModel" value="' +
+      esc(m.name) + '"' + (on ? ' checked' : '') + '><div><div class="n">' + esc(m.name) + '</div>' +
+      (m.split ? '<div class="m">' + esc(t("dl_split_note", {n: (m.parts || []).length})) + '</div>' : '') +
+      '</div><span class="sz">' + esc(m.size_h) + '</span></label>';
+  });
+  html += '</div>';
+  if (mms.length){
+    const sel = mms.find((x) => x.name === state.dl.mmproj) || mms[0];
+    state.dl.mmproj = sel.name;
+    html += '<div class="dl-vision"><input type="checkbox" id="dlMmprojOn"' +
+      (state.dl.useMmproj ? ' checked' : '') + '><div><b>' + esc(t("dl_mmproj_found")) +
+      '</b><p>' + esc(sel.name) + ' · ' + esc(sel.size_h) + '<br>' + esc(t("dl_mmproj_desc")) + '</p>';
+    if (mms.length > 1){
+      html += '<select id="dlMmprojSel">' + mms.map((x) => '<option value="' + esc(x.name) + '"' +
+        (x.name === sel.name ? ' selected' : '') + '>' + esc(x.name + ' · ' + x.size_h) + '</option>').join('') + '</select>';
+    }
+    html += '</div></div>';
+  } else {
+    html += '<div class="dl-warn"><span class="ic">⚠</span><div><b>' + esc(t("dl_no_mmproj_title")) +
+      '</b><p>' + esc(t("dl_no_mmproj_desc")) + '</p></div></div>';
+  }
+  el("dlS2").innerHTML = html;
+}
+function paintDlSheet(){
+  if (!state.dl.open) return;
+  const step = state.dl.step || 1;
+  dlSetStep(step);
+  if (step === 1){
+    const err = el("dlInspectErr");
+    if (state.dl.inspectError){
+      err.hidden = false;
+      err.textContent = t("dl_inspect_error", {msg: state.dl.inspectError});
+    } else { err.hidden = true; err.textContent = ""; }
+    el("dlNote").textContent = t("dl_nothing_sent");
+  } else if (step === 2){
+    paintDlStep2();
+    const data = state.dl.data || {};
+    const model = (data.models || []).find((m) => m.name === state.dl.model) || {};
+    const mm = state.dl.useMmproj ? (data.mmproj || []).find((m) => m.name === state.dl.mmproj) : null;
+    const total = (model.size || 0) + (mm ? mm.size || 0 : 0);
+    el("dlNote").textContent = total ? t("dl_total", {size: dlSize(total)}) + " · " + t("dl_disk_checked") : "";
+  } else if (step === 3){
+    const p = state.dl.progress || {};
+    const stage = p.stage || "download";
+    const total = p.total_bytes || 0, done = Math.min(p.done_bytes || 0, total || p.done_bytes || 0);
+    const pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0;
+    const prog = el("dlProg"), doneBox = el("dlDone");
+    const finished = stage === "done";
+    prog.hidden = finished;
+    doneBox.hidden = !finished;
+    el("dlOpenFolder").hidden = !finished;
+    if (finished){
+      el("dlNote").textContent = "";
+      el("dlDoneDesc").textContent = t("dl_done_desc") + " " +
+        t(state.dl.withVision ? "dl_done_vision" : "dl_done_novision");
+      return;
+    }
+    el("dlNote").textContent = running3() ? t("dl_cancel_note") : "";
+    el("dlProgTitle").textContent = t("dl_dl_title", {name: p.current || "…"});
+    el("dlBar").style.width = pct + "%";
+    el("dlProgNum").textContent = total ? pct + " %" : "";
+    let detail = "";
+    if (stage === "download"){
+      const dt = (Date.now() - (state.dl.t0 || Date.now())) / 1000;
+      const db = done - (state.dl.b0 || 0);
+      if (p.running && dt > 1 && db > 0 && total){
+        const eta = Math.max(0, (total - done) / (db / dt));
+        detail = t("llama_prog", {done: dlSize(done), total: dlSize(total), eta: llamaEta(eta)});
+      } else detail = t("llama_prog_wait", {done: dlSize(done), total: dlSize(total)});
+    }
+    el("dlProgDetail").textContent = detail;
+    const files = p.files || [];
+    el("dlQueue").innerHTML = files.map((f) => {
+      const st = f.state === "done" ? '<span class="done">✓ ' + esc(f.name) + '</span>'
+        : (f.state === "download" ? '<span class="cur">⬇ ' + esc(f.name) + '</span>'
+          : '<span class="wait">⏳ ' + esc(f.name) + ' · ' + esc(t("dl_queue_wait")) + '</span>');
+      return '<div>' + st + '</div>';
+    }).join("");
+    const err = el("dlErr");
+    if (stage === "error"){
+      err.hidden = false;
+      err.textContent = t("dl_fail", {msg: p.error || ""});
+    } else { err.hidden = true; err.textContent = ""; }
+  }
+}
+function running3(){
+  const p = state.dl.progress || {};
+  return state.dl.step === 3 && !!p.running;
+}
+function closeDlSheet(){
+  if (state.dl.timer) clearTimeout(state.dl.timer);
+  state.dl.open = false;
+  el("dlSheet").hidden = true;
+}
+async function openDlSheet(){
+  state.dl.open = true;
+  state.dl.inspectError = "";
+  el("dlSheet").hidden = false;
+  try {
+    const p = await api("/api/models/download/progress", {cache: "no-store"});
+    if (p && p.running){
+      state.dl.progress = p;
+      state.dl.t0 = Date.now(); state.dl.b0 = p.done_bytes || 0;
+      state.dl.step = 3;
+      paintDlSheet();
+      pollDl();
+      return;
+    }
+  } catch (err) {}
+  state.dl.step = 1;
+  paintDlSheet();
+  setTimeout(() => { try { el("dlUrl").focus(); } catch (e) {} }, 30);
+}
+function pollDl(){
+  if (!state.dl.open) return;
+  clearTimeout(state.dl.timer);
+  state.dl.timer = setTimeout(async () => {
+    let p = null;
+    try { p = await api("/api/models/download/progress", {cache: "no-store"}); }
+    catch (err) { p = state.dl.progress; }
+    if (!state.dl.open) return;
+    p = p || {};
+    state.dl.progress = p;
+    if (p.running){
+      if (state.dl.step === 3) paintDlSheet();
+      pollDl();
+      return;
+    }
+    clearTimeout(state.dl.timer);
+    if (p.stage === "done"){
+      state.dl.step = 3;
+      paintDlSheet();
+      toast(t("dl_done_title"));
+      loadStatus().catch(() => {});
+    } else if (p.stage === "error"){
+      state.dl.step = 3;
+      paintDlSheet();
+      toast(t("dl_fail", {msg: p.error || ""}), true);
+    } else if (p.stage === "cancelled"){
+      closeDlSheet();
+    }
+  }, 600);
+}
+async function dlInspect(){
+  const repo = el("dlUrl").value.trim();
+  if (!repo) return;
+  state.dl.inspectError = "";
+  el("dlInspect").disabled = true;
+  try {
+    const data = await api("/api/models/inspect", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({repo})});
+    if (data.error){ state.dl.inspectError = data.error; paintDlSheet(); }
+    else {
+      state.dl.data = data;
+      state.dl.model = (data.models && data.models[0]) ? data.models[0].name : "";
+      const mms = data.mmproj || [];
+      state.dl.mmproj = mms.length ? mms[0].name : "";
+      state.dl.useMmproj = true;
+      state.dl.step = 2;
+      paintDlSheet();
+    }
+  } catch (err) { state.dl.inspectError = err.message; paintDlSheet(); }
+  el("dlInspect").disabled = false;
+}
+async function startDlDownload(){
+  const data = state.dl.data;
+  if (!data || !state.dl.model) return;
+  const mms = data.mmproj || [];
+  const withVision = !!(state.dl.useMmproj && state.dl.mmproj && mms.some((m) => m.name === state.dl.mmproj));
+  el("dlGo").disabled = true;
+  try {
+    const res = await api("/api/models/download", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({repo: data.repo, model: state.dl.model, mmproj: withVision ? state.dl.mmproj : ""})});
+    el("dlGo").disabled = false;
+    if (res.error){ toast(t("dl_fail", {msg: res.error}), true); return; }
+    state.dl.withVision = withVision;
+    state.dl.progress = res.progress || {};
+    state.dl.t0 = Date.now(); state.dl.b0 = state.dl.progress.done_bytes || 0;
+    state.dl.step = 3;
+    paintDlSheet();
+    pollDl();
+  } catch (err) {
+    el("dlGo").disabled = false;
+    toast(t("dl_fail", {msg: err.message}), true);
+  }
+}
+el("modelDownload").onclick = openDlSheet;
+el("dlClose").onclick = closeDlSheet;
+el("dlSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("dlSheet")) closeDlSheet();
+});
+el("dlInspect").onclick = dlInspect;
+el("dlUrl").addEventListener("keydown", (event) => {
+  if (event.key === "Enter"){ event.preventDefault(); dlInspect(); }
+});
+el("dlS2").addEventListener("change", (event) => {
+  const target = event.target;
+  if (target.name === "dlModel"){ state.dl.model = target.value; paintDlSheet(); }
+  else if (target.id === "dlMmprojOn"){ state.dl.useMmproj = target.checked; paintDlSheet(); }
+  else if (target.id === "dlMmprojSel"){ state.dl.mmproj = target.value; paintDlSheet(); }
+});
+el("dlGo").onclick = () => {
+  if (state.dl.step === 2) startDlDownload();
+  else if (state.dl.step === 3) startDlDownload();
+};
+el("dlBack").onclick = () => { state.dl.step = 1; paintDlSheet(); };
+el("dlCancel").onclick = async () => {
+  if (running3()){
+    try {
+      await api("/api/models/download/cancel", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    } catch (err) { toast(t("dl_fail", {msg: err.message}), true); }
+  } else closeDlSheet();
+};
+el("dlOpenFolder").onclick = () => openFolder("models");
 if (el("updateBtn")) el("updateBtn").onclick = updateAction;
 if (el("setCheckUpdate")) el("setCheckUpdate").onclick = updateAction;
 
@@ -3225,6 +3705,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("settings").hidden) closeSettings();
   if (event.key === "Escape" && !el("llamaSheet").hidden) closeLlamaSheet();
   if (event.key === "Escape" && !el("updateSheet").hidden) closeUpdateSheet();
+  if (event.key === "Escape" && !el("dlSheet").hidden) closeDlSheet();
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");

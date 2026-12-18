@@ -70,7 +70,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.7"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -529,6 +529,242 @@ def _llama_worker(package, need_cudart):
         log("llama-server : echec " + repr(exc))
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
+# Telechargement de modeles GGUF depuis Hugging Face
+# --------------------------------------------------------------------------- #
+
+MODELS_DIR = ROOT / "models"
+HF_TREE_API = "https://huggingface.co/api/models/{repo}/tree/main?recursive=true"
+HF_RESOLVE = "https://huggingface.co/{repo}/resolve/main/{path}"
+HF_REPO_URL = re.compile(
+    r"^(?:https?://)?(?:www\.)?huggingface\.co/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:[/?#].*)?$", re.I)
+HF_SPLIT = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$", re.I)
+
+_HF_REPOS = {}
+_HF_REPOS_LOCK = threading.Lock()
+_HF_LOCK = threading.Lock()
+_HF_CANCEL = threading.Event()
+_HF_STATE = {
+    "running": False, "stage": "idle", "error": "", "repo": "", "current": "",
+    "done_bytes": 0, "total_bytes": 0, "files": [], "started": 0.0,
+}
+
+
+class _HfCancelled(Exception):
+    pass
+
+
+def parse_hf_repo(text):
+    """Accepte une adresse de depot Hugging Face (ou juste auteur/nom)."""
+    text = str(text or "").strip()
+    if re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", text):
+        return text
+    match = HF_REPO_URL.match(text)
+    if not match:
+        return None
+    owner, name = match.group(1), match.group(2)
+    if owner.lower() in ("datasets", "spaces", "models", "docs", "blog") or name.lower() in (
+            "tree", "resolve", "blob", "models"):
+        return None
+    return f"{owner}/{name}"
+
+
+def _hf_groups(items):
+    """Regroupe les fichiers .gguf par variante (parties -00001-of-0000N)."""
+    groups = {}
+    for item in items:
+        name = item["name"]
+        split = HF_SPLIT.match(name)
+        key = split.group(1) + ".gguf" if split else name
+        order = int(split.group(2)) if split else 0
+        group = groups.setdefault(key, {"name": key, "parts": [], "size": 0, "split": False})
+        group["parts"].append((order, item))
+        group["size"] += item["size"]
+        if split:
+            group["split"] = True
+    result = []
+    for group in groups.values():
+        group["parts"] = [item for _, item in sorted(group["parts"], key=lambda pair: pair[0])]
+        group["size"] = int(group["size"])
+        result.append(group)
+    result.sort(key=lambda g: g["size"])
+    return result
+
+
+def inspect_hf_repo(text):
+    """Liste les .gguf d'un depot Hugging Face (API publique, sans compte).
+    Renvoie (donnees, message d'erreur)."""
+    repo = parse_hf_repo(text)
+    if not repo:
+        return None, "adresse Hugging Face invalide (ex. https://huggingface.co/auteur/modele-GGUF)"
+    url = HF_TREE_API.format(repo=repo)
+    try:
+        resp = requests.get(url, timeout=(6, 20), headers={
+            "User-Agent": f"DebridAI/{APP_VERSION}", "Accept": "application/json"})
+    except Exception as exc:
+        return None, "pas de reponse de Hugging Face : " + (str(exc) or exc.__class__.__name__)
+    if resp.status_code in (401, 403):
+        return None, "depot protege (401) : accepte la licence sur huggingface.co puis reessaie"
+    if resp.status_code == 404:
+        return None, "depot introuvable (404)"
+    if resp.status_code != 200:
+        return None, f"HTTP {resp.status_code}"
+    try:
+        tree = resp.json()
+    except Exception:
+        return None, "reponse Hugging Face illisible"
+    if not isinstance(tree, list):
+        return None, "depot vide ou reponse inattendue"
+    items = []
+    for entry in tree:
+        if not isinstance(entry, dict) or entry.get("type") != "file":
+            continue
+        path = str(entry.get("path") or "").strip()
+        if not path.lower().endswith(".gguf"):
+            continue
+        lfs = entry.get("lfs") if isinstance(entry.get("lfs"), dict) else {}
+        try:
+            size = int(lfs.get("size") or entry.get("size") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        items.append({"path": path, "name": path.rsplit("/", 1)[-1], "size": size})
+    models = _hf_groups([i for i in items if "mmproj" not in i["name"].lower()])
+    mmproj = _hf_groups([i for i in items if "mmproj" in i["name"].lower()])
+    if not models:
+        return None, "aucun fichier .gguf dans ce depot"
+    data = {"repo": repo, "models": models, "mmproj": mmproj}
+    with _HF_REPOS_LOCK:
+        _HF_REPOS[repo.lower()] = data
+    return data, ""
+
+
+def hf_catalog(data):
+    """Version publique (sans les URL) du resultat de inspect_hf_repo."""
+    def view(group):
+        return {"name": group["name"], "size": group["size"],
+                "size_h": human_size(group["size"]), "split": group["split"],
+                "parts": [part["name"] for part in group["parts"]]}
+    return {"repo": data["repo"], "models": [view(g) for g in data["models"]],
+            "mmproj": [view(g) for g in data["mmproj"]]}
+
+
+def hf_snapshot():
+    with _HF_LOCK:
+        data = dict(_HF_STATE)
+        data["files"] = [dict(item) for item in _HF_STATE["files"]]
+    return data
+
+
+def start_hf_download(repo_text, model_id, mmproj_id=""):
+    """Telecharge une variante GGUF (+ son mmproj si fourni) dans models\".
+    Renvoie (etat, message d'erreur)."""
+    data, error = inspect_hf_repo(repo_text)
+    if error:
+        return None, error
+    repo = data["repo"]
+    model = next((g for g in data["models"] if g["name"] == model_id), None)
+    if model is None:
+        return None, "variante de modele introuvable dans ce depot"
+    parts = list(model["parts"])
+    if mmproj_id:
+        mm = next((g for g in data["mmproj"] if g["name"] == mmproj_id), None)
+        if mm is None:
+            return None, "fichier mmproj introuvable dans ce depot"
+        parts += list(mm["parts"])
+    dest = MODELS_DIR
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return None, "dossier models inaccessible : " + str(exc)
+    total = int(sum(part["size"] for part in parts))
+    try:
+        free = shutil.disk_usage(str(dest)).free
+    except OSError:
+        free = None
+    if free is not None and total and free < total * 1.03 + 200 * 1024 * 1024:
+        return None, (f"espace disque insuffisant : il faut {human_size(int(total * 1.03))}, "
+                      f"libre {human_size(free)}")
+    with _HF_LOCK:
+        if _HF_STATE["running"]:
+            return None, "un telechargement est deja en cours"
+        _HF_CANCEL.clear()
+        files = [{"path": part["path"], "name": part["name"], "size": part["size"],
+                  "state": "wait"} for part in parts]
+        _HF_STATE.update({"running": True, "stage": "download", "error": "", "repo": repo,
+                          "current": "", "done_bytes": 0, "total_bytes": total,
+                          "files": files, "started": time.time()})
+    threading.Thread(target=_hf_worker, args=(repo, list(files)), daemon=True,
+                     name="hf-download").start()
+    return hf_snapshot(), ""
+
+
+def _hf_worker(repo, files):
+    dest = MODELS_DIR
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        for index, item in enumerate(files):
+            name = Path(item["path"]).name
+            target = dest / name
+            with _HF_LOCK:
+                _HF_STATE["current"] = name
+                _HF_STATE["files"][index]["state"] = "download"
+            if target.is_file() and item["size"] and target.stat().st_size == item["size"]:
+                with _HF_LOCK:
+                    _HF_STATE["files"][index]["state"] = "done"
+                    _HF_STATE["done_bytes"] += item["size"]
+                continue
+            part = target.with_name(target.name + ".part")
+            url = HF_RESOLVE.format(repo=repo, path=up.quote(item["path"]))
+            log("modele : telechargement de " + name)
+            try:
+                with requests.get(url, stream=True, timeout=(15, 90), headers={
+                        "User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                    if resp.status_code in (401, 403):
+                        raise RuntimeError("depot protege (401) : accepte la licence sur huggingface.co")
+                    resp.raise_for_status()
+                    with open(part, "wb") as handle:
+                        for chunk in resp.iter_content(1024 * 1024):
+                            if _HF_CANCEL.is_set():
+                                raise _HfCancelled()
+                            if not chunk:
+                                continue
+                            handle.write(chunk)
+                            with _HF_LOCK:
+                                _HF_STATE["done_bytes"] += len(chunk)
+                size = part.stat().st_size
+                if item["size"] and size != item["size"]:
+                    raise RuntimeError(f"taille differente ({human_size(size)} au lieu de "
+                                       f"{human_size(item['size'])})")
+                part.replace(target)
+            except Exception:
+                try:
+                    part.unlink()
+                except OSError:
+                    pass
+                raise
+            with _HF_LOCK:
+                _HF_STATE["files"][index]["state"] = "done"
+                if not item["size"]:
+                    _HF_STATE["done_bytes"] += target.stat().st_size if target.is_file() else 0
+        with _HF_LOCK:
+            _HF_STATE.update({"running": False, "stage": "done", "current": ""})
+        log("modele : telechargement termine (" + repo + ")")
+    except _HfCancelled:
+        for item in files:
+            try:
+                (dest / (Path(item["path"]).name + ".part")).unlink()
+            except OSError:
+                pass
+        with _HF_LOCK:
+            _HF_STATE.update({"running": False, "stage": "cancelled", "current": ""})
+        log("modele : telechargement annule")
+    except Exception as exc:
+        with _HF_LOCK:
+            _HF_STATE.update({"running": False, "stage": "error", "current": "",
+                              "error": str(exc) or exc.__class__.__name__})
+        log("modele : echec " + repr(exc))
 
 
 def ensure_portable_folders():
@@ -3205,6 +3441,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(update_job_snapshot())
             return
 
+        if path == "/api/models/download/progress":
+            self.send_json(hf_snapshot())
+            return
+
         if path == "/api/llama":
             self.send_json(llama_catalog())
             return
@@ -3280,6 +3520,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": error}, 409)
                 return
             self.send_json({"ok": True, "progress": progress})
+            return
+        if path == "/api/models/inspect":
+            body = self.read_json()
+            data, error = inspect_hf_repo(body.get("repo") or body.get("url") or "")
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            self.send_json({"ok": True, **hf_catalog(data)})
+            return
+        if path == "/api/models/download":
+            body = self.read_json()
+            progress, error = start_hf_download(body.get("repo") or "", body.get("model") or "",
+                                                body.get("mmproj") or "")
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "progress": progress})
+            return
+        if path == "/api/models/download/cancel":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            _HF_CANCEL.set()
+            self.send_json({"ok": True})
             return
         if path == "/api/llama/install":
             body = self.read_json()
