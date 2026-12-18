@@ -203,11 +203,19 @@ def run_selftest(window):
                 " settings: !!document.getElementById('settingsBtn'),"
                 " terminal: !!document.getElementById('termBtn'),"
                 " footer: !!document.querySelector('.footnote')})")
+            try:
+                import ctranslate2
+                import faster_whisper
+                stt_import = {"ok": True,
+                              "faster_whisper": getattr(faster_whisper, "__version__", ""),
+                              "ctranslate2": getattr(ctranslate2, "__version__", "")}
+            except Exception as exc:
+                stt_import = {"ok": False, "error": repr(exc)}
             payload = {"ui": json.loads(ui or "{}"),
                        "root": str(server.ROOT), "app": str(server.APP_DIR),
                        "models": len(server.find_models()),
                        "llama": str(server.find_llama_bin()),
-                       "stt": server.stt_status()}
+                       "stt": server.stt_status(), "stt_import": stt_import}
             SELFTEST_FILE.write_text(json.dumps(payload, ensure_ascii=False),
                                      encoding="utf-8")
         except Exception as exc:

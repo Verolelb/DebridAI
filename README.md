@@ -45,7 +45,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 ### Option 1 — Windows installer (recommended)
 
-1. Download **`DebridAI-Setup-1.0.13.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
+1. Download **`DebridAI-Setup-1.0.14.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
 2. Run it. The wizard installs DebridAI in your user folder (`%LOCALAPPDATA%\Programs\DebridAI`), with no administrator rights needed. It creates the `models\` folder, the `llama-prism\` folder, Start menu shortcuts (DebridAI, Models folder, llama-server folder) and an optional desktop shortcut.
 3. Put your **`.gguf` models** in the `models\` folder (Start menu → *DebridAI - Models folder*). A `README.md` in that folder explains which files go there. For vision, add the matching `*mmproj*.gguf` next to the model.
 4. Add **`llama-server.exe`** and its DLL files in the `llama-prism\` folder. In the app, click **Install llama-server** under *Folders*: it detects your graphics card, asks you to confirm, then downloads the right build from GitHub (PrismML fork of llama.cpp) and extracts it into `llama-prism\`. You can also do it by hand (Start menu → *DebridAI - llama-server folder*) with a build from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases).
@@ -53,7 +53,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 The installed version uses the native window (`DebridAI.exe`) and does not include dictation. Uninstall it from Windows Settings → Apps.
 
-A **portable** executable is also on the Releases page: **`DebridAI-Portable-1.0.13.exe`** (the version number in the name is the app version). Put it in any folder and run it: on first launch it creates `models\` and `llama-prism\` folders with the same README guides next to the exe, and it keeps its chats in `studio\data\`. No installation, no administrator rights.
+A **portable** executable is also on the Releases page: **`DebridAI-Portable-1.0.14.exe`** (the version number in the name is the app version). Put it in any folder and run it: on first launch it creates `models\` and `llama-prism\` folders with the same README guides next to the exe, and it keeps its chats in `studio\data\`. No installation, no administrator rights.
 
 ### Option 2 — From source (browser version, with dictation)
 

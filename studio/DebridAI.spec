@@ -8,7 +8,7 @@ L'installateur le renomme en DebridAI.exe dans le dossier d'installation.
 
 import re
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 # Numero de version lu dans server.py (APP_VERSION), pour le nom du fichier.
 APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
@@ -30,19 +30,28 @@ hiddenimports = [
     "clr_loader",
 ]
 
-# La dictee (faster-whisper) reste reservee a la version .bat : l'embarquer
-# ajouterait plusieurs centaines de Mo au .exe.
+# Dictee vocale embarquee (faster-whisper + moteur ctranslate2) : elle marche
+# des le premier lancement, sans installation séparée. Le modèle Whisper
+# lui-même est téléchargé depuis Hugging Face au premier usage.
+binaries = []
+for _pkg in ("faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers"):
+    _datas, _bins, _hidden = collect_all(_pkg)
+    datas += _datas
+    binaries += _bins
+    hiddenimports += _hidden
+hiddenimports += ["faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers",
+                  "huggingface_hub", "numpy"]
+
 excludes = [
-    "faster_whisper", "ctranslate2", "onnxruntime", "torch", "torchaudio",
-    "torchvision", "numpy", "tokenizers", "transformers", "huggingface_hub",
-    "av", "scipy", "pandas", "matplotlib", "PyQt5", "PyQt6", "PySide2",
+    "torch", "torchaudio", "torchvision", "transformers",
+    "scipy", "pandas", "matplotlib", "PyQt5", "PyQt6", "PySide2",
     "PySide6", "gtk", "cefpython3", "IPython", "pytest",
 ]
 
 a = Analysis(
     ["desktop.py"],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
