@@ -573,7 +573,7 @@
         </div>
       </div>
       <div class="footnote"><span data-i18n="footnote">Models and data stay on this computer. The agent only reads and writes inside the open folder.</span>
-        · <a href="https://paypal.me/NicolasDEROUSSEAUX" target="_blank" rel="noopener" id="donateLink" class="donate" data-i18n="buy_coffee">☕ Buy me a coffee</a></div>
+        · <a href="https://paypal.me/verolelb" target="_blank" rel="noopener" id="donateLink" class="donate" data-i18n="buy_coffee">☕ Buy me a coffee</a></div>
     </div>
 
     <section class="term" id="term">
@@ -3705,7 +3705,7 @@ el("donateLink").onclick = async (event) => {
   try {
     await api("/api/donate", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   } catch (err) {
-    window.open("https://paypal.me/NicolasDEROUSSEAUX", "_blank", "noopener");
+    window.open("https://paypal.me/verolelb", "_blank", "noopener");
   }
 };
 el("addEngine").onclick = () => el("customEngines").append(engineRow({}));

@@ -70,13 +70,13 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.10"
+APP_VERSION = "1.0.11"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
 UPDATE_TTL_OK = 300
 UPDATE_TTL_ERR = 60
-DONATE_URL = "https://paypal.me/NicolasDEROUSSEAUX"
+DONATE_URL = "https://paypal.me/verolelb"
 # llama-server (fork PrismML de llama.cpp) : paquets Windows telechargeables
 # depuis l'interface pour installer llama-prism\ sans manipulation manuelle.
 LLAMA_REPO = "PrismML-Eng/llama.cpp"
