@@ -82,7 +82,7 @@ def start_server():
     deadline = time.time() + 20
     while True:
         try:
-            httpd = server.StudioServer(("127.0.0.1", server.PORT), server.Handler)
+            httpd = server.StudioServer((server.BIND_HOST, server.PORT), server.Handler)
         except OSError:
             if server.existing_app(url):
                 server.log("instance deja active, connexion : " + url)
@@ -109,7 +109,7 @@ def watch_existing(window, url, state):
         deadline = time.time() + 20
         while not state["stop"]:
             try:
-                httpd = server.StudioServer(("127.0.0.1", server.PORT), server.Handler)
+                httpd = server.StudioServer((server.BIND_HOST, server.PORT), server.Handler)
             except OSError:
                 if time.time() >= deadline:
                     return

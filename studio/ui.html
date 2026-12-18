@@ -532,6 +532,13 @@
   .followbar:hover{border-color:var(--accent-dim);color:#fff}
   .followbar[hidden]{display:none}
 
+  .lan-key{font-family:var(--mono);font-size:19px;letter-spacing:.14em;color:#eafaf1;
+    background:#0e1011;border:1px solid var(--line2);border-radius:8px;padding:4px 10px;user-select:all}
+  .lan-url{font-family:var(--mono);font-size:12.5px;color:#cfe6dc;user-select:all;line-height:1.7}
+  .lan-gate-input{width:100%;font-size:22px;letter-spacing:.32em;text-align:center;font-family:var(--mono);
+    background:#0e1011;color:#eafaf1;border:1px solid var(--line2);border-radius:9px;padding:9px 10px;outline:none}
+  .lan-gate-input:focus{border-color:var(--accent-dim)}
+
   @media (max-width:860px){
     .app{grid-template-columns:60px 1fr}
     .brand span,.brand b,.side-label,.newbtn span,.chat .t,.chat .tag,.side-foot{display:none}
@@ -541,6 +548,20 @@
 </style>
 </head>
 <body>
+<div class="sheet" id="lanGate" hidden>
+  <div class="sheet-box" style="width:min(360px,100%)" role="dialog" aria-modal="true">
+    <div class="sheet-h"><div><b data-i18n="lan_gate_t">Access code</b></div></div>
+    <div class="sheet-b">
+      <p class="hint" style="line-height:1.55;margin:0 0 12px" data-i18n="lan_gate_d">Type the 6-digit code shown in Settings on the computer.</p>
+      <input id="lanGateKey" class="lan-gate-input" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+        autocomplete="one-time-code" spellcheck="false" data-i18n-placeholder="lan_gate_ph" placeholder="000000">
+      <div class="hint" id="lanGateErr" style="color:var(--err);margin-top:9px;min-height:15px"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px">
+        <button class="mini pri" type="button" id="lanGateBtn" data-i18n="lan_gate_btn">Open</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="app">
   <aside class="side">
     <div class="brand"><div class="logo">🔓</div><b>DebridAI</b>
@@ -909,6 +930,29 @@
             <button class="mini" type="button" id="ttsSetTest" data-i18n="tts_test">Listen to a sample</button>
           </div>
         </div>
+      </section>
+
+      <section class="set">
+        <h3 data-i18n="sec_lan">Phone (Wi-Fi)</h3>
+        <div class="srow">
+          <div><b data-i18n="lan_t">Use DebridAI from your phone</b>
+            <small data-i18n="lan_d">Allow a phone connected to the same Wi-Fi to open this chat. Protected by a 6-digit code.</small></div>
+          <label class="check"><input type="checkbox" id="lanEnable"> <span data-i18n="lan_enable">Allow my phone</span></label>
+        </div>
+        <div id="lanBox" hidden>
+          <div class="hint" style="margin-top:8px" data-i18n="lan_urls">On your phone, open this address in the browser (same Wi-Fi as the PC):</div>
+          <div class="info lan-url" id="lanUrls" style="margin-top:4px"></div>
+          <div class="srow" style="margin-top:6px">
+            <div><b data-i18n="lan_key">Access code</b>
+              <small data-i18n="lan_key_d">Type it once on the phone. Ask for a new code if needed.</small></div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+              <span class="lan-key" id="lanKey"></span>
+              <button class="mini" type="button" id="lanRegen" data-i18n="lan_regen">New code</button>
+            </div>
+          </div>
+          <div class="hint" style="line-height:1.5;margin-top:6px" data-i18n="lan_warn">If Windows asks to allow DebridAI on the network, accept for private networks. The server only accepts the 6-digit code. Turn this off when you are done.</div>
+        </div>
+        <div class="hint" id="lanOff" style="line-height:1.5;margin-top:6px" data-i18n="lan_off">Off: only this computer can open DebridAI.</div>
       </section>
 
       <section class="set">
@@ -1329,6 +1373,16 @@ const I18N = {
     autosend_label: "Send after dictation",
     autosend_desc: "The message is sent as soon as the transcription is ready. In Code mode, a folder must be open.",
     sec_app: "Application", saved_note: "Saved in studio\\data\\settings.json", cancel: "Cancel", save: "Save",
+    sec_lan: "Phone (Wi-Fi)", lan_t: "Use DebridAI from your phone",
+    lan_d: "Allow a phone connected to the same Wi-Fi to open this chat. Protected by a 6-digit code.",
+    lan_enable: "Allow my phone", lan_urls: "On your phone, open this address in the browser (same Wi-Fi as the PC):",
+    lan_key: "Access code", lan_key_d: "Type it once on the phone. Ask for a new code if needed.",
+    lan_regen: "New code", lan_no_ip: "No Wi-Fi address found: connect the PC to the Wi-Fi network, then reopen Settings.",
+    lan_warn: "If Windows asks to allow DebridAI on the network, accept for private networks. The server only accepts the 6-digit code. Turn this off when you are done.",
+    lan_off: "Off: only this computer can open DebridAI.",
+    lan_on_toast: "Phone access enabled on the local Wi-Fi.", lan_off_toast: "Phone access disabled.",
+    lan_gate_t: "Access code", lan_gate_ph: "000000", lan_gate_btn: "Open",
+    lan_gate_d: "Type the 6-digit code shown in Settings on the computer.", lan_gate_bad: "Wrong code. Try again.",
     language: "Interface language", buy_coffee: "☕ Buy me a coffee",
     folders: "Folders", app_folder: "App", models_folder: "Models",
     open_app_tip: "Open the installation folder", open_models_tip: "Open the models folder",
@@ -1671,6 +1725,16 @@ const I18N = {
     autosend_label: "Envoyer après la dictée",
     autosend_desc: "Le message part tout seul dès que la transcription est prête. En mode Code, il faut un dossier ouvert.",
     sec_app: "Application", saved_note: "Enregistré dans studio\\data\\settings.json", cancel: "Annuler", save: "Enregistrer",
+    sec_lan: "Téléphone (Wi-Fi)", lan_t: "Utiliser DebridAI depuis ton téléphone",
+    lan_d: "Autorise un téléphone connecté au même Wi-Fi à ouvrir ce chat. Protégé par un code à 6 chiffres.",
+    lan_enable: "Autoriser mon téléphone", lan_urls: "Sur le téléphone, ouvre cette adresse dans le navigateur (même Wi-Fi que le PC) :",
+    lan_key: "Code d'accès", lan_key_d: "À saisir une fois sur le téléphone. Demande un nouveau code si besoin.",
+    lan_regen: "Nouveau code", lan_no_ip: "Aucune adresse Wi-Fi trouvée : connecte le PC au réseau Wi-Fi, puis rouvre les Réglages.",
+    lan_warn: "Si Windows demande d'autoriser DebridAI sur le réseau, accepte pour les réseaux privés. Le serveur n'accepte que le code à 6 chiffres. Désactive quand tu as fini.",
+    lan_off: "Désactivé : seul cet ordinateur peut ouvrir DebridAI.",
+    lan_on_toast: "Accès téléphone activé sur le Wi-Fi local.", lan_off_toast: "Accès téléphone désactivé.",
+    lan_gate_t: "Code d'accès", lan_gate_ph: "000000", lan_gate_btn: "Ouvrir",
+    lan_gate_d: "Saisis le code à 6 chiffres affiché dans les Réglages de l'ordinateur.", lan_gate_bad: "Code incorrect. Réessaie.",
     language: "Langue de l'interface", buy_coffee: "☕ Offrir un café",
     folders: "Dossiers", app_folder: "Appli", models_folder: "Modèles",
     open_app_tip: "Ouvrir le dossier d'installation", open_models_tip: "Ouvrir le dossier des modèles",
@@ -2013,6 +2077,16 @@ const I18N = {
     autosend_label: "Enviar tras el dictado",
     autosend_desc: "El mensaje se envía solo en cuanto la transcripción está lista. En modo Código, hace falta una carpeta abierta.",
     sec_app: "Aplicación", saved_note: "Guardado en studio\\data\\settings.json", cancel: "Cancelar", save: "Guardar",
+    sec_lan: "Teléfono (Wi-Fi)", lan_t: "Usar DebridAI desde tu teléfono",
+    lan_d: "Permite que un teléfono conectado a la misma Wi-Fi abra este chat. Protegido por un código de 6 cifras.",
+    lan_enable: "Permitir mi teléfono", lan_urls: "En el teléfono, abre esta dirección en el navegador (misma Wi-Fi que el PC):",
+    lan_key: "Código de acceso", lan_key_d: "Escríbelo una vez en el teléfono. Pide un código nuevo si hace falta.",
+    lan_regen: "Código nuevo", lan_no_ip: "No se encontró dirección Wi-Fi: conecta el PC a la red Wi-Fi y vuelve a abrir Ajustes.",
+    lan_warn: "Si Windows pide permitir DebridAI en la red, acepta para redes privadas. El servidor solo acepta el código de 6 cifras. Desactívalo al terminar.",
+    lan_off: "Desactivado: solo este ordenador puede abrir DebridAI.",
+    lan_on_toast: "Acceso desde el teléfono activado en la Wi-Fi local.", lan_off_toast: "Acceso desde el teléfono desactivado.",
+    lan_gate_t: "Código de acceso", lan_gate_ph: "000000", lan_gate_btn: "Abrir",
+    lan_gate_d: "Escribe el código de 6 cifras que aparece en Ajustes en el ordenador.", lan_gate_bad: "Código incorrecto. Inténtalo de nuevo.",
     language: "Idioma de la interfaz", buy_coffee: "☕ Invítame a un café",
     folders: "Carpetas", app_folder: "App", models_folder: "Modelos",
     open_app_tip: "Abrir la carpeta de instalación", open_models_tip: "Abrir la carpeta de modelos",
@@ -2355,6 +2429,16 @@ const I18N = {
     autosend_label: "语音结束后发送",
     autosend_desc: "转写完成后立即发送消息。代码模式需要先打开文件夹。",
     sec_app: "应用", saved_note: "保存在 studio\\data\\settings.json", cancel: "取消", save: "保存",
+    sec_lan: "手机（Wi-Fi）", lan_t: "用手机使用 DebridAI",
+    lan_d: "允许连接同一 Wi-Fi 的手机打开此聊天。使用 6 位数字代码保护。",
+    lan_enable: "允许我的手机", lan_urls: "在手机浏览器中打开此地址（与电脑同一个 Wi-Fi）：",
+    lan_key: "访问代码", lan_key_d: "在手机上输入一次。需要时可生成新代码。",
+    lan_regen: "新代码", lan_no_ip: "未找到 Wi-Fi 地址：请将电脑连接到 Wi-Fi 网络，然后重新打开设置。",
+    lan_warn: "如果 Windows 询问是否允许 DebridAI 访问网络，请对专用网络接受。服务器只接受 6 位代码。用完后请关闭。",
+    lan_off: "已关闭：只有这台电脑可以打开 DebridAI。",
+    lan_on_toast: "已在本机 Wi-Fi 上启用手机访问。", lan_off_toast: "已关闭手机访问。",
+    lan_gate_t: "访问代码", lan_gate_ph: "000000", lan_gate_btn: "打开",
+    lan_gate_d: "输入电脑设置中显示的 6 位数字代码。", lan_gate_bad: "代码错误，请重试。",
     language: "界面语言", buy_coffee: "☕ 请我喝杯咖啡",
     folders: "文件夹", app_folder: "应用", models_folder: "模型",
     open_app_tip: "打开安装文件夹", open_models_tip: "打开模型文件夹",
@@ -2940,9 +3024,68 @@ async function api(path, options){
   const text = await response.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+  if (response.status === 401 && data.need_key) showLanGate();
   if (!response.ok && !data.error) throw new Error("HTTP " + response.status);
   return data;
 }
+
+/* ---------------------------- acces telephone ---------------------------- */
+function showLanGate(msg){
+  if (!el("lanGate")) return;
+  el("lanGate").hidden = false;
+  el("lanGateErr").textContent = msg || "";
+  setTimeout(() => { try { el("lanGateKey").focus(); } catch (e) {} }, 60);
+}
+async function submitLanGate(){
+  const key = (el("lanGateKey").value || "").trim();
+  if (!/^[0-9]{6}$/.test(key)){ el("lanGateErr").textContent = t("lan_gate_bad"); return; }
+  try {
+    const res = await fetch("/api/lan/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({key})});
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok){ location.reload(); return; }
+    el("lanGateErr").textContent = t("lan_gate_bad");
+    el("lanGateKey").select();
+  } catch (err) { el("lanGateErr").textContent = err.message; }
+}
+el("lanGateBtn").onclick = submitLanGate;
+el("lanGateKey").addEventListener("keydown", (event) => { if (event.key === "Enter") submitLanGate(); });
+function paintLan(data){
+  if (!data) return;
+  state.lan = data;
+  const on = !!data.enabled;
+  el("lanEnable").checked = on;
+  el("lanBox").hidden = !on;
+  el("lanOff").hidden = on;
+  if (!on) return;
+  el("lanKey").textContent = data.key || "------";
+  const urls = data.urls || [];
+  el("lanUrls").innerHTML = urls.length
+    ? urls.map((u) => '<div class="lan-url">' + esc(u) + "</div>").join("")
+    : '<span class="hint">' + esc(t("lan_no_ip")) + "</span>";
+}
+async function loadLan(){
+  try {
+    const data = await api("/api/lan", {cache:"no-store"});
+    if (data && !data.error) paintLan(data);
+  } catch (err) {}
+}
+el("lanEnable").addEventListener("change", async () => {
+  try {
+    const data = await api("/api/lan", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({enabled: el("lanEnable").checked})});
+    if (data.error){ toast(data.error, true); await loadLan(); return; }
+    paintLan(data);
+    toast(t(data.enabled ? "lan_on_toast" : "lan_off_toast"));
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); await loadLan(); }
+});
+el("lanRegen").onclick = async () => {
+  try {
+    const data = await api("/api/lan", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({regenerate: true})});
+    if (data.error){ toast(data.error, true); return; }
+    paintLan(data);
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
+};
 
 async function loadStatus(){
   try {
@@ -3551,6 +3694,7 @@ async function openSettings(){
     el("setTtsSpeed").value = values.tts_speed || 1;
     paintTtsSettings();
     loadTts();
+    loadLan();
     el("setRuntime").innerHTML = runtimeHtml(runtime);
     el("setSub").textContent = "DebridAI " + (runtime.version || "");
     await loadProfile();

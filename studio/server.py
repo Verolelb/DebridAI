@@ -18,6 +18,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -92,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.27"
+APP_VERSION = "1.0.28"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -125,6 +126,96 @@ LLAMA_PACKAGES = {
     },
 }
 PORT = int(os.environ.get("DEBRIDAI_PORT", "9950"))
+# Le serveur ecoute sur toutes les interfaces ; seuls le PC (127.0.0.1) et, si
+# l'utilisateur l'active, les appareils du Wi-Fi avec le code d'acces entrent.
+BIND_HOST = os.environ.get("DEBRIDAI_BIND", "0.0.0.0")
+_LAN_FILE = DATA / "lan.json"
+_LAN_LOCK = threading.Lock()
+_LAN = {"enabled": False, "key": ""}
+
+
+def _lan_load():
+    data = {}
+    try:
+        data = json.loads(_LAN_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    key = str(data.get("key") or "").strip()
+    if not (key.isdigit() and len(key) == 6):
+        key = ""
+    _LAN.update({"enabled": bool(data.get("enabled")), "key": key})
+
+
+def _lan_save():
+    try:
+        _LAN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _LAN_FILE.write_text(json.dumps(dict(_LAN), indent=2), encoding="utf-8")
+    except Exception as exc:
+        log("acces Wi-Fi : sauvegarde impossible " + repr(exc))
+
+
+def lan_new_key():
+    return f"{secrets.randbelow(1000000):06d}"
+
+
+def lan_private_ips():
+    """Adresses IPv4 du PC dans le reseau local (Wi-Fi / Ethernet)."""
+    def keep(ip):
+        if not ip or ip.startswith(("127.", "169.254.", "0.")):
+            return False
+        if ip.startswith("172."):
+            try:
+                return 16 <= int(ip.split(".")[1]) <= 31
+            except (ValueError, IndexError):
+                return False
+        return ip.startswith(("10.", "192.168."))
+
+    ips = []
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("10.255.255.255", 1))
+            ip = sock.getsockname()[0]
+        finally:
+            sock.close()
+        if keep(ip):
+            ips.append(ip)
+    except Exception:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = str(info[4][0])
+            if keep(ip) and ip not in ips:
+                ips.append(ip)
+    except Exception:
+        pass
+    return ips
+
+
+def lan_snapshot(local=True):
+    with _LAN_LOCK:
+        data = dict(_LAN)
+    return {
+        "enabled": data["enabled"],
+        "key": data["key"] if (local and data["enabled"]) else "",
+        "port": PORT,
+        "urls": [f"http://{ip}:{PORT}" for ip in lan_private_ips()] if data["enabled"] else [],
+    }
+
+
+def lan_update(enabled=None, regenerate=False):
+    with _LAN_LOCK:
+        if enabled is not None:
+            _LAN["enabled"] = bool(enabled)
+        if _LAN["enabled"] and (not _LAN["key"] or regenerate):
+            _LAN["key"] = lan_new_key()
+        _lan_save()
+    return lan_snapshot(True)
+
+
+_lan_load()
+
+
 LLM_PORT = int(os.environ.get("DEBRIDAI_LLM_PORT", "9951"))
 # Serveur deja lance (ex. Start_Bonsai_25_27B_Heretic.bat) : on s'y connecte au
 # lieu d'en demarrer un autre (utile si la carte graphique est deja occupee).
@@ -4542,15 +4633,26 @@ class Handler(BaseHTTPRequestHandler):
             log("[http] " + (fmt % args))
 
     # -- helpers ---------------------------------------------------------- #
+    def client_local(self):
+        return (self.client_address[0] or "") in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
     def origin_allowed(self):
         """Refuse les requetes venues d'une autre page (CSRF local, DNS rebinding).
 
         Le Host doit etre celui du Studio ; si un Origin est present, il doit
         etre le Studio ; et Sec-Fetch-Site (Chromium, WebView2) doit valoir
         same-origin ou none. Les appels sans Origin ni Sec-Fetch-Site (curl,
-        scripts locaux) restent acceptes.
+        scripts locaux) restent acceptes. Depuis le Wi-Fi, seul un appareil du
+        reseau local est accepte, et seulement si l'acces est active.
         """
-        hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", f"[::1]:{PORT}"}
+        if self.client_local():
+            hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", f"[::1]:{PORT}"}
+        else:
+            with _LAN_LOCK:
+                on = _LAN["enabled"]
+            if not on:
+                return False
+            hosts = {f"{ip}:{PORT}" for ip in lan_private_ips()}
         host = (self.headers.get("Host") or "").strip().lower()
         if host and host not in hosts:
             return False
@@ -4566,12 +4668,43 @@ class Handler(BaseHTTPRequestHandler):
         log(f"[http] requete refusee (origine) : {self.path}")
         self.send_json({"error": "Requete refusee : origine non autorisee."}, 403)
 
-    def send_json(self, data, status=200):
+    def lan_key_ok(self):
+        with _LAN_LOCK:
+            key = _LAN["key"] if _LAN["enabled"] else ""
+        if not key:
+            return False
+        given = ""
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == "debridai_key":
+                given = value.strip()
+        if not given:
+            given = (self.headers.get("X-DebridAI-Key") or "").strip()
+        return bool(given) and secrets.compare_digest(given.encode("utf-8"), key.encode("utf-8"))
+
+    def lan_guard(self, path, public=False):
+        """Requete du Wi-Fi : page d'accueil et connexion libres, le reste
+        demande le code d'acces."""
+        if self.client_local():
+            return False
+        with _LAN_LOCK:
+            on = _LAN["enabled"]
+        if not on:
+            self.send_json({"error": "Acces Wi-Fi desactive dans Reglages."}, 403)
+            return True
+        if public or path in ("/", "/index.html", "/favicon.ico") or self.lan_key_ok():
+            return False
+        self.send_json({"error": "Code d'acces requis.", "need_key": True}, 401)
+        return True
+
+    def send_json(self, data, status=200, headers=None):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in (headers or []):
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -4608,6 +4741,8 @@ class Handler(BaseHTTPRequestHandler):
             self.deny_origin()
             return
         path = up.urlsplit(self.path).path
+        if self.lan_guard(path):
+            return
         if path in ("/", "/index.html"):
             try:
                 body = UI_FILE.read_bytes()
@@ -4620,6 +4755,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+            return
+
+        if path == "/api/lan":
+            self.send_json(lan_snapshot(local=self.client_local()))
             return
 
         if path == "/api/status":
@@ -4754,6 +4893,36 @@ class Handler(BaseHTTPRequestHandler):
             self.deny_origin()
             return
         path = up.urlsplit(self.path).path
+        if self.lan_guard(path, public=(path == "/api/lan/login")):
+            return
+        if path == "/api/lan/login":
+            body = self.read_json()
+            given = str(body.get("key") or "").strip()
+            with _LAN_LOCK:
+                on, key = _LAN["enabled"], _LAN["key"]
+            if not on or not key:
+                self.send_json({"error": "Acces Wi-Fi desactive."}, 403)
+                return
+            if not given or not secrets.compare_digest(given.encode("utf-8"), key.encode("utf-8")):
+                time.sleep(0.6)
+                log("[http] code d'acces Wi-Fi refuse")
+                self.send_json({"error": "Code incorrect.", "need_key": True}, 401)
+                return
+            log("[http] telephone connecte : " + str(self.client_address[0]))
+            self.send_json({"ok": True}, headers=[(
+                "Set-Cookie",
+                f"debridai_key={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")])
+            return
+        if path == "/api/lan":
+            if not self.client_local():
+                self.send_json({"error": "Reserve a l'ordinateur."}, 403)
+                return
+            body = self.read_json()
+            snapshot = lan_update(enabled=body.get("enabled") if "enabled" in body else None,
+                                  regenerate=bool(body.get("regenerate")))
+            log("acces Wi-Fi : " + ("active" if snapshot["enabled"] else "desactive"))
+            self.send_json(snapshot)
+            return
         if path == "/api/open-folder":
             body = self.read_json()
             target = str(body.get("target") or "")
@@ -5051,6 +5220,8 @@ class Handler(BaseHTTPRequestHandler):
             self.deny_origin()
             return
         path = up.urlsplit(self.path).path
+        if self.lan_guard(path):
+            return
         if path.startswith("/api/chats/"):
             chat_id = path.rsplit("/", 1)[-1]
             target = chat_file(chat_id)
@@ -5238,7 +5409,7 @@ def main():
 
     url = f"http://127.0.0.1:{PORT}"
     try:
-        httpd = StudioServer(("127.0.0.1", PORT), Handler)
+        httpd = StudioServer((BIND_HOST, PORT), Handler)
     except OSError:
         if existing_app(url):
             print("DebridAI tourne deja : " + url)
