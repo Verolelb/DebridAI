@@ -91,7 +91,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.22"
+APP_VERSION = "1.0.23"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3515,6 +3515,9 @@ Regles :
 - write et run demandent l'accord de l'utilisateur : une seule action a la fois, et "why" explique en une phrase.
 - N'execute une commande que si c'est necessaire, et jamais destructive.
 - Termine par "final" des que la demande est satisfaite : reponse courte en francais, avec les chemins concernes.
+- Une seule action "final" repond a l'utilisateur : le champ "why" est une intention courte, jamais une reponse.
+- Ne refais jamais deux fois la meme action avec le meme argument (meme commande, meme fichier, meme URL, meme recherche) : si elle n'a rien donne, change d'approche.
+- Des qu'une commande reussit (code de sortie 0) et que le resultat attendu est la, la demande est satisfaite : ne recommence pas, verifie avec "list" si besoin, puis termine par "final".
 - Aucun texte hors du JSON."""
 
 WORK_WEB_ADDON = """
@@ -3524,6 +3527,8 @@ Recherche web (activee par l'utilisateur avec le bouton Web) :
 - "web" avec "query" : cherche sur Internet (1 a 3 resultats retenus, pages luent tronquees).
 - "web" avec "url" : lit une page precise (adresse http ou https complete).
 - N'invente jamais une URL ni une version : cherche d'abord, puis utilise l'URL trouvee.
+- Ne lis jamais deux fois la meme URL et ne relance pas deux fois la meme recherche : si une page ne donne pas ce que tu cherches, essaie une autre URL ou tire la conclusion avec ce que tu as.
+- Si une commande "run" a deja telecharge le fichier (code de sortie 0), ne la relance pas : verifie avec "list" puis termine par "final".
 - Cite les sources [1], [2] dans le champ "answer" de "final" quand tu t'appuies sur une page.
 """
 
@@ -3903,6 +3908,7 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
     emit("workspace", **ws)
     transcript = []
     sources = []
+    seen_actions = set()
     for round_index in range(MAX_STEPS):
         if cancelled.is_set():
             emit("cancelled")
@@ -3920,9 +3926,13 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
         parsed = parse_json_obj(decision) or {}
         action = str(parsed.get("action") or "").strip().lower()
         why = clean_text(parsed.get("why"), 200)
-        end_step(emit, step, why or None)
+        end_step(emit, step, ("Intention : " + why) if why else None)
         log(f"[code] {action or 'aucune action'} " +
             clean_text(parsed.get("path") or parsed.get("command") or "", 100))
+        signature = action + "|" + json.dumps(
+            {key: value for key, value in parsed.items() if key not in ("why", "action")},
+            ensure_ascii=False, sort_keys=True)[:500]
+        repeat_block = (action in ("run", "write", "web") and signature in seen_actions)
 
         if action in ("final", "answer", ""):
             answer = strip_think(str(parsed.get("answer") or "")).strip() or "Termine."
@@ -3935,7 +3945,13 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
             return
 
         out = ""
-        if action == "list":
+        if repeat_block:
+            step = emit_step(emit, "Action deja faite", "tool")
+            end_step(emit, step, "deja fait", "failed")
+            out = ("Tu as deja fait exactement cette action pendant ce tour, avec le meme resultat. "
+                   "Ne la refais pas : utilise ce que tu as deja, change d'approche, ou termine "
+                   "par {\"action\": \"final\", \"answer\": \"...\"}.")
+        elif action == "list":
             rel = str(parsed.get("path") or ".")
             step = emit_step(emit, "Liste : " + rel, "tool")
             try:
@@ -3970,9 +3986,19 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
                 end_step(emit, step, str(exc)[:140], "failed")
 
         elif action == "web":
+            seen_actions.add(signature)
             query = str(parsed.get("query") or "").strip()
             url = str(parsed.get("url") or "").strip()
-            if not web:
+            already_read = next((item for item in sources
+                                 if item["url"].rstrip("/").lower() == url.rstrip("/").lower()
+                                 and item.get("read")), None) if url else None
+            if already_read:
+                step = emit_step(emit, "Lecture web : " + clean_text(url, 70), "read")
+                out = (f"Deja lu : la source [{already_read['id']}] ({url}) a deja ete lue pendant ce tour. "
+                       "Utilise son contenu, essaie une autre URL, ou termine par "
+                       "{\"action\": \"final\", \"answer\": \"...\"}.")
+                end_step(emit, step, "deja lu", "failed")
+            elif not web:
                 step = emit_step(emit, "Recherche web", "search")
                 out = ("Recherche web non activee pour ce tour. Demande a l'utilisateur "
                        "d'activer le bouton Web puis de renvoyer sa demande.")
@@ -4048,6 +4074,7 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
                 end_step(emit, step, "requete vide", "failed")
 
         elif action == "write":
+            seen_actions.add(signature)
             rel = str(parsed.get("path") or "")
             content = str(parsed.get("content") or "")
             step = emit_step(emit, "Ecriture : " + (rel or "(vide)"), "write")
@@ -4063,13 +4090,16 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
                 else:
                     try:
                         out = tool_write(rel, content)
-                        end_step(emit, step, out[:140])
+                        out += ("\n\nFichier ecrit. S'il n'y a rien d'autre a faire, termine maintenant "
+                                "par {\"action\": \"final\", \"answer\": \"...\"}.")
+                        end_step(emit, step, out.splitlines()[0][:140])
                         emit("files", workspace=get_workspace())
                     except Exception as exc:
                         out = f"Erreur : {exc}"
                         end_step(emit, step, str(exc)[:140], "failed")
 
         elif action == "run":
+            seen_actions.add(signature)
             command = str(parsed.get("command") or "").strip()
             step = emit_step(emit, "Commande : " + (command[:60] or "(vide)"), "tool")
             if not command:
@@ -4084,6 +4114,10 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
                 end_step(emit, step, "refuse", "failed")
             else:
                 out = tool_run(command)
+                if out.startswith("code de sortie 0"):
+                    out += ("\n\nCommande reussie. Si cela suffit pour la demande, ne la relance pas : "
+                            "verifie avec \"list\" si besoin, puis termine par "
+                            "{\"action\": \"final\", \"answer\": \"...\"}.")
                 end_step(emit, step, (out.splitlines() or ["execute"])[0][:140])
 
         else:
