@@ -3,7 +3,10 @@ Avant de commencer
 DebridAI fait tourner les modèles en local, mais il a besoin de deux choses après l'installation :
 
 1. llama-server (de llama.cpp)
-   Place llama-server.exe et ses DLL dans le dossier « llama-prism ».
+   Place llama-server.exe et ses DLL dans le dossier « llama-prism »,
+   ou laisse DebridAI l'installer : clique sur « Installer maintenant »
+   au premier démarrage (l'app détecte la carte graphique et télécharge
+   la bonne version).
    Un raccourci vers ce dossier est créé dans le menu Démarrer.
 
 2. Tes modèles (fichiers .gguf)

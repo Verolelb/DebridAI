@@ -492,6 +492,7 @@
         <div class="dl-row">
           <button class="mini" id="modelDownload" data-i18n="dl_model">Download a model</button>
         </div>
+        <div class="hint" id="modelNoEngine" hidden style="margin-top:6px;color:var(--warn)"></div>
       </div>
       <div class="side-card">
         <div class="lbl" data-i18n="folders">Folders</div>
@@ -891,6 +892,25 @@
   </div>
 </div>
 
+<div class="sheet" id="firstLlamaSheet" hidden>
+  <div class="sheet-box" style="width:min(540px,100%)" role="dialog" aria-modal="true" data-i18n-aria="first_llama_title" aria-label="llama-server is not installed yet">
+    <div class="sheet-h">
+      <div><b data-i18n="first_llama_title">llama-server is not installed yet</b><span id="firstLlamaSub">DebridAI</span></div>
+      <button class="sheet-x" id="firstLlamaClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div class="dl-warn" style="margin-top:12px">
+        <span class="ic">⚠</span>
+        <div><p data-i18n="first_llama_body" style="font-size:12px;line-height:1.5">llama-server is the engine that runs the models.</p></div>
+      </div>
+    </div>
+    <div class="sheet-f">
+      <button class="mini" id="firstLlamaLater" style="margin-right:auto" data-i18n="first_llama_later">Later</button>
+      <button class="mini pri" id="firstLlamaGo" data-i18n="first_llama_install">Install now</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const el = (id) => document.getElementById(id);
 
@@ -1119,6 +1139,10 @@ const I18N = {
     dl_done_novision: "Text only: no mmproj file was downloaded.",
     dl_fail: "Download impossible: {msg}",
     dl_retry: "Try again",
+    first_llama_title: "llama-server is not installed yet",
+    first_llama_body: "llama-server is the engine that runs the models: DebridAI cannot load a model without it. The app can download and install it for you. You need an internet connection (about 355 MB for NVIDIA, 29 MB for AMD/Intel, 21 MB without a graphics card).",
+    first_llama_install: "Install now",
+    first_llama_later: "Later",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -1341,6 +1365,10 @@ const I18N = {
     dl_done_novision: "Texte seulement : aucun fichier mmproj n'a été téléchargé.",
     dl_fail: "Téléchargement impossible : {msg}",
     dl_retry: "Réessayer",
+    first_llama_title: "llama-server n'est pas encore installé",
+    first_llama_body: "llama-server est le moteur qui fait tourner les modèles : sans lui, DebridAI ne peut charger aucun modèle. L'application peut le télécharger et l'installer pour toi. Il faut une connexion Internet (environ 355 Mo pour NVIDIA, 29 Mo pour AMD/Intel, 21 Mo sans carte graphique).",
+    first_llama_install: "Installer maintenant",
+    first_llama_later: "Plus tard",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -1563,6 +1591,10 @@ const I18N = {
     dl_done_novision: "Solo texto: no se descargó ningún archivo mmproj.",
     dl_fail: "Descarga imposible: {msg}",
     dl_retry: "Reintentar",
+    first_llama_title: "llama-server aún no está instalado",
+    first_llama_body: "llama-server es el motor que ejecuta los modelos: sin él, DebridAI no puede cargar ningún modelo. La aplicación puede descargarlo e instalarlo por ti. Necesitas conexión a Internet (unos 355 MB para NVIDIA, 29 MB para AMD/Intel, 21 MB sin tarjeta gráfica).",
+    first_llama_install: "Instalar ahora",
+    first_llama_later: "Más tarde",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -1785,6 +1817,10 @@ const I18N = {
     dl_done_novision: "仅文字：未下载 mmproj 文件。",
     dl_fail: "无法下载：{msg}",
     dl_retry: "重试",
+    first_llama_title: "尚未安装 llama-server",
+    first_llama_body: "llama-server 是运行模型的引擎：没有它，DebridAI 无法加载任何模型。应用可以自动为你下载并安装。需要联网（NVIDIA 约 355 MB，AMD/Intel 约 29 MB，无显卡约 21 MB）。",
+    first_llama_install: "立即安装",
+    first_llama_later: "稍后",
   },
 };
 let LANG = (() => {
@@ -3409,6 +3445,11 @@ function paintLlamaCard(){
     dot.className = "ldot warn";
     hint.textContent = t("llama_absent");
   }
+  const noEng = el("modelNoEngine");
+  if (noEng){
+    noEng.hidden = installed;
+    noEng.textContent = installed ? "" : t("llama_absent");
+  }
 }
 async function loadLlama(){
   try {
@@ -3420,7 +3461,30 @@ async function loadLlama(){
   } catch (err) {}
   paintLlamaCard();
   if (state.llama.open) paintLlamaSheet();
+  const prog = state.llama.progress || {};
+  if (!(state.llama.status || {}).installed && !prog.running && !state.llama.noticeShown
+      && !state.llama.open && !state.llama.firstOpen){
+    state.llama.noticeShown = true;
+    openFirstLlama();
+  }
 }
+function openFirstLlama(){
+  state.llama.firstOpen = true;
+  el("firstLlamaSheet").hidden = false;
+}
+function closeFirstLlama(){
+  state.llama.firstOpen = false;
+  el("firstLlamaSheet").hidden = true;
+}
+el("firstLlamaClose").onclick = closeFirstLlama;
+el("firstLlamaLater").onclick = closeFirstLlama;
+el("firstLlamaGo").onclick = () => {
+  closeFirstLlama();
+  openLlamaSheet();
+};
+el("firstLlamaSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("firstLlamaSheet")) closeFirstLlama();
+});
 function llamaSelectCard(pkg, vendor){
   const cards = Array.from(document.querySelectorAll(".ll-gpu"));
   let chosen = null;
@@ -3706,6 +3770,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("llamaSheet").hidden) closeLlamaSheet();
   if (event.key === "Escape" && !el("updateSheet").hidden) closeUpdateSheet();
   if (event.key === "Escape" && !el("dlSheet").hidden) closeDlSheet();
+  if (event.key === "Escape" && !el("firstLlamaSheet").hidden) closeFirstLlama();
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");
