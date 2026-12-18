@@ -92,7 +92,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.25"
+APP_VERSION = "1.0.26"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3447,8 +3447,11 @@ def _qwen_read(proc, timeout):
 def qwen_worker_start(size):
     py = qwen_python()
     script = qwen_worker_script()
-    if not py or not script:
-        return None, "Moteur Qwen3-TTS absent : installe la voix naturelle dans Reglages."
+    if not script:
+        return None, "Fichier du moteur Qwen3-TTS absent de cette version : reinstalle DebridAI."
+    if not py:
+        return None, ("Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale et installe le "
+                      "moteur (ou telecharge Qwen3-TTS), puis reessaie.")
     if not qwen_installed(size):
         return None, "Le modele Qwen3-TTS " + size + " n'est pas telecharge."
     if _QWEN["proc"] and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
@@ -4985,6 +4988,10 @@ class Handler(BaseHTTPRequestHandler):
                 speed = None
             if not text:
                 self.send_json({"error": "texte vide"}, 400)
+                return
+            if TTS_ENGINE == "qwen3" and not qwen_python():
+                self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
+                                         "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
                 return
             if TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
                 self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)

@@ -1300,6 +1300,9 @@ const I18N = {
     tts_qwen_status_on: "Qwen3-TTS {size} is installed.", tts_qwen_status_off: "Qwen3-TTS {size} is not downloaded yet ({mb} MB).",
     tts_qwen_running: "Downloading Qwen3-TTS… {pct}%", tts_qwen_runtime: "Installing the engine (Python + PyTorch CUDA): {detail}. This can take several minutes.",
     tts_qwen_need_dl: "Qwen3-TTS is not downloaded yet: the download starts now. Answers will be read when it is ready.",
+    tts_qwen_need_runtime: "Qwen3-TTS model is present, but its engine is not installed yet (Python + PyTorch CUDA, about 4 GB).",
+    tts_qwen_install_engine: "Install the engine (≈ 4 GB)",
+    tts_qwen_not_installed: "Qwen3-TTS is not downloaded: open Settings > Voice reading and download it.",
     tts_enabled_desc: "DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.",
     tts_voice: "Voice", tts_voice_desc: "Automatic picks the voice that matches the interface language.",
     tts_voice_auto: "Automatic (interface language)",
@@ -1639,6 +1642,9 @@ const I18N = {
     tts_qwen_status_on: "Qwen3-TTS {size} est installé.", tts_qwen_status_off: "Qwen3-TTS {size} n'est pas encore téléchargé ({mb} Mo).",
     tts_qwen_running: "Téléchargement de Qwen3-TTS… {pct} %", tts_qwen_runtime: "Installation du moteur (Python + PyTorch CUDA) : {detail}. Cela peut prendre plusieurs minutes.",
     tts_qwen_need_dl: "Qwen3-TTS n'est pas encore téléchargé : le téléchargement démarre. Les réponses seront lues dès que ce sera prêt.",
+    tts_qwen_need_runtime: "Le modèle Qwen3-TTS est présent, mais son moteur n'est pas encore installé (Python + PyTorch CUDA, environ 4 Go).",
+    tts_qwen_install_engine: "Installer le moteur (≈ 4 Go)",
+    tts_qwen_not_installed: "Qwen3-TTS n'est pas téléchargé : ouvre Réglages > Lecture vocale et télécharge-le.",
     tts_enabled_desc: "DebridAI lit la réponse finale à voix haute après chaque réponse. Les étapes de l'agent et les blocs de code ne sont pas lus.",
     tts_voice: "Voix", tts_voice_desc: "Automatique choisit la voix selon la langue de l'interface.",
     tts_voice_auto: "Automatique (langue de l'interface)",
@@ -1978,6 +1984,9 @@ const I18N = {
     tts_qwen_status_on: "Qwen3-TTS {size} está instalado.", tts_qwen_status_off: "Qwen3-TTS {size} aún no se ha descargado ({mb} MB).",
     tts_qwen_running: "Descargando Qwen3-TTS… {pct} %", tts_qwen_runtime: "Instalando el motor (Python + PyTorch CUDA): {detail}. Puede tardar varios minutos.",
     tts_qwen_need_dl: "Qwen3-TTS aún no se ha descargado: la descarga empieza ahora. Las respuestas se leerán cuando esté listo.",
+    tts_qwen_need_runtime: "El modelo Qwen3-TTS está presente, pero su motor aún no está instalado (Python + PyTorch CUDA, unos 4 GB).",
+    tts_qwen_install_engine: "Instalar el motor (≈ 4 GB)",
+    tts_qwen_not_installed: "Qwen3-TTS no está descargado: abre Ajustes > Lectura en voz alta y descárgalo.",
     tts_enabled_desc: "DebridAI lee en voz alta la respuesta final después de cada respuesta. Los pasos del agente y el código no se leen.",
     tts_voice: "Voz", tts_voice_desc: "Automática elige la voz según el idioma de la interfaz.",
     tts_voice_auto: "Automática (idioma de la interfaz)",
@@ -2317,6 +2326,9 @@ const I18N = {
     tts_qwen_status_on: "Qwen3-TTS {size} 已安装。", tts_qwen_status_off: "Qwen3-TTS {size} 尚未下载（{mb} MB）。",
     tts_qwen_running: "正在下载 Qwen3-TTS… {pct}%", tts_qwen_runtime: "正在安装引擎（Python + PyTorch CUDA）：{detail}。可能需要几分钟。",
     tts_qwen_need_dl: "Qwen3-TTS 尚未下载：现在开始下载。就绪后会自动朗读回答。",
+    tts_qwen_need_runtime: "Qwen3-TTS 模型已存在，但其引擎尚未安装（Python + PyTorch CUDA，约 4 GB）。",
+    tts_qwen_install_engine: "安装引擎（≈ 4 GB）",
+    tts_qwen_not_installed: "Qwen3-TTS 尚未下载：请打开 设置 > 语音朗读 并下载。",
     tts_enabled_desc: "每次回答后，DebridAI 会朗读最终回答。代理步骤和代码块不会朗读。",
     tts_voice: "声音", tts_voice_desc: "自动会选择与界面语言匹配的声音。",
     tts_voice_auto: "自动（界面语言）",
@@ -4540,7 +4552,7 @@ async function ttsPlay(text, opts){
     if (!res.ok){
       let msg = String(res.status);
       try { const data = await res.json(); msg = data.error || msg; } catch (e) {}
-      if (opts.test) toast(t("tts_test_err", {msg}), true);
+      toast(t("tts_test_err", {msg}), true);
       return;
     }
     const url = URL.createObjectURL(await res.blob());
@@ -4583,7 +4595,11 @@ function applyTts(data){
 function ttsQwenSize(){ return (state.tts.qwen && state.tts.qwen.size) || "0.6b"; }
 function ttsQwenInstalled(){
   const q = state.tts.qwen || {};
-  return !!(q.installed && q.installed[ttsQwenSize()]);
+  return !!(q.installed && q.installed[ttsQwenSize()] && q.runtime);
+}
+function ttsQwenModelOnly(){
+  const q = state.tts.qwen || {};
+  return !!(q.installed && q.installed[ttsQwenSize()] && !q.runtime);
 }
 function ttsVoiceReady(){ return state.tts.engine === "qwen3" ? ttsQwenInstalled() : !!state.tts.installed; }
 function ttsPct(p){
@@ -4611,11 +4627,14 @@ function paintTtsSettings(){
     const qmb = ((q.sizes || []).find((s) => s.id === size) || {}).mb || 0;
     el("ttsQwenWarn").hidden = !!q.can;
     el("ttsQwenWarn").textContent = q.can ? "" : t("tts_qwen_no_gpu");
+    const modelOnly = ttsQwenModelOnly();
     el("ttsQwenDl").hidden = installed;
-    el("ttsQwenDl").disabled = running || !q.can;
-    el("ttsQwenDl").textContent = t("tts_qwen_download", {size: size.toUpperCase(), mb: qmb});
+    el("ttsQwenDl").disabled = running || (!q.can && !modelOnly);
+    el("ttsQwenDl").textContent = modelOnly ? t("tts_qwen_install_engine")
+      : t("tts_qwen_download", {size: size.toUpperCase(), mb: qmb});
     if (running) status.textContent = p.stage === "model" || p.stage === "runtime"
       ? ttsProgressText(p, "qwen") : t("tts_qwen_running", {pct: 0});
+    else if (modelOnly) status.textContent = t("tts_qwen_need_runtime");
     else status.textContent = installed ? t("tts_qwen_status_on", {size: size.toUpperCase()})
       : t("tts_qwen_status_off", {size: size.toUpperCase(), mb: qmb});
     el("ttsSetBarWrap").hidden = !running || p.stage === "runtime";
