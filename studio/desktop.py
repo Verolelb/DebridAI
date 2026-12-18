@@ -246,6 +246,9 @@ def main():
         background_color="#0a0b0b", text_select=True, zoomable=False)
     window.events.shown += lambda: dark_title_bar(window)
     window.events.loaded += lambda: allow_microphone(window)
+    # Fermeture demandee par le serveur (mise a jour) : on ferme la fenetre
+    # normalement pour que le lanceur PyInstaller nettoie son dossier _MEI.
+    server.EXIT_HOOK = window.destroy
     if SELFTEST:
         run_selftest(window)
 

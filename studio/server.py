@@ -70,7 +70,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.7"
+APP_VERSION = "1.0.8"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -268,6 +268,24 @@ def update_job_snapshot():
         return dict(_UPDATE_JOB)
 
 
+def clean_child_env():
+    """Environnement sans les variables du lanceur PyInstaller (_MEI*, _PYI*).
+    Sans ca, l'installateur lance depuis l'application et la nouvelle version
+    qu'il demarre heritent de l'ancien dossier _MEI deja supprime : erreur
+    'Failed to load Python DLL ... python311.dll'."""
+    env = dict(os.environ)
+    for key in list(env):
+        upper = key.upper()
+        if upper.startswith("_MEI") or upper.startswith("_PYI"):
+            env.pop(key, None)
+    return env
+
+
+# Fermeture propre de la fenetre (posee par desktop.py) : permet au lanceur
+# PyInstaller de supprimer son dossier _MEI au lieu de quitter en force.
+EXIT_HOOK = None
+
+
 def find_update_asset(info):
     """Installateur Windows de la derniere release (DebridAI-Setup-<version>.exe)."""
     latest = str(info.get("latest") or "")
@@ -336,9 +354,9 @@ def _update_worker(asset):
         except Exception:
             pass
         if os.name == "nt":
-            os.startfile(str(target))
+            subprocess.Popen([str(target)], env=clean_child_env(), close_fds=True)
         else:
-            subprocess.Popen([str(target)])
+            subprocess.Popen([str(target)], env=clean_child_env())
         with _UPDATE_JOB_LOCK:
             _UPDATE_JOB.update({"running": False, "stage": "launched"})
 
@@ -350,6 +368,13 @@ def _update_worker(asset):
                 stop_llm()
             except Exception:
                 pass
+            hook = globals().get("EXIT_HOOK")
+            if hook is not None:
+                try:
+                    hook()
+                    return
+                except Exception:
+                    pass
             os._exit(0)
 
         threading.Thread(target=quit_app, daemon=True, name="update-quit").start()
