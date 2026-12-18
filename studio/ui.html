@@ -85,6 +85,7 @@
   .mini:hover{border-color:#3b4143}
   .mini:disabled{opacity:.4;cursor:default}
   .mini.pri{background:linear-gradient(150deg,#1d6f4c,#14503a);border-color:#2c8159;color:#eafff4}
+  .mini.upd{background:linear-gradient(150deg,#ffdd00,#f0c000);border-color:#ffe45c;color:#191500;font-weight:700}
   .check{display:flex;align-items:center;gap:7px;font-size:11.8px;color:var(--muted);margin-top:7px;cursor:pointer}
   .check input{accent-color:var(--accent);width:13px;height:13px}
   .wspath{font-family:var(--mono);font-size:10.5px;color:#b9c2bd;word-break:break-all;line-height:1.35;margin-bottom:6px}
@@ -418,6 +419,14 @@
             data-i18n-title="open_models_tip" title="Open the models folder">📁 <span data-i18n="models_folder">Models</span></button>
         </div>
       </div>
+      <div class="side-card">
+        <div class="lbl" data-i18n="updates">Updates</div>
+        <div class="wsrow">
+          <button class="mini" id="updateBtn" style="flex:1"
+            data-i18n-title="updates_tip" title="Check for a new version on GitHub">Check for updates</button>
+        </div>
+        <div class="hint" id="updateInfo" style="margin-top:5px"></div>
+      </div>
     </div>
   </aside>
 
@@ -647,6 +656,11 @@
             <button class="mini" type="button" id="setOpenModels" data-i18n="open_models">Open models folder</button>
           </div>
         </div>
+        <div class="srow">
+          <div><b data-i18n="updates">Updates</b>
+            <small data-i18n="updates_desc">Checked silently when the app starts. When a new version exists, the button turns yellow and opens the download page.</small></div>
+          <button class="mini" type="button" id="setCheckUpdate">Check for updates</button>
+        </div>
       </section>
     </div>
     <div class="sheet-f">
@@ -725,6 +739,13 @@ const I18N = {
     open_app: "Open app folder", open_models: "Open models folder",
     folders_desc: "Open the installation folder or the models folder in the file manager.",
     open_folder_error: "Cannot open folder: {msg}",
+    updates: "Updates", updates_tip: "Check for a new version on GitHub",
+    updates_desc: "Checked silently when the app starts. When a new version exists, the button turns yellow and opens the download page.",
+    check_updates: "Check for updates", update_checking: "Checking...",
+    update_now: "Update to {version}", update_available: "Update available: {version}",
+    update_none: "DebridAI is up to date (v{current})",
+    update_error: "Cannot check for updates right now",
+    update_version: "Version v{current}",
     stt_tiny: "tiny · very fast, less accurate", stt_base: "base · fast",
     stt_small: "small · balanced", stt_medium: "medium · accurate",
     stt_large_turbo: "large-v3-turbo · very accurate and fast",
@@ -841,6 +862,13 @@ const I18N = {
     open_app: "Ouvrir le dossier d'installation", open_models: "Ouvrir le dossier des modèles",
     folders_desc: "Ouvre le dossier d'installation ou le dossier des modèles dans l'explorateur de fichiers.",
     open_folder_error: "Impossible d'ouvrir le dossier : {msg}",
+    updates: "Mises à jour", updates_tip: "Vérifier une nouvelle version sur GitHub",
+    updates_desc: "Vérifiée discrètement au démarrage. Si une nouvelle version existe, le bouton devient jaune et ouvre la page de téléchargement.",
+    check_updates: "Vérifier les mises à jour", update_checking: "Vérification...",
+    update_now: "Mettre à jour vers {version}", update_available: "Mise à jour disponible : {version}",
+    update_none: "DebridAI est à jour (v{current})",
+    update_error: "Vérification des mises à jour impossible pour le moment",
+    update_version: "Version v{current}",
     stt_tiny: "tiny · très rapide, moins juste", stt_base: "base · rapide",
     stt_small: "small · équilibré", stt_medium: "medium · précis",
     stt_large_turbo: "large-v3-turbo · très précis et rapide",
@@ -957,6 +985,13 @@ const I18N = {
     open_app: "Abrir carpeta de instalación", open_models: "Abrir carpeta de modelos",
     folders_desc: "Abre la carpeta de instalación o la de modelos en el explorador de archivos.",
     open_folder_error: "No se puede abrir la carpeta: {msg}",
+    updates: "Actualizaciones", updates_tip: "Buscar una nueva versión en GitHub",
+    updates_desc: "Se comprueba en silencio al iniciar. Si hay una versión nueva, el botón se pone amarillo y abre la página de descarga.",
+    check_updates: "Buscar actualizaciones", update_checking: "Comprobando...",
+    update_now: "Actualizar a {version}", update_available: "Actualización disponible: {version}",
+    update_none: "DebridAI está actualizado (v{current})",
+    update_error: "No se pueden buscar actualizaciones ahora",
+    update_version: "Versión v{current}",
     stt_tiny: "tiny · muy rápido, menos preciso", stt_base: "base · rápido",
     stt_small: "small · equilibrado", stt_medium: "medium · preciso",
     stt_large_turbo: "large-v3-turbo · muy preciso y rápido",
@@ -1073,6 +1108,13 @@ const I18N = {
     open_app: "打开安装文件夹", open_models: "打开模型文件夹",
     folders_desc: "在文件管理器中打开安装文件夹或模型文件夹。",
     open_folder_error: "无法打开文件夹：{msg}",
+    updates: "更新", updates_tip: "在 GitHub 上检查新版本",
+    updates_desc: "启动时静默检查。有新版本时，按钮会变成黄色并打开下载页面。",
+    check_updates: "检查更新", update_checking: "正在检查...",
+    update_now: "更新到 {version}", update_available: "有可用更新：{version}",
+    update_none: "DebridAI 已是最新版本 (v{current})",
+    update_error: "暂时无法检查更新",
+    update_version: "版本 v{current}",
     stt_tiny: "tiny · 很快，准确度较低", stt_base: "base · 快速",
     stt_small: "small · 均衡", stt_medium: "medium · 准确",
     stt_large_turbo: "large-v3-turbo · 准确又快速",
@@ -1156,14 +1198,15 @@ function setLang(lang){
   el("langSel").value = lang;
   applyI18n();
   setMode(state.mode, true);
-  paintLlm(); paintAutosend(); paintWorkspace(); loadChats();
+  paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats();
   if (!el("stream").querySelector(".turn")) renderEmpty();
   if (!el("settings").hidden) openSettings();
   try { paintTermTabs(); } catch (e) {}
 }
 const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
-  models: [], model: null, llm: {}, ws: {}, stt: {}, web: false, rec: null, files: []
+  models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
+  update: {status: "idle", info: null}
 };
 
 /* ------------------------------ utilitaires ------------------------------ */
@@ -2309,6 +2352,62 @@ el("openAppFolder").onclick = () => openFolder("app");
 el("openModelsFolder").onclick = () => openFolder("models");
 el("setOpenApp").onclick = () => openFolder("app");
 el("setOpenModels").onclick = () => openFolder("models");
+function paintUpdate(){
+  const u = state.update || {};
+  const available = u.status === "available";
+  let label = t("check_updates");
+  if (u.status === "checking") label = t("update_checking");
+  else if (available) label = t("update_now", {version: u.info.latest});
+  [el("updateBtn"), el("setCheckUpdate")].forEach((button) => {
+    if (!button) return;
+    button.textContent = label;
+    button.classList.toggle("upd", available);
+    button.disabled = u.status === "checking";
+  });
+  const info = el("updateInfo");
+  if (info){
+    const current = (u.info && u.info.current) || "";
+    info.textContent = available
+      ? t("update_version", {current}) + " → v" + u.info.latest
+      : (current ? t("update_version", {current}) : "");
+  }
+}
+async function checkUpdate(manual){
+  if (state.update.status === "checking") return;
+  state.update = {status: "checking", info: state.update.info};
+  paintUpdate();
+  let data = {};
+  try {
+    data = await api("/api/update" + (manual ? "?force=1" : ""), {cache: "no-store"});
+  } catch (err) {
+    data = {ok: false, available: false, error: err.message};
+  }
+  if (data.available && data.latest){
+    state.update = {status: "available", info: data};
+    if (manual) toast(t("update_available", {version: data.latest}));
+  } else {
+    state.update = {status: data.ok ? "ok" : "error", info: data};
+    if (manual){
+      if (data.ok) toast(t("update_none", {current: data.current}));
+      else toast(t("update_error"), true);
+    }
+  }
+  paintUpdate();
+}
+async function updateAction(){
+  if (state.update.status === "available"){
+    const url = state.update.info.url || "https://github.com/Verolelb/DebridAI/releases/latest";
+    try {
+      await api("/api/update/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    } catch (err) {
+      window.open(url, "_blank", "noopener");
+    }
+    return;
+  }
+  await checkUpdate(true);
+}
+if (el("updateBtn")) el("updateBtn").onclick = updateAction;
+if (el("setCheckUpdate")) el("setCheckUpdate").onclick = updateAction;
 el("donateLink").onclick = async (event) => {
   event.preventDefault();
   try {
@@ -2397,6 +2496,8 @@ document.addEventListener("click", (event) => {
   await loadChats();
   renderEmpty();
   autoGrow(); syncSend();
+  checkUpdate(false);
+  paintUpdate();
   setInterval(() => { if (!state.streaming) loadStatus(); }, 6000);
   el("input").focus();
 })();

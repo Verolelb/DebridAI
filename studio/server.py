@@ -69,6 +69,12 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
+APP_VERSION = "1.0.0"
+UPDATE_REPO = "Verolelb/DebridAI"
+UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
+UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
+UPDATE_TTL_OK = 300
+UPDATE_TTL_ERR = 60
 DONATE_URL = "https://paypal.me/NicolasDEROUSSEAUX"
 PORT = int(os.environ.get("DEBRIDAI_PORT", "9950"))
 LLM_PORT = int(os.environ.get("DEBRIDAI_LLM_PORT", "9951"))
@@ -162,6 +168,53 @@ def open_folder(folder):
         subprocess.Popen(["open", str(folder)])
     else:
         subprocess.Popen(["xdg-open", str(folder)])
+
+
+_UPDATE_LOCK = threading.Lock()
+_UPDATE_CACHE = {"at": 0.0, "data": None}
+
+
+def _version_tuple(text):
+    nums = re.findall(r"\d+", str(text or ""))
+    return tuple(int(n) for n in nums[:4]) or (0,)
+
+
+def check_update(force=False):
+    """Verifie la derniere release GitHub. Rapide (timeout court) et mis en
+    cache : aucune exception ne remonte, l'interface reste silencieuse."""
+    with _UPDATE_LOCK:
+        cached = _UPDATE_CACHE["data"]
+        age = time.time() - _UPDATE_CACHE["at"]
+        if cached and not force:
+            if age < (UPDATE_TTL_OK if cached.get("ok") else UPDATE_TTL_ERR):
+                return cached
+    data = {"ok": False, "current": APP_VERSION, "latest": "",
+            "available": False, "url": UPDATE_PAGE, "error": ""}
+    try:
+        resp = requests.get(UPDATE_API, timeout=(2, 4), headers={
+            "User-Agent": f"DebridAI/{APP_VERSION}",
+            "Accept": "application/vnd.github+json"})
+        if resp.status_code == 200:
+            rel = resp.json() or {}
+            tag = str(rel.get("tag_name") or "").strip()
+            url = str(rel.get("html_url") or UPDATE_PAGE)
+            if not url.startswith(f"https://github.com/{UPDATE_REPO}/"):
+                url = UPDATE_PAGE
+            if tag:
+                data.update({
+                    "ok": True, "latest": tag.lstrip("vV"),
+                    "available": _version_tuple(tag) > _version_tuple(APP_VERSION),
+                    "url": url})
+            else:
+                data["error"] = "release sans tag"
+        else:
+            data["error"] = f"HTTP {resp.status_code}"
+    except Exception as exc:
+        data["error"] = str(exc) or exc.__class__.__name__
+    with _UPDATE_LOCK:
+        _UPDATE_CACHE["at"] = time.time()
+        _UPDATE_CACHE["data"] = data
+    return data
 
 
 def ensure_portable_folders():
@@ -2827,6 +2880,12 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/update":
+            query = up.parse_qs(up.urlsplit(self.path).query)
+            force = (query.get("force") or ["0"])[0] == "1"
+            self.send_json(check_update(force=force))
+            return
+
         if path == "/api/chats":
             self.send_json({"chats": list_chats()})
             return
@@ -2879,6 +2938,21 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             self.send_json({"ok": True, "url": DONATE_URL})
+            return
+        if path == "/api/update/open":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            info = check_update()
+            url = info.get("url") or UPDATE_PAGE
+            if not url.startswith(f"https://github.com/{UPDATE_REPO}/"):
+                url = UPDATE_PAGE
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+            self.send_json({"ok": True, "url": url})
             return
         if path == "/api/chat":
             self.handle_chat()

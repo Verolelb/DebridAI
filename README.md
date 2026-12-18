@@ -154,3 +154,4 @@ DebridAI is released under the [MIT License](LICENSE).
 - `.gitignore` excludes models (`*.gguf`), binaries (`*.exe`, `llama-prism\`, `llama-qwen4\`), the Python environment, and your personal data (`studio\data\`).
 - Check that no chat or key (for example Reddit credentials in `studio\data\settings.json`) is committed.
 - The `LICENSE` file (MIT) is at the project root.
+- For a new release, update `APP_VERSION` in `studio\server.py` and `MyAppVersion` in `installer\DebridAI.iss`, rebuild, then publish a GitHub release with a tag like `v1.0.1`. The app checks the latest release at startup and offers the update button when the tag is newer.
