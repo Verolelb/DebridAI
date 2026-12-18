@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="studio/assets/debridai.png" alt="DebridAI logo" width="128" height="128">
+</p>
+
 # DebridAI
 
 **A local chat and coding agent. Free, open, and unfiltered.** DebridAI runs GGUF large language models (LLMs) directly on your machine with [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`). No account, no cloud, no filter: you pick the model and it answers.
