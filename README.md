@@ -6,6 +6,10 @@
 
 **A local chat and coding agent. Free, open, and unfiltered.** DebridAI runs GGUF large language models (LLMs) directly on your machine with [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`). No account, no cloud, no filter: you pick the model and it answers.
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/NicolasDEROUSSEAUX)
+
+If DebridAI is useful to you, you can buy me a coffee on PayPal. Thank you!
+
 ## Features
 
 - **Chat** with any GGUF model loaded locally. You can change the model from the interface; the old one unloads and the new one loads.
@@ -116,12 +120,6 @@ DebridAI\
   models\                     Your .gguf files (ignored by Git)
   llama-prism\                llama-server binary and DLLs (ignored by Git)
 ```
-
-## Support
-
-If DebridAI is useful to you, you can buy me a coffee on PayPal:
-
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/NicolasDEROUSSEAUX)
 
 ## License
 

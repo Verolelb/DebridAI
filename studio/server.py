@@ -69,6 +69,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
+DONATE_URL = "https://paypal.me/NicolasDEROUSSEAUX"
 PORT = int(os.environ.get("DEBRIDAI_PORT", "9950"))
 LLM_PORT = int(os.environ.get("DEBRIDAI_LLM_PORT", "9951"))
 # Serveur deja lance (ex. Start_Bonsai_25_27B_Heretic.bat) : on s'y connecte au
@@ -2821,6 +2822,17 @@ class Handler(BaseHTTPRequestHandler):
             self.deny_origin()
             return
         path = up.urlsplit(self.path).path
+        if path == "/api/donate":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            try:
+                webbrowser.open(DONATE_URL)
+            except Exception:
+                pass
+            self.send_json({"ok": True, "url": DONATE_URL})
+            return
         if path == "/api/chat":
             self.handle_chat()
             return

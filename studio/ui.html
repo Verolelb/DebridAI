@@ -283,6 +283,8 @@
   .send:hover{filter:brightness(1.08)}
   .send:disabled{opacity:.35;cursor:default}
   .footnote{max-width:800px;margin:8px auto 0;text-align:center;font-size:10.5px;color:#4d5356}
+  .footnote .donate{color:#8fb9a5;text-decoration:none;border-bottom:1px solid #2f5c48;cursor:pointer}
+  .footnote .donate:hover{color:#eafff4;border-bottom-color:var(--accent)}
 
   .toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50}
   .toast{
@@ -464,7 +466,8 @@
           <button class="send" id="send" disabled>↑</button>
         </div>
       </div>
-      <div class="footnote" data-i18n="footnote">Models and data stay on this computer. The agent only reads and writes inside the open folder.</div>
+      <div class="footnote"><span data-i18n="footnote">Models and data stay on this computer. The agent only reads and writes inside the open folder.</span>
+        · <a href="https://paypal.me/NicolasDEROUSSEAUX" target="_blank" rel="noopener" id="donateLink" class="donate" data-i18n="buy_coffee">☕ Buy me a coffee</a></div>
     </div>
 
     <section class="term" id="term">
@@ -699,7 +702,7 @@ const I18N = {
     autosend_label: "Send after dictation",
     autosend_desc: "The message is sent as soon as the transcription is ready. In Code mode, a folder must be open.",
     sec_app: "Application", saved_note: "Saved in studio\\data\\settings.json", cancel: "Cancel", save: "Save",
-    language: "Interface language",
+    language: "Interface language", buy_coffee: "☕ Buy me a coffee",
     stt_tiny: "tiny · very fast, less accurate", stt_base: "base · fast",
     stt_small: "small · balanced", stt_medium: "medium · accurate",
     stt_large_turbo: "large-v3-turbo · very accurate and fast",
@@ -810,7 +813,7 @@ const I18N = {
     autosend_label: "Envoyer après la dictée",
     autosend_desc: "Le message part tout seul dès que la transcription est prête. En mode Code, il faut un dossier ouvert.",
     sec_app: "Application", saved_note: "Enregistré dans studio\\data\\settings.json", cancel: "Annuler", save: "Enregistrer",
-    language: "Langue de l'interface",
+    language: "Langue de l'interface", buy_coffee: "☕ Offrir un café",
     stt_tiny: "tiny · très rapide, moins juste", stt_base: "base · rapide",
     stt_small: "small · équilibré", stt_medium: "medium · précis",
     stt_large_turbo: "large-v3-turbo · très précis et rapide",
@@ -921,7 +924,7 @@ const I18N = {
     autosend_label: "Enviar tras el dictado",
     autosend_desc: "El mensaje se envía solo en cuanto la transcripción está lista. En modo Código, hace falta una carpeta abierta.",
     sec_app: "Aplicación", saved_note: "Guardado en studio\\data\\settings.json", cancel: "Cancelar", save: "Guardar",
-    language: "Idioma de la interfaz",
+    language: "Idioma de la interfaz", buy_coffee: "☕ Invítame a un café",
     stt_tiny: "tiny · muy rápido, menos preciso", stt_base: "base · rápido",
     stt_small: "small · equilibrado", stt_medium: "medium · preciso",
     stt_large_turbo: "large-v3-turbo · muy preciso y rápido",
@@ -1032,7 +1035,7 @@ const I18N = {
     autosend_label: "语音结束后发送",
     autosend_desc: "转写完成后立即发送消息。代码模式需要先打开文件夹。",
     sec_app: "应用", saved_note: "保存在 studio\\data\\settings.json", cancel: "取消", save: "保存",
-    language: "界面语言",
+    language: "界面语言", buy_coffee: "☕ 请我喝杯咖啡",
     stt_tiny: "tiny · 很快，准确度较低", stt_base: "base · 快速",
     stt_small: "small · 均衡", stt_medium: "medium · 准确",
     stt_large_turbo: "large-v3-turbo · 准确又快速",
@@ -2255,6 +2258,14 @@ el("modelUnload").onclick = unloadModel;
 el("modelUnloadTop").onclick = unloadModel;
 el("settingsBtn").onclick = openSettings;
 el("langSel").onchange = (event) => setLang(event.target.value);
+el("donateLink").onclick = async (event) => {
+  event.preventDefault();
+  try {
+    await api("/api/donate", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  } catch (err) {
+    window.open("https://paypal.me/NicolasDEROUSSEAUX", "_blank", "noopener");
+  }
+};
 el("addEngine").onclick = () => el("customEngines").append(engineRow({}));
 el("redditTest").onclick = async () => {
   const button = el("redditTest");
