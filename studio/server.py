@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 import urllib.parse as up
+import wave
 import webbrowser
 import zipfile
 from collections import deque
@@ -90,7 +91,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.21"
+APP_VERSION = "1.0.22"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -162,6 +163,10 @@ SYSTEM_PROMPT_MODE = "add"
 STT_SILENCE = float(os.environ.get("DEBRIDAI_STT_SILENCE", "2"))
 # Envoyer le message automatiquement des que la dictee est transcrite.
 STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
+# Lecture vocale des reponses (Kokoro 82M, CPU).
+TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
+TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
+TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
 STT_PROMPT = ("Discussion avec un assistant. Mots frequents : DebridAI, llama, modele, "
               "dossier, fichier, dossier de travail, Python, Windows.")
 AUDIO_SUFFIX = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav",
@@ -1059,6 +1064,9 @@ SETTING_DEFAULTS = {
     "stt_lang": STT_LANG,
     "stt_silence": STT_SILENCE,
     "stt_autosend": STT_AUTOSEND,
+    "tts_enabled": TTS_ENABLED,
+    "tts_voice": TTS_VOICE,
+    "tts_speed": TTS_SPEED,
     "system_prompt": "",
     "system_prompt_mode": "add",
     "qwen4_ncmoe": int(os.environ.get("DEBRIDAI_QWEN4_NCMOE", "28")),
@@ -1129,6 +1137,19 @@ def clean_settings(patch):
         clean["stt_silence"] = max(0.0, min(10.0, seconds))
     if "stt_autosend" in patch:
         clean["stt_autosend"] = bool(patch["stt_autosend"])
+    if "tts_enabled" in patch:
+        clean["tts_enabled"] = bool(patch["tts_enabled"])
+    if "tts_voice" in patch:
+        voice = str(patch["tts_voice"] or "auto").strip()
+        if voice != "auto" and voice not in TTS_VOICES:
+            return None, "Voix inconnue."
+        clean["tts_voice"] = voice
+    if "tts_speed" in patch:
+        try:
+            speed = float(patch["tts_speed"])
+        except (TypeError, ValueError):
+            return None, "Vitesse de lecture invalide."
+        clean["tts_speed"] = round(max(0.7, min(1.5, speed)), 2)
     for key in ("reddit_client_id", "reddit_secret", "reddit_user", "reddit_password"):
         if key in patch:
             clean[key] = str(patch[key] or "").strip()[:200]
@@ -1204,6 +1225,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
+    global TTS_ENABLED, TTS_VOICE, TTS_SPEED
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1228,6 +1250,11 @@ def apply_settings(values=None):
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
     STT_AUTOSEND = bool(values["stt_autosend"])
+    TTS_ENABLED = bool(values.get("tts_enabled"))
+    voice = str(values.get("tts_voice") or "auto")
+    known_voices = globals().get("TTS_VOICES") or {}
+    TTS_VOICE = voice if voice == "auto" or voice in known_voices else "auto"
+    TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
     SYSTEM_PROMPT = str(values.get("system_prompt") or "").strip()
     SYSTEM_PROMPT_MODE = "replace" if values.get("system_prompt_mode") == "replace" else "add"
     DEFAULT_ENGINES = list(values["engines"])
@@ -2895,6 +2922,248 @@ def fetch_page(url, max_chars=None):
 
 
 # --------------------------------------------------------------------------- #
+# Lecture vocale des reponses (Kokoro 82M, kokoro-onnx, CPU)
+# --------------------------------------------------------------------------- #
+
+TTS_DIR_NAME = "tts/kokoro"
+TTS_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
+TTS_FILES = [("kokoro-v1.0.onnx", 325505369), ("voices-v1.0.bin", 28214398)]
+TTS_MAX_CHARS = 1200
+TTS_VOICES = {
+    "ff_siwis": {"code": "fr-fr", "app": "fr", "name": "French - Siwis"},
+    "af_heart": {"code": "en-us", "app": "en", "name": "English (US) - Heart"},
+    "am_michael": {"code": "en-us", "app": "en", "name": "English (US) - Michael"},
+    "bf_emma": {"code": "en-gb", "app": "en", "name": "English (UK) - Emma"},
+    "ef_dora": {"code": "es", "app": "es", "name": "Spanish - Dora"},
+    "em_alex": {"code": "es", "app": "es", "name": "Spanish - Alex"},
+    "zf_xiaoxiao": {"code": "cmn", "app": "zh", "name": "Chinese - Xiaoxiao"},
+    "zm_yunjian": {"code": "cmn", "app": "zh", "name": "Chinese - Yunjian"},
+}
+TTS_AUTO_VOICE = {"fr": "ff_siwis", "es": "ef_dora", "zh": "zf_xiaoxiao"}
+
+# Prononciation des mots techniques, adaptee a chaque langue de lecture.
+_TTS_LEXICON = {
+    "fr": [
+        ("DebridAI", "Débride A I"), ("TypeScript", "Taïpe script"),
+        ("useEffect", "youze éfèct"), ("useState", "youze stète"),
+        ("Next.js", "Nexte jé ès"), ("Tailwind", "Taille ouinde"),
+        ("Supabase", "Soupa baze"), ("Postgres", "Poste grèsse"),
+        ("Terraform", "Téra forme"), ("kubectl", "kube contrôle"),
+        ("GitHub", "Guite Hube"), ("Docker", "Dokère"), ("Vercel", "Vèrselle"),
+        ("Convex", "Konvexe"), ("React", "Réacte"), ("Redis", "Rédisse"),
+        ("pnpm", "pi èn pi èm"), ("npm", "èn pi èm"), ("Bun", "Beune"),
+        ("JSON", "jé sonne"), ("GGUF", "gé gé u èf"), ("HTML", "ache té èm elle"),
+        ("CSS", "cé ès ès"), ("SQL", "èsse cu elle"), ("API", "a pi i"),
+        ("Python", "Païtonne"), ("Windows", "Ouindose"), ("Linux", "Linuxe"),
+        ("llama", "lama"),
+    ],
+    "en": [
+        ("DebridAI", "Debrid A I"), ("TypeScript", "Type script"),
+        ("useEffect", "youz effect"), ("useState", "youz state"),
+        ("Next.js", "Next jay ess"), ("Tailwind", "Tail wind"),
+        ("Supabase", "Soopa base"), ("Postgres", "Post gress"),
+        ("Terraform", "Terra form"), ("kubectl", "kube control"),
+        ("GitHub", "Git hub"), ("Vercel", "Ver sel"), ("Convex", "Kon vex"),
+        ("React", "Ree act"), ("Redis", "Red iss"), ("pnpm", "pee en pee em"),
+        ("npm", "en pee em"), ("JSON", "Jay son"), ("GGUF", "G G U F"),
+        ("HTML", "H T M L"), ("CSS", "C S S"), ("SQL", "S Q L"),
+        ("API", "A P I"), ("Python", "Pie thon"), ("Linux", "Linnux"),
+        ("llama", "lama"),
+    ],
+    "es": [
+        ("DebridAI", "Debrid A I"), ("TypeScript", "Taip script"),
+        ("useEffect", "yus ifect"), ("useState", "yus steit"),
+        ("Next.js", "Next yei es"), ("Tailwind", "Teil uind"),
+        ("Supabase", "Supa beis"), ("Postgres", "Post gres"),
+        ("Terraform", "Terra form"), ("kubectl", "kube control"),
+        ("GitHub", "Git jab"), ("Vercel", "Ver sel"), ("Convex", "Kon vex"),
+        ("React", "Riact"), ("Redis", "Redis"), ("pnpm", "pi en pi em"),
+        ("npm", "en pi em"), ("Bun", "Ban"), ("JSON", "Yei son"),
+        ("SQL", "ese cu ele"), ("API", "a pe i"), ("Python", "Paiton"),
+        ("Linux", "Linux"), ("llama", "lama"),
+    ],
+    "zh": [],
+}
+
+_TTS = {"engine": None, "load_lock": threading.Lock(), "synth_lock": threading.Lock()}
+_TTS_LOCK = threading.Lock()
+_TTS_CANCEL = threading.Event()
+_TTS_STATE = {"running": False, "stage": "idle", "error": "", "done_bytes": 0,
+              "total_bytes": 0, "file": "", "started": 0.0}
+
+
+class _TtsCancelled(Exception):
+    pass
+
+
+def tts_dir():
+    return MODELS_DIR / "tts" / "kokoro"
+
+
+def tts_installed():
+    folder = tts_dir()
+    return all((folder / name).is_file() and (folder / name).stat().st_size > size * 0.9
+               for name, size in TTS_FILES)
+
+
+def tts_snapshot():
+    with _TTS_LOCK:
+        state = dict(_TTS_STATE)
+    state["installed"] = tts_installed()
+    return state
+
+
+def start_tts_download():
+    with _TTS_LOCK:
+        if _TTS_STATE["running"] or tts_installed():
+            return None
+        _TTS_CANCEL.clear()
+        existing = sum((tts_dir() / name).stat().st_size
+                       for name, _ in TTS_FILES if (tts_dir() / name).is_file())
+        _TTS_STATE.update({"running": True, "stage": "download", "error": "",
+                           "done_bytes": existing, "file": TTS_FILES[0][0],
+                           "total_bytes": sum(size for _, size in TTS_FILES),
+                           "started": time.time()})
+    threading.Thread(target=_tts_worker, daemon=True, name="tts-download").start()
+    return tts_snapshot()
+
+
+def _tts_worker():
+    folder = tts_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, size in TTS_FILES:
+            target = folder / name
+            if target.is_file() and target.stat().st_size > size * 0.9:
+                continue
+            part = folder / (name + ".part")
+            log("kokoro : telechargement de " + name)
+            with _TTS_LOCK:
+                _TTS_STATE["file"] = name
+            counted = 0
+            with requests.get(f"{TTS_URL}/{name}", stream=True, timeout=(10, 60),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(part, "wb") as handle:
+                    for chunk in resp.iter_content(262144):
+                        if _TTS_CANCEL.is_set():
+                            raise _TtsCancelled()
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        counted += len(chunk)
+                        with _TTS_LOCK:
+                            _TTS_STATE["done_bytes"] += len(chunk)
+            part.replace(target)
+            with _TTS_LOCK:
+                _TTS_STATE["done_bytes"] += max(0, target.stat().st_size - counted)
+        if not tts_installed():
+            raise RuntimeError("fichiers Kokoro absents apres telechargement")
+        with _TTS_LOCK:
+            _TTS_STATE.update({"running": False, "stage": "done"})
+        log("kokoro installe dans " + str(folder))
+    except _TtsCancelled:
+        with _TTS_LOCK:
+            _TTS_STATE.update({"running": False, "stage": "cancelled"})
+        log("kokoro : telechargement annule")
+    except Exception as exc:
+        with _TTS_LOCK:
+            _TTS_STATE.update({"running": False, "stage": "error",
+                               "error": str(exc) or exc.__class__.__name__})
+        log("kokoro : echec " + repr(exc))
+
+
+def tts_status():
+    hw = detect_hardware()
+    ram = float(hw.get("ram_gb") or 0)
+    cpus = os.cpu_count() or 0
+    can = (ram >= 4 or ram <= 0) and (cpus >= 4 or cpus <= 0)
+    return {"enabled": TTS_ENABLED, "available": importlib.util.find_spec("kokoro_onnx") is not None,
+            "installed": tts_installed(), "voice": TTS_VOICE, "speed": TTS_SPEED,
+            "voices": [{"id": key, "name": val["name"], "app": val["app"]}
+                       for key, val in TTS_VOICES.items()],
+            "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
+            "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
+            "loaded": _TTS["engine"] is not None, "progress": tts_snapshot()}
+
+
+def tts_clean_text(text, lang="en"):
+    """Texte lisible a voix haute : sans Markdown, sans code, mots techniques adaptes."""
+    text = str(text or "")
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"https?://\S+", " ", text)
+    text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.M)
+    text = re.sub(r"^\s{0,3}>\s?", "", text, flags=re.M)
+    text = re.sub(r"^\s{0,3}[-*+]\s+", "", text, flags=re.M)
+    text = re.sub(r"^\s*\d+[.)]\s+", "", text, flags=re.M)
+    text = re.sub(r"(\*\*|__|\*|_|~~|\||#)", " ", text)
+    text = htmllib.unescape(text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\s*\n\s*", ". ", text)
+    code_lang = lang if lang in _TTS_LEXICON else "en"
+    for term, say in _TTS_LEXICON.get(code_lang) or []:
+        text = re.sub(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
+                      say, text, flags=re.I)
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
+    text = re.sub(r"(\.\s*){2,}", ". ", text)
+    text = text.strip(" .")
+    if len(text) > TTS_MAX_CHARS:
+        cut = text[:TTS_MAX_CHARS]
+        pos = max(cut.rfind(mark) for mark in (".", "!", "?", "。", "！", "？"))
+        if pos > 200:
+            cut = cut[:pos + 1]
+        text = cut
+    return text
+
+
+def tts_engine():
+    with _TTS["load_lock"]:
+        if _TTS["engine"] is None:
+            from kokoro_onnx import EspeakConfig, Kokoro
+            import espeakng_loader
+            config = EspeakConfig(lib_path=espeakng_loader.get_library_path(),
+                                  data_path=espeakng_loader.get_data_path())
+            folder = tts_dir()
+            _TTS["engine"] = Kokoro(str(folder / "kokoro-v1.0.onnx"),
+                                    str(folder / "voices-v1.0.bin"), espeak_config=config)
+        return _TTS["engine"]
+
+
+def tts_voice_for(voice, lang):
+    if voice in TTS_VOICES:
+        return voice, TTS_VOICES[voice]["code"]
+    app = str(lang or "en").lower()[:2]
+    chosen = TTS_AUTO_VOICE.get(app, "af_heart")
+    return chosen, TTS_VOICES[chosen]["code"]
+
+
+def tts_synthesize(text, lang="en", voice=None, speed=None):
+    """Renvoie (wav_bytes, erreur)."""
+    import numpy as np
+    if not tts_installed():
+        return None, "La voix n'est pas encore telechargee."
+    spoken = tts_clean_text(text, lang)
+    if not spoken:
+        return None, "Rien a lire."
+    voice_id, code = tts_voice_for(voice or TTS_VOICE, lang)
+    speed = max(0.7, min(1.5, float(TTS_SPEED if speed is None else speed)))
+    engine = tts_engine()
+    with _TTS["synth_lock"]:
+        samples, rate = engine.create(spoken, voice=voice_id, speed=speed, lang=code)
+    pcm = np.clip(np.asarray(samples, dtype="float32") * 32767.0, -32768, 32767).astype("<i2")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(int(rate))
+        handle.writeframes(pcm.tobytes())
+    return buffer.getvalue(), ""
+
+
+# --------------------------------------------------------------------------- #
 # Dictee vocale (faster-whisper, CPU)
 # --------------------------------------------------------------------------- #
 
@@ -3893,6 +4162,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_audio(self, data, content_type="audio/wav"):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def read_json(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -3982,7 +4259,8 @@ class Handler(BaseHTTPRequestHandler):
                 "values": current_settings(),
                 "defaults": SETTING_DEFAULTS,
                 "choices": {"ctx": CTX_CHOICES, "stt_model": STT_CHOICES,
-                            "stt_lang": STT_LANG_CHOICES, "engines": engine_choices()},
+                            "stt_lang": STT_LANG_CHOICES, "engines": engine_choices(),
+                            "tts_voice": ["auto", *TTS_VOICES]},
                 "runtime": {
                     "version": VERSION,
                     "port": PORT,
@@ -4010,6 +4288,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/models/download/progress":
             self.send_json(hf_snapshot())
+            return
+
+        if path == "/api/tts/status":
+            self.send_json(tts_status())
+            return
+
+        if path == "/api/tts/progress":
+            self.send_json(tts_snapshot())
             return
 
         if path == "/api/llama":
@@ -4278,6 +4564,50 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/transcribe":
             self.handle_transcribe()
+            return
+        if path == "/api/tts/download":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            snapshot = start_tts_download()
+            if snapshot is None:
+                if tts_installed():
+                    self.send_json({"ok": True, "progress": tts_snapshot()})
+                else:
+                    self.send_json({"error": "telechargement deja en cours"}, 409)
+                return
+            self.send_json({"ok": True, "progress": snapshot})
+            return
+        if path == "/api/tts/speak":
+            body = self.read_json()
+            text = str(body.get("text") or "").strip()
+            lang = str(body.get("lang") or "en").lower()[:2]
+            voice = str(body.get("voice") or "") or None
+            speed = body.get("speed")
+            try:
+                speed = float(speed) if speed not in (None, "") else None
+            except (TypeError, ValueError):
+                speed = None
+            if not text:
+                self.send_json({"error": "texte vide"}, 400)
+                return
+            if not tts_installed():
+                self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
+                return
+            if importlib.util.find_spec("kokoro_onnx") is None:
+                self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
+                return
+            try:
+                audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)
+            except Exception as exc:
+                log("lecture vocale impossible : " + repr(exc))
+                self.send_json({"error": "Lecture vocale impossible : " + str(exc)}, 500)
+                return
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            self.send_audio(audio)
             return
         self.send_json({"error": "not found"}, 404)
 

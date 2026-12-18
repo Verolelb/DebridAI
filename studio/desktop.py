@@ -211,11 +211,22 @@ def run_selftest(window):
                               "ctranslate2": getattr(ctranslate2, "__version__", "")}
             except Exception as exc:
                 stt_import = {"ok": False, "error": repr(exc)}
+            try:
+                from kokoro_onnx import Kokoro  # noqa: F401
+                import espeakng_loader
+                import phonemizer
+                tts_import = {"ok": True,
+                              "lib": str(espeakng_loader.get_library_path()),
+                              "data": str(espeakng_loader.get_data_path()),
+                              "phonemes": phonemizer.phonemize("bonjour", "fr-fr")}
+            except Exception as exc:
+                tts_import = {"ok": False, "error": repr(exc)}
             payload = {"ui": json.loads(ui or "{}"),
                        "root": str(server.ROOT), "app": str(server.APP_DIR),
                        "models": len(server.find_models()),
                        "llama": str(server.find_llama_bin()),
-                       "stt": server.stt_status(), "stt_import": stt_import}
+                       "stt": server.stt_status(), "stt_import": stt_import,
+                       "tts": server.tts_status(), "tts_import": tts_import}
             SELFTEST_FILE.write_text(json.dumps(payload, ensure_ascii=False),
                                      encoding="utf-8")
         except Exception as exc:

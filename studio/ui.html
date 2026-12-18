@@ -370,6 +370,14 @@
   .ll-auto .tag{margin-left:auto;font-size:10.5px;color:#8fe9bf;border:1px solid #265b45;
     background:#132b22;border-radius:999px;padding:1px 8px;white-space:nowrap}
   .ll-gpus{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .tts-card{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;border:1px solid var(--line2);border-radius:10px;background:transparent;color:inherit;padding:11px 12px;margin-top:8px;cursor:pointer;font:inherit}
+  .tts-card:hover{border-color:#3b4143}
+  .tts-card:disabled{opacity:.5;cursor:not-allowed}
+  .tts-card .ic{font-size:18px;line-height:1.2}
+  .tts-card b{display:block;font-size:12.6px;color:#e7eaeb;font-weight:500;line-height:1.3}
+  .tts-card .sub{display:block;font-size:11.4px;color:var(--muted);line-height:1.45;margin-top:2px}
+  .tts-card .tts-meta{display:block;color:var(--dim);margin-top:4px;font-size:11px}
+  .tts-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#10261c;border:1px solid #2c8159;color:#7fe0b0;font-size:10px;vertical-align:middle;font-weight:400}
   .ll-gpu{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line2);border-radius:10px;
     background:#0e1011;padding:9px 10px;cursor:pointer}
   .ll-gpu:hover{border-color:#3b4143}
@@ -641,6 +649,7 @@
             data-i18n-title="autosend_tip"
             title="Send the message automatically when dictation is transcribed"
             aria-pressed="false">⏎ auto</button>
+          <button class="cbtn" id="ttsStop" hidden data-i18n-title="tts_stop" title="Stop reading">🔇</button>
           <button class="send" id="send" disabled>↑</button>
         </div>
       </div>
@@ -844,6 +853,33 @@
           <div><b data-i18n="autosend_label">Send after dictation</b>
             <small data-i18n="autosend_desc">The message is sent as soon as the transcription is ready. In Code mode, a folder must be open.</small></div>
           <input type="checkbox" id="setAutosend">
+        </div>
+      </section>
+
+      <section class="set">
+        <h3 data-i18n="sec_tts">Voice reading</h3>
+        <div class="srow">
+          <div><b data-i18n="tts_enabled">Read answers out loud</b>
+            <small data-i18n="tts_enabled_desc">DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.</small></div>
+          <input type="checkbox" id="setTtsOn">
+        </div>
+        <div class="srow">
+          <div><b data-i18n="tts_voice">Voice</b>
+            <small data-i18n="tts_voice_desc">Automatic picks the voice that matches the interface language.</small></div>
+          <select id="setTtsVoice"></select>
+        </div>
+        <div class="srow">
+          <div><b data-i18n="tts_speed">Reading speed</b>
+            <small data-i18n="tts_speed_desc">1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).</small></div>
+          <input type="number" id="setTtsSpeed" min="0.7" max="1.5" step="0.05">
+        </div>
+        <div class="srow">
+          <div><b id="ttsSetStatus">…</b>
+            <div class="ll-bar" id="ttsSetBarWrap" hidden style="margin-top:6px"><i id="ttsSetBar"></i></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="mini" type="button" id="ttsSetDl">Download the voice</button>
+            <button class="mini" type="button" id="ttsSetTest" data-i18n="tts_test">Listen to a sample</button>
+          </div>
         </div>
       </section>
 
@@ -1103,6 +1139,34 @@
   </div>
 </div>
 
+<div class="sheet" id="ttsSheet" hidden>
+  <div class="sheet-box" style="width:min(600px,100%)" role="dialog" aria-modal="true" data-i18n-aria="tts_first_title" aria-label="Read answers out loud?">
+    <div class="sheet-h">
+      <div><b data-i18n="tts_first_title">Read answers out loud?</b><span data-i18n="tts_first_sub">Optional. DebridAI can speak its answers with a small voice model on your PC.</span></div>
+    </div>
+    <div class="sheet-b" id="ttsChoose">
+      <p class="hint" id="ttsFit" style="line-height:1.5;margin:0 0 10px"></p>
+      <button class="tts-card" id="ttsNo" type="button">
+        <span class="ic">🔇</span>
+        <span><b><span data-i18n="tts_no_t">No thanks</span><span class="tts-badge" id="ttsRecNo" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_no_d">Answers stay written. Nothing to download.</span></span>
+      </button>
+      <button class="tts-card" id="ttsKokoro" type="button">
+        <span class="ic">🔊</span>
+        <span><b><span data-i18n="tts_kokoro_t">Standard voice - Kokoro 82M</span><span class="tts-badge" id="ttsRec" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_kokoro_d">Runs on the CPU, no graphics card needed.</span><span class="tts-meta" id="ttsKokoroMeta"></span></span>
+      </button>
+    </div>
+    <div class="sheet-b" id="ttsDl" hidden>
+      <div class="ll-prog-top"><b data-i18n="tts_kokoro_t">Standard voice - Kokoro 82M</b><span id="ttsDlPct"></span></div>
+      <div class="ll-bar"><i id="ttsBar"></i></div>
+      <p class="hint" id="ttsDlText" style="margin-top:10px"></p>
+      <p class="hint" data-i18n="tts_dl_bg" style="margin-top:6px">You can close this window: the download continues in the background.</p>
+    </div>
+    <div class="sheet-f">
+      <button class="mini pri" id="ttsDlClose" hidden data-i18n="close">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="sheet" id="portableSheet" hidden>
   <div class="sheet-box" style="width:min(600px,100%)" role="dialog" aria-modal="true" data-i18n-aria="portable_title" aria-label="Portable version: choose your folders">
     <div class="sheet-h">
@@ -1184,6 +1248,26 @@ const I18N = {
     timeout: "Command timeout", timeout_desc: "Seconds given to a command before it is stopped.",
     allow_cmds: "Allow commands", allow_cmds_desc: "Each command still asks for approval in the conversation.",
     sec_stt: "Dictation", whisper_model: "Whisper model",
+    sec_tts: "Voice reading", tts_stop: "Stop reading", tts_enabled: "Read answers out loud",
+    tts_enabled_desc: "DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.",
+    tts_voice: "Voice", tts_voice_desc: "Automatic picks the voice that matches the interface language.",
+    tts_voice_auto: "Automatic (interface language)",
+    tts_speed: "Reading speed", tts_speed_desc: "1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).",
+    tts_status_on: "Voice installed: Kokoro 82M ({mb} MB on disk).",
+    tts_status_off: "Voice not downloaded yet ({mb} MB). Download it once to read answers.",
+    tts_download: "Download the voice ({mb} MB)", tts_downloading: "Downloading the voice… {pct}%",
+    tts_download_done: "The voice is ready.", tts_download_fail: "Download failed: {msg}",
+    tts_test: "Listen to a sample",
+    tts_test_text: "Hello, I am DebridAI. I read your answers out loud, right here on your computer.",
+    tts_test_err: "Cannot read: {msg}", tts_not_ready: "Download the voice first.",
+    tts_first_title: "Read answers out loud?",
+    tts_first_sub: "Optional. DebridAI can speak its answers with a small voice model on your PC. You can change this later in Settings.",
+    tts_no_t: "No thanks", tts_no_d: "Answers stay written. Nothing to download.",
+    tts_kokoro_t: "Standard voice - Kokoro 82M", tts_kokoro_d: "Runs on the CPU, no graphics card needed. Natural voices in English, French, Spanish and Chinese, with tech words pronounced correctly.",
+    tts_recommended: "Recommended for your PC", tts_size: "≈ {mb} MB to download, saved in models\\tts\\kokoro",
+    tts_fit_ok: "Your PC can run it: {ram} GB RAM, {cpus} CPU cores.",
+    tts_fit_disabled: "This PC looks too light for voice reading ({ram} GB RAM). Keep the written answers.",
+    tts_dl_bg: "You can close this window: the download continues in the background.",
     whisper_desc: "large-v3-turbo is much more accurate than small in French, and faster than large-v3. First use: ~1.6 GB to download.",
     stt_lang: "Spoken language", stt_lang_desc: "Expected spoken language, or automatic detection.",
     auto_detect: "automatic detection", silence: "Stop on silence",
@@ -1489,6 +1573,26 @@ const I18N = {
     timeout: "Délai des commandes", timeout_desc: "Secondes accordées à une commande avant de l'interrompre.",
     allow_cmds: "Autoriser les commandes", allow_cmds_desc: "Chaque commande demande quand même un accord dans la conversation.",
     sec_stt: "Dictée", whisper_model: "Modèle Whisper",
+    sec_tts: "Lecture vocale", tts_stop: "Arrêter la lecture", tts_enabled: "Lire les réponses à voix haute",
+    tts_enabled_desc: "DebridAI lit la réponse finale à voix haute après chaque réponse. Les étapes de l'agent et les blocs de code ne sont pas lus.",
+    tts_voice: "Voix", tts_voice_desc: "Automatique choisit la voix selon la langue de l'interface.",
+    tts_voice_auto: "Automatique (langue de l'interface)",
+    tts_speed: "Vitesse de lecture", tts_speed_desc: "1,0 = vitesse normale. De 0,7 (lent) à 1,5 (rapide).",
+    tts_status_on: "Voix installée : Kokoro 82M ({mb} Mo sur le disque).",
+    tts_status_off: "Voix pas encore téléchargée ({mb} Mo). Télécharge-la une fois pour lire les réponses.",
+    tts_download: "Télécharger la voix ({mb} Mo)", tts_downloading: "Téléchargement de la voix… {pct} %",
+    tts_download_done: "La voix est prête.", tts_download_fail: "Téléchargement échoué : {msg}",
+    tts_test: "Écouter un exemple",
+    tts_test_text: "Bonjour, je suis DebridAI. Je lis vos réponses à voix haute, directement sur votre ordinateur.",
+    tts_test_err: "Lecture impossible : {msg}", tts_not_ready: "Télécharge d'abord la voix.",
+    tts_first_title: "Lire les réponses à voix haute ?",
+    tts_first_sub: "Optionnel. DebridAI peut lire ses réponses avec un petit modèle de voix sur votre PC. Modifiable plus tard dans Réglages.",
+    tts_no_t: "Non merci", tts_no_d: "Les réponses restent écrites. Rien à télécharger.",
+    tts_kokoro_t: "Voix standard - Kokoro 82M", tts_kokoro_d: "Tourne sur le processeur, sans carte graphique. Voix naturelles en français, anglais, espagnol et chinois, avec les mots techniques bien prononcés.",
+    tts_recommended: "Conseillé pour votre PC", tts_size: "≈ {mb} Mo à télécharger, rangés dans models\\tts\\kokoro",
+    tts_fit_ok: "Votre PC peut le faire : {ram} Go de RAM, {cpus} cœurs.",
+    tts_fit_disabled: "Ce PC semble trop juste pour la lecture vocale ({ram} Go de RAM). Gardez les réponses écrites.",
+    tts_dl_bg: "Vous pouvez fermer cette fenêtre : le téléchargement continue en arrière-plan.",
     whisper_desc: "large-v3-turbo est nettement plus juste que small en français, et plus rapide que large-v3. Premier usage : ~1,6 Go à télécharger.",
     stt_lang: "Langue", stt_lang_desc: "Langue parlée attendue, ou détection automatique.",
     auto_detect: "détection automatique", silence: "Arrêt sur silence",
@@ -1794,6 +1898,26 @@ const I18N = {
     timeout: "Tiempo límite de comandos", timeout_desc: "Segundos que se dan a un comando antes de interrumpirlo.",
     allow_cmds: "Permitir comandos", allow_cmds_desc: "Cada comando pide igualmente aprobación en la conversación.",
     sec_stt: "Dictado", whisper_model: "Modelo Whisper",
+    sec_tts: "Lectura en voz alta", tts_stop: "Detener la lectura", tts_enabled: "Leer las respuestas en voz alta",
+    tts_enabled_desc: "DebridAI lee en voz alta la respuesta final después de cada respuesta. Los pasos del agente y el código no se leen.",
+    tts_voice: "Voz", tts_voice_desc: "Automática elige la voz según el idioma de la interfaz.",
+    tts_voice_auto: "Automática (idioma de la interfaz)",
+    tts_speed: "Velocidad de lectura", tts_speed_desc: "1,0 es velocidad normal. De 0,7 (lento) a 1,5 (rápido).",
+    tts_status_on: "Voz instalada: Kokoro 82M ({mb} MB en disco).",
+    tts_status_off: "Voz aún no descargada ({mb} MB). Descárgala una vez para leer las respuestas.",
+    tts_download: "Descargar la voz ({mb} MB)", tts_downloading: "Descargando la voz… {pct} %",
+    tts_download_done: "La voz está lista.", tts_download_fail: "Error de descarga: {msg}",
+    tts_test: "Escuchar un ejemplo",
+    tts_test_text: "Hola, soy DebridAI. Leo tus respuestas en voz alta, aquí mismo, en tu ordenador.",
+    tts_test_err: "No se puede leer: {msg}", tts_not_ready: "Descarga primero la voz.",
+    tts_first_title: "¿Leer las respuestas en voz alta?",
+    tts_first_sub: "Opcional. DebridAI puede leer sus respuestas con un pequeño modelo de voz en tu PC. Puedes cambiarlo más tarde en Ajustes.",
+    tts_no_t: "No, gracias", tts_no_d: "Las respuestas se quedan escritas. Nada que descargar.",
+    tts_kokoro_t: "Voz estándar - Kokoro 82M", tts_kokoro_d: "Funciona en el procesador, sin tarjeta gráfica. Voces naturales en español, inglés, francés y chino, con los términos técnicos bien pronunciados.",
+    tts_recommended: "Recomendado para tu PC", tts_size: "≈ {mb} MB a descargar, guardado en models\\tts\\kokoro",
+    tts_fit_ok: "Tu PC puede hacerlo: {ram} GB de RAM, {cpus} núcleos.",
+    tts_fit_disabled: "Este PC parece demasiado justo para la lectura en voz alta ({ram} GB de RAM). Conserva las respuestas escritas.",
+    tts_dl_bg: "Puedes cerrar esta ventana: la descarga continúa en segundo plano.",
     whisper_desc: "large-v3-turbo es bastante más preciso que small en francés y más rápido que large-v3. Primer uso: ~1,6 GB para descargar.",
     stt_lang: "Idioma hablado", stt_lang_desc: "Idioma hablado esperado, o detección automática.",
     auto_detect: "detección automática", silence: "Parar por silencio",
@@ -2099,6 +2223,26 @@ const I18N = {
     timeout: "命令超时", timeout_desc: "每条命令允许运行的时间（秒），超时后会被中断。",
     allow_cmds: "允许运行命令", allow_cmds_desc: "每条命令仍会在对话中请求批准。",
     sec_stt: "语音输入", whisper_model: "Whisper 模型",
+    sec_tts: "语音朗读", tts_stop: "停止朗读", tts_enabled: "朗读回答",
+    tts_enabled_desc: "每次回答后，DebridAI 会朗读最终回答。代理步骤和代码块不会朗读。",
+    tts_voice: "声音", tts_voice_desc: "自动会选择与界面语言匹配的声音。",
+    tts_voice_auto: "自动（界面语言）",
+    tts_speed: "朗读速度", tts_speed_desc: "1.0 为正常速度，范围从 0.7（慢）到 1.5（快）。",
+    tts_status_on: "已安装声音：Kokoro 82M（磁盘占用 {mb} MB）。",
+    tts_status_off: "声音尚未下载（{mb} MB）。下载一次即可朗读回答。",
+    tts_download: "下载声音（{mb} MB）", tts_downloading: "正在下载声音… {pct}%",
+    tts_download_done: "声音已就绪。", tts_download_fail: "下载失败：{msg}",
+    tts_test: "试听",
+    tts_test_text: "你好，我是 DebridAI。我会在这台电脑上朗读你的回答。",
+    tts_test_err: "无法朗读：{msg}", tts_not_ready: "请先下载声音。",
+    tts_first_title: "朗读回答吗？",
+    tts_first_sub: "可选。DebridAI 可以在你的电脑上用小型语音模型朗读回答。以后可在设置中更改。",
+    tts_no_t: "不用了", tts_no_d: "回答保持文字显示，无需下载。",
+    tts_kokoro_t: "标准声音 - Kokoro 82M", tts_kokoro_d: "使用处理器运行，无需显卡。支持中文、英语、法语和西班牙语的自然声音，技术词汇发音正确。",
+    tts_recommended: "适合你的电脑", tts_size: "需下载约 {mb} MB，保存在 models\\tts\\kokoro",
+    tts_fit_ok: "你的电脑可以运行：{ram} GB 内存，{cpus} 个处理器核心。",
+    tts_fit_disabled: "这台电脑运行语音朗读比较吃力（{ram} GB 内存）。建议保留文字回答。",
+    tts_dl_bg: "可以关闭此窗口：下载会在后台继续。",
     whisper_desc: "在法语中，large-v3-turbo 比 small 准确得多，也比 large-v3 更快。首次使用需下载约 1.6 GB。",
     stt_lang: "语音语言", stt_lang_desc: "预期的语音语言，或自动检测。",
     auto_detect: "自动检测", silence: "静音自动停止",
@@ -2397,6 +2541,7 @@ function setLang(lang){
 const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
+  tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, timer:null, toasted:false},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
@@ -2840,6 +2985,7 @@ async function send(){
     ? (files.some((f) => f.kind === "image") ? t("describe_image") : t("analyze_attachment"))
     : "");
   if (!text || state.streaming) return;
+  ttsStopSpeak();
   if (state.mode === "code" && !state.ws.path) {
     toast(t("need_folder_code"), true);
     return;
@@ -2999,6 +3145,7 @@ async function send(){
       sourcesBox.innerHTML = sourcesHtml(data.sources);
       turn.querySelector("[data-retry]").onclick = () => retry({content: answer});
       beep();
+      if (state.tts.on && state.tts.installed && answer) ttsPlay(answer);
     } else if (event === "error") {
       const box = document.createElement("div");
       box.className = "errbox";
@@ -3024,6 +3171,7 @@ function retry(){
 }
 
 async function stopRun(){
+  ttsStopSpeak();
   if (!state.chatId) { if (state.ctrl) state.ctrl.abort(); return; }
   try {
     await fetch("/api/stop", {method:"POST", headers:{"Content-Type":"application/json"},
@@ -3284,6 +3432,14 @@ async function openSettings(){
     sttLang.value = values.stt_lang;
     el("setSilence").value = values.stt_silence;
     el("setAutosend").checked = !!values.stt_autosend;
+    el("setTtsOn").checked = !!values.tts_enabled;
+    const ttsVoice = el("setTtsVoice");
+    ttsVoice.innerHTML = '<option value="auto">' + esc(t("tts_voice_auto")) + "</option>" +
+      (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>").join("");
+    ttsVoice.value = values.tts_voice || "auto";
+    el("setTtsSpeed").value = values.tts_speed || 1;
+    paintTtsSettings();
+    loadTts();
     el("setRuntime").innerHTML = runtimeHtml(runtime);
     el("setSub").textContent = "DebridAI " + (runtime.version || "");
     await loadProfile();
@@ -3346,6 +3502,9 @@ async function saveSettings(){
     stt_lang: el("setSttLang").value,
     stt_silence: Number(el("setSilence").value),
     stt_autosend: el("setAutosend").checked,
+    tts_enabled: el("setTtsOn").checked,
+    tts_voice: el("setTtsVoice").value,
+    tts_speed: Number(el("setTtsSpeed").value || 1),
     system_prompt: el("setSysPrompt").value.trim(),
     system_prompt_mode: state.spMode === "replace" ? "replace" : "add",
     allow_run: el("setAllowRun").checked,
@@ -3357,6 +3516,7 @@ async function saveSettings(){
     if (data.error) { toast(data.error, true); return; }
     closeSettings();
     await loadStatus();
+    loadTts();
     const notes = [t("settings_saved")];
     if (data.restart_model) notes.push(t("settings_saved_restart"));
     if (data.reload_stt) notes.push(t("settings_saved_stt"));
@@ -3871,6 +4031,7 @@ function closeDlSheet(){
   if (state.dl.timer) clearTimeout(state.dl.timer);
   state.dl.open = false;
   el("dlSheet").hidden = true;
+  onboardNext();
 }
 async function openDlSheet(){
   state.dl.open = true;
@@ -4236,15 +4397,177 @@ el("portSave").onclick = savePortable;
 function langChosen(){ try { return localStorage.getItem("debridai.langChosen") === "1"; } catch (e) { return false; } }
 function firstModelSeen(){ try { return localStorage.getItem("debridai.firstModel") === "1"; } catch (e) { return false; } }
 function markFirstModelSeen(){ try { localStorage.setItem("debridai.firstModel", "1"); } catch (e) {} }
+function ttsChosen(){ try { return localStorage.getItem("debridai.ttsChosen") === "1"; } catch (e) { return false; } }
+function markTtsChosen(){ try { localStorage.setItem("debridai.ttsChosen", "1"); } catch (e) {} }
 function onboardingPending(){
-  return !langChosen() || (!firstModelSeen() && !state.models.length);
+  return !langChosen() || (!firstModelSeen() && !state.models.length) || !ttsChosen();
 }
 function onboardNext(){
   if (!el("welcomeSheet").hidden || !el("profileSheet").hidden || !el("firstLlamaSheet").hidden
-      || !el("llamaSheet").hidden) return;
+      || !el("llamaSheet").hidden || !el("dlSheet").hidden || !el("ttsSheet").hidden) return;
   if (!langChosen()) { openLangSheet(); return; }
-  if (!firstModelSeen() && !state.models.length) openFirstModel();
+  if (!firstModelSeen() && !state.models.length) { openFirstModel(); return; }
+  if (!ttsChosen()) openTtsSheet();
 }
+/* ------------------------------ lecture vocale ---------------------------- */
+function ttsStopSpeak(){
+  const audio = state.tts.audio;
+  if (audio){
+    try { audio.pause(); } catch (e) {}
+    try { URL.revokeObjectURL(audio.src); } catch (e) {}
+    state.tts.audio = null;
+  }
+  if (el("ttsStop")) el("ttsStop").hidden = true;
+}
+async function ttsPlay(text, opts){
+  opts = opts || {};
+  if (!text || !text.trim()) return;
+  ttsStopSpeak();
+  try {
+    const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text, lang: LANG, voice: opts.voice || ""})});
+    if (!res.ok){
+      let msg = String(res.status);
+      try { const data = await res.json(); msg = data.error || msg; } catch (e) {}
+      if (opts.test) toast(t("tts_test_err", {msg}), true);
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const audio = new Audio(url);
+    state.tts.audio = audio;
+    el("ttsStop").hidden = false;
+    audio.onended = () => { if (state.tts.audio === audio) ttsStopSpeak(); };
+    audio.onerror = () => { if (state.tts.audio === audio) ttsStopSpeak(); };
+    audio.play().catch((err) => {
+      if (state.tts.audio === audio) ttsStopSpeak();
+      if (opts.test) toast(t("tts_test_err", {msg: err.message}), true);
+    });
+  } catch (err) {
+    if (opts.test) toast(t("tts_test_err", {msg: err.message}), true);
+  }
+}
+async function loadTts(){
+  try {
+    const data = await api("/api/tts/status", {cache: "no-store"});
+    if (data && !data.error) applyTts(data);
+  } catch (err) {}
+}
+function applyTts(data){
+  state.tts.on = !!data.enabled;
+  state.tts.installed = !!data.installed;
+  state.tts.voices = data.voices || [];
+  state.tts.fit = data.fit || null;
+  state.tts.size = data.size_mb || 354;
+  state.tts.progress = data.progress || state.tts.progress || {};
+  if (data.progress && data.progress.running && !state.tts.timer) pollTts();
+  if (!el("settings").hidden) paintTtsSettings();
+  if (!el("ttsSheet").hidden) paintTtsSheet();
+}
+function paintTtsSettings(){
+  const status = el("ttsSetStatus");
+  if (!status) return;
+  const mb = state.tts.size || 354;
+  const p = state.tts.progress || {};
+  const running = !!p.running;
+  const pct = p.total_bytes ? Math.min(100, Math.round((p.done_bytes || 0) * 100 / p.total_bytes)) : 0;
+  status.textContent = running ? t("tts_downloading", {pct})
+    : t(state.tts.installed ? "tts_status_on" : "tts_status_off", {mb});
+  el("ttsSetBarWrap").hidden = !running;
+  el("ttsSetBar").style.width = pct + "%";
+  el("ttsSetDl").hidden = state.tts.installed;
+  el("ttsSetDl").disabled = running;
+  el("ttsSetDl").textContent = t("tts_download", {mb});
+  el("ttsSetTest").disabled = !state.tts.installed;
+}
+function pollTts(){
+  clearTimeout(state.tts.timer);
+  state.tts.timer = setTimeout(async () => {
+    state.tts.timer = null;
+    let p = null;
+    try { p = await api("/api/tts/progress", {cache: "no-store"}); } catch (err) { p = state.tts.progress; }
+    p = p || {};
+    state.tts.progress = p;
+    if (p.running) {
+      paintTtsSettings();
+      if (!el("ttsSheet").hidden) paintTtsSheet();
+      pollTts();
+      return;
+    }
+    if (p.stage === "done"){
+      state.tts.installed = true;
+      if (!state.tts.toasted){ state.tts.toasted = true; toast(t("tts_download_done")); }
+    }
+    paintTtsSettings();
+    if (!el("ttsSheet").hidden) paintTtsSheet();
+    if (p.stage === "error") toast(t("tts_download_fail", {msg: p.error || ""}), true);
+  }, 700);
+}
+function paintTtsSheet(){
+  if (el("ttsSheet").hidden) return;
+  const fit = state.tts.fit || {can: true, ram_gb: 0, cpus: 0};
+  const mb = state.tts.size || 354;
+  const ram = fit.ram_gb ? Math.round(fit.ram_gb) : "?";
+  el("ttsFit").textContent = fit.can ? t("tts_fit_ok", {ram, cpus: fit.cpus || "?"})
+    : t("tts_fit_disabled", {ram});
+  el("ttsKokoro").disabled = !fit.can;
+  el("ttsKokoroMeta").textContent = t("tts_size", {mb});
+  el("ttsRec").hidden = !fit.can;
+  el("ttsRecNo").hidden = fit.can;
+  const p = state.tts.progress || {};
+  const active = state.tts.installed || !!p.running || p.stage === "done";
+  el("ttsChoose").hidden = active;
+  el("ttsDl").hidden = !active;
+  el("ttsDlClose").hidden = !active;
+  if (active){
+    const pct = state.tts.installed ? 100 : (p.total_bytes ? Math.min(100, Math.round((p.done_bytes || 0) * 100 / p.total_bytes)) : 0);
+    el("ttsBar").style.width = pct + "%";
+    el("ttsDlPct").textContent = pct + "%";
+    el("ttsDlText").textContent = state.tts.installed ? t("tts_download_done") : t("tts_downloading", {pct});
+  }
+}
+async function openTtsSheet(){
+  el("ttsSheet").hidden = false;
+  paintTtsSheet();
+  await loadTts();
+  paintTtsSheet();
+}
+async function finishTtsChoice(enable){
+  markTtsChosen();
+  if (!enable){ el("ttsSheet").hidden = true; return; }
+  try {
+    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({tts_enabled: true})});
+    if (!data.error){ state.tts.on = true; state.tts.toasted = false; }
+  } catch (err) {}
+  try {
+    const data = await api("/api/tts/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.error && !data.progress){ toast(t("tts_download_fail", {msg: data.error}), true); el("ttsSheet").hidden = true; return; }
+    state.tts.progress = data.progress || state.tts.progress || {};
+    if (state.tts.progress.stage === "done") state.tts.installed = true;
+    paintTtsSheet();
+    pollTts();
+  } catch (err) { toast(t("tts_download_fail", {msg: err.message}), true); }
+}
+el("ttsNo").onclick = () => finishTtsChoice(false);
+el("ttsKokoro").onclick = () => { if (!el("ttsKokoro").disabled) finishTtsChoice(true); };
+el("ttsDlClose").onclick = () => {
+  el("ttsSheet").hidden = true;
+  if (!ttsChosen()) markTtsChosen();
+  onboardNext();
+};
+el("ttsStop").onclick = ttsStopSpeak;
+el("ttsSetDl").onclick = async () => {
+  try {
+    const data = await api("/api/tts/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.error){ toast(t("tts_download_fail", {msg: data.error}), true); return; }
+    state.tts.progress = data.progress || {}; state.tts.toasted = false;
+    paintTtsSettings(); pollTts();
+  } catch (err) { toast(t("tts_download_fail", {msg: err.message}), true); }
+};
+el("ttsSetTest").onclick = () => {
+  if (!state.tts.installed){ toast(t("tts_not_ready"), true); return; }
+  ttsPlay(t("tts_test_text"), {test: true, voice: el("setTtsVoice").value === "auto" ? "" : el("setTtsVoice").value});
+};
 function paintLangSheet(){
   document.querySelectorAll("#langList .lang-opt").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.lang === LANG);
@@ -4310,8 +4633,8 @@ el("fmSuggest").addEventListener("click", (event) => {
   if (!btn) return;
   chooseSuggested(btn.dataset.suggestRepo, btn.dataset.suggestModel || "", true);
 });
-el("fmClose").onclick = closeFirstModel;
-el("fmLater").onclick = closeFirstModel;
+el("fmClose").onclick = () => { closeFirstModel(); onboardNext(); };
+el("fmLater").onclick = () => { closeFirstModel(); onboardNext(); };
 el("fmBrowse").onclick = () => { closeFirstModel(); openDlSheet(); };
 el("firstModelSheet").addEventListener("mousedown", (event) => {
   if (event.target === el("firstModelSheet")) closeFirstModel();
@@ -4686,6 +5009,7 @@ document.addEventListener("click", (event) => {
   el("langSel").value = LANG;
   applyI18n();
   setMode("chat", true);
+  loadTts();
   await loadStatus();
   await loadChats();
   renderEmpty();

@@ -42,6 +42,16 @@ for _pkg in ("faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers")
 hiddenimports += ["faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers",
                   "huggingface_hub", "numpy"]
 
+# Lecture vocale embarquee (Kokoro 82M via kokoro-onnx, espeak-ng fourni par
+# espeakng-loader). Le modele de voix lui-meme est telecharge dans models\tts.
+for _pkg in ("kokoro_onnx", "phonemizer", "espeakng_loader"):
+    _datas, _bins, _hidden = collect_all(_pkg)
+    datas += _datas
+    binaries += _bins
+    hiddenimports += _hidden
+hiddenimports += ["kokoro_onnx", "phonemizer", "phonemizer.backend.espeak.wrapper",
+                  "espeakng_loader", "dlinfo", "joblib", "cloudpickle"]
+
 excludes = [
     "torch", "torchaudio", "torchvision", "transformers",
     "scipy", "pandas", "matplotlib", "PyQt5", "PyQt6", "PySide2",

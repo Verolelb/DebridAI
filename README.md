@@ -16,8 +16,9 @@ If DebridAI is useful to you, you can buy me a coffee. Thank you!
 - **Coding agent**: open a working folder. DebridAI can read and change files, and run commands in that folder (each command asks for your approval).
 - **Web search** with cited sources: Google, Bing, DuckDuckGo, Yahoo, plus your own custom engines. The 🌐 **Web** button works in both modes: in Chat, DebridAI searches before answering; in Code, the agent can search the web and read pages by itself (for example to find the official page and the right command to install a tool), with the same sources cited. Every command still asks for your approval.
 - **Attachments**: text, code, PDF, DOCX, and images (with a vision model and its `mmproj` file).
-- **Local dictation** with faster-whisper, included in the app. Dictate your message with the microphone button; the `auto` button sends it as soon as the dictation is ready. Browser text-to-speech too.
-- **Guided first launch**: a welcome guide (dictation, `auto` send, documents and images, `Web` search), a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, and a "Download your first model" panel with the two suggested uncensored models.
+- **Local dictation** with faster-whisper, included in the app. Dictate your message with the microphone button; the `auto` button sends it as soon as the dictation is ready.
+- **Spoken answers (optional)**: DebridAI can read its final answers out loud with Kokoro 82M, a small voice model that runs on your CPU (no graphics card needed). Voices in English, French, Spanish and Chinese, automatic voice that follows the interface language, adjustable speed, a mute button while reading, and a pronunciation list for tech words (React, useEffect, Next.js, kubectl, Postgres…). The voice is a separate download (≈ 354 MB) saved in `models\tts\kokoro`. Markdown and code blocks are not read.
+- **Guided first launch**: a welcome guide (dictation, `auto` send, documents and images, `Web` search), a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, a "Download your first model" panel with the two suggested uncensored models, and a "Read answers out loud?" choice that checks your PC (RAM and CPU cores) before offering the voice download.
 - **Recommended profile for your PC**: DebridAI reads your GPU, VRAM, RAM and CPU and proposes settings that fit (context size, GPU layers, Whisper model, agent steps, Web sources). One click applies them. You can redetect and reapply them in Settings.
 - **One-click llama-server install**: DebridAI detects your graphics card and downloads the right llama.cpp build (CUDA, Vulkan or CPU) from GitHub.
 - **Hugging Face model downloader**: paste a repository address, pick a `.gguf` variant (and the `mmproj` file for vision), and DebridAI downloads it with a progress bar and a disk space check. Each download goes into its own subfolder of the models folder (for example `models\Ternary-Bonsai-2.5-27B-Uncensored-Heretic\`), with its `mmproj` file, so several models never mix. For a first download, DebridAI suggests two uncensored models (Ternary-Bonsai 2.5 27B and Qwen4 35B-A3B) and pre-selects the file size that fits your VRAM and RAM.
@@ -79,7 +80,8 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 ## Using DebridAI
 
 - **New chat**: `Ctrl + K`.
-- **Settings**: the ⚙ button or `Ctrl + ,` (recommended profile, model, context size, GPU layers, search engines, dictation…).
+- **Settings**: the ⚙ button or `Ctrl + ,` (recommended profile, model, context size, GPU layers, search engines, dictation, voice reading: on/off, voice, speed, download and sample…).
+- **Listen**: after each answer, DebridAI reads it aloud when voice reading is on. Click 🔇 in the input bar (or send a new message) to stop the reading.
 - **Dictate**: click 🎙 and speak. Click again to stop. Turn on **⏎ auto** to send the message as soon as the dictation is transcribed.
 - **Attach a document or an image**: click 📎 and pick your files.
 - **Web search**: click 🌐 **Web** before sending. DebridAI searches the internet and cites its sources in the answer.
