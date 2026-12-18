@@ -81,7 +81,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 - **New chat**: `Ctrl + K`.
 - **Settings**: the ⚙ button or `Ctrl + ,` (recommended profile, model, context size, GPU layers, search engines, dictation, voice reading: on/off, voice, speed, download and sample…).
-- **Listen**: after each answer, DebridAI reads it aloud when voice reading is on. Click 🔇 in the input bar (or send a new message) to stop the reading.
+- **Listen**: in the input bar, the 🔇 / 🔊 button turns voice reading on or off right in the chat (🔊 = on, 🔇 = off), and the ⏹ button next to it stops the current reading. If the voice is not downloaded yet, turning it on starts the download.
 - **Dictate**: click 🎙 and speak. Click again to stop. Turn on **⏎ auto** to send the message as soon as the dictation is transcribed.
 - **Attach a document or an image**: click 📎 and pick your files.
 - **Web search**: click 🌐 **Web** before sending. DebridAI searches the internet and cites its sources in the answer.

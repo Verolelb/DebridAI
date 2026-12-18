@@ -649,7 +649,8 @@
             data-i18n-title="autosend_tip"
             title="Send the message automatically when dictation is transcribed"
             aria-pressed="false">⏎ auto</button>
-          <button class="cbtn" id="ttsStop" hidden data-i18n-title="tts_stop" title="Stop reading">🔇</button>
+          <button class="cbtn" id="ttsToggle" aria-pressed="false" title="Read answers out loud: off">🔇</button>
+          <button class="cbtn" id="ttsStop" disabled data-i18n-title="tts_stop" title="Stop reading">⏹</button>
           <button class="send" id="send" disabled>↑</button>
         </div>
       </div>
@@ -1249,6 +1250,8 @@ const I18N = {
     allow_cmds: "Allow commands", allow_cmds_desc: "Each command still asks for approval in the conversation.",
     sec_stt: "Dictation", whisper_model: "Whisper model",
     sec_tts: "Voice reading", tts_stop: "Stop reading", tts_enabled: "Read answers out loud",
+    tts_toggle_on: "Read answers out loud: on (click to turn off)", tts_toggle_off: "Read answers out loud: off (click to turn on)",
+    tts_need_dl: "Voice not downloaded yet: download starts now. Answers will be read when it is ready.",
     tts_enabled_desc: "DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.",
     tts_voice: "Voice", tts_voice_desc: "Automatic picks the voice that matches the interface language.",
     tts_voice_auto: "Automatic (interface language)",
@@ -1574,6 +1577,8 @@ const I18N = {
     allow_cmds: "Autoriser les commandes", allow_cmds_desc: "Chaque commande demande quand même un accord dans la conversation.",
     sec_stt: "Dictée", whisper_model: "Modèle Whisper",
     sec_tts: "Lecture vocale", tts_stop: "Arrêter la lecture", tts_enabled: "Lire les réponses à voix haute",
+    tts_toggle_on: "Lire les réponses à voix haute : activé (cliquer pour désactiver)", tts_toggle_off: "Lire les réponses à voix haute : désactivé (cliquer pour activer)",
+    tts_need_dl: "Voix pas encore téléchargée : le téléchargement démarre. Les réponses seront lues dès qu'elle sera prête.",
     tts_enabled_desc: "DebridAI lit la réponse finale à voix haute après chaque réponse. Les étapes de l'agent et les blocs de code ne sont pas lus.",
     tts_voice: "Voix", tts_voice_desc: "Automatique choisit la voix selon la langue de l'interface.",
     tts_voice_auto: "Automatique (langue de l'interface)",
@@ -1899,6 +1904,8 @@ const I18N = {
     allow_cmds: "Permitir comandos", allow_cmds_desc: "Cada comando pide igualmente aprobación en la conversación.",
     sec_stt: "Dictado", whisper_model: "Modelo Whisper",
     sec_tts: "Lectura en voz alta", tts_stop: "Detener la lectura", tts_enabled: "Leer las respuestas en voz alta",
+    tts_toggle_on: "Leer las respuestas en voz alta: activado (clic para desactivar)", tts_toggle_off: "Leer las respuestas en voz alta: desactivado (clic para activar)",
+    tts_need_dl: "Voz aún no descargada: la descarga empieza ahora. Las respuestas se leerán cuando esté lista.",
     tts_enabled_desc: "DebridAI lee en voz alta la respuesta final después de cada respuesta. Los pasos del agente y el código no se leen.",
     tts_voice: "Voz", tts_voice_desc: "Automática elige la voz según el idioma de la interfaz.",
     tts_voice_auto: "Automática (idioma de la interfaz)",
@@ -2224,6 +2231,8 @@ const I18N = {
     allow_cmds: "允许运行命令", allow_cmds_desc: "每条命令仍会在对话中请求批准。",
     sec_stt: "语音输入", whisper_model: "Whisper 模型",
     sec_tts: "语音朗读", tts_stop: "停止朗读", tts_enabled: "朗读回答",
+    tts_toggle_on: "朗读回答：已开启（点击关闭）", tts_toggle_off: "朗读回答：已关闭（点击开启）",
+    tts_need_dl: "声音尚未下载：现在开始下载。就绪后会自动朗读回答。",
     tts_enabled_desc: "每次回答后，DebridAI 会朗读最终回答。代理步骤和代码块不会朗读。",
     tts_voice: "声音", tts_voice_desc: "自动会选择与界面语言匹配的声音。",
     tts_voice_auto: "自动（界面语言）",
@@ -2534,6 +2543,7 @@ function setLang(lang){
   if (!el("firstModelSheet").hidden) paintFirstModel();
   if (state.dl.open) paintDlSheet();
   paintDlSuggest();
+  paintTtsButtons();
   if (!el("stream").querySelector(".turn")) renderEmpty();
   if (!el("settings").hidden) openSettings();
   try { paintTermTabs(); } catch (e) {}
@@ -4417,7 +4427,17 @@ function ttsStopSpeak(){
     try { URL.revokeObjectURL(audio.src); } catch (e) {}
     state.tts.audio = null;
   }
-  if (el("ttsStop")) el("ttsStop").hidden = true;
+  paintTtsButtons();
+}
+function paintTtsButtons(){
+  const btn = el("ttsToggle");
+  if (!btn) return;
+  btn.textContent = state.tts.on ? "🔊" : "🔇";
+  btn.classList.toggle("on", !!state.tts.on);
+  btn.setAttribute("aria-pressed", state.tts.on ? "true" : "false");
+  btn.title = t(state.tts.on ? "tts_toggle_on" : "tts_toggle_off");
+  const stop = el("ttsStop");
+  if (stop) stop.disabled = !state.tts.audio;
 }
 async function ttsPlay(text, opts){
   opts = opts || {};
@@ -4435,7 +4455,7 @@ async function ttsPlay(text, opts){
     const url = URL.createObjectURL(await res.blob());
     const audio = new Audio(url);
     state.tts.audio = audio;
-    el("ttsStop").hidden = false;
+    paintTtsButtons();
     audio.onended = () => { if (state.tts.audio === audio) ttsStopSpeak(); };
     audio.onerror = () => { if (state.tts.audio === audio) ttsStopSpeak(); };
     audio.play().catch((err) => {
@@ -4460,6 +4480,7 @@ function applyTts(data){
   state.tts.size = data.size_mb || 354;
   state.tts.progress = data.progress || state.tts.progress || {};
   if (data.progress && data.progress.running && !state.tts.timer) pollTts();
+  paintTtsButtons();
   if (!el("settings").hidden) paintTtsSettings();
   if (!el("ttsSheet").hidden) paintTtsSheet();
 }
@@ -4556,6 +4577,30 @@ el("ttsDlClose").onclick = () => {
   onboardNext();
 };
 el("ttsStop").onclick = ttsStopSpeak;
+el("ttsToggle").onclick = async () => {
+  const next = !state.tts.on;
+  try {
+    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({tts_enabled: next})});
+    if (data.error){ toast(data.error, true); return; }
+    state.tts.on = !!data.values.tts_enabled;
+    paintTtsButtons();
+    if (!state.tts.on){ ttsStopSpeak(); }
+    if (state.tts.on && !state.tts.installed){
+      toast(t("tts_need_dl"));
+      state.tts.toasted = false;
+      try {
+        const dl = await api("/api/tts/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+        if (dl.error){ toast(t("tts_download_fail", {msg: dl.error}), true); }
+        else { state.tts.progress = dl.progress || {}; pollTts(); }
+      } catch (err) { toast(t("tts_download_fail", {msg: err.message}), true); }
+    }
+    if (!el("settings").hidden){
+      el("setTtsOn").checked = state.tts.on;
+      paintTtsSettings();
+    }
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
+};
 el("ttsSetDl").onclick = async () => {
   try {
     const data = await api("/api/tts/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
