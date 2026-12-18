@@ -49,7 +49,7 @@ If DebridAI is useful to you, you can buy me a coffee. Thank you!
 
 ### Option 2 — Portable executable
 
-Download **`DebridAI-Portable-<version>.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest) and put it in any folder. On first launch it creates `models\` and `llama-prism\` next to the exe and keeps its chats in `studio\data\`. No installation, no administrator rights.
+Download **`DebridAI-Portable-<version>.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest) and put it in any folder. On first launch, a panel asks where to store **llama-server (prism)** and your **models**: keep the folders next to the exe or pick other folders with **Browse…**. The choice is saved in `DebridAI-Portable.json` next to the exe. Chats stay in `studio\data\`. No installation, no administrator rights.
 
 ### Option 3 — From source
 

@@ -61,6 +61,26 @@ else:
     APP_DIR = Path(__file__).resolve().parent
     ROOT = APP_DIR.parent
 
+# Version portable (DebridAI-Portable-<version>.exe) : au premier lancement,
+# l'utilisateur choisit ou installer llama-server (prism) et les modeles.
+# Le choix est garde dans DebridAI-Portable.json, a cote de l'exe.
+EXE_DIR = Path(sys.executable).resolve().parent if FROZEN else APP_DIR
+PORTABLE = FROZEN and "portable" in Path(sys.executable).stem.lower()
+PORTABLE_CONFIG_FILE = (Path(sys.executable).resolve().parent / "DebridAI-Portable.json") if PORTABLE else None
+
+
+def _read_portable_config():
+    if not PORTABLE:
+        return {}
+    try:
+        data = json.loads(PORTABLE_CONFIG_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+_PORTABLE_CFG = _read_portable_config()
+PORTABLE_CONFIGURED = bool(not PORTABLE or (_PORTABLE_CFG.get("prism_dir") and _PORTABLE_CFG.get("models_dir")))
 DATA = APP_DIR / "data"
 CHATS_DIR = DATA / "chats"
 EXPORTS_DIR = DATA / "exports"
@@ -70,7 +90,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.17"
+APP_VERSION = "1.0.18"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -112,7 +132,7 @@ NGL = os.environ.get("DEBRIDAI_NGL", "99")
 
 # Build llama.cpp livre avec l'application (dossier autonome). L'ancien
 # emplacement a la racine du disque reste accepte s'il existe encore.
-BUNDLED_BIN = ROOT / "llama-prism"
+BUNDLED_BIN = Path(_PORTABLE_CFG.get("prism_dir") or (ROOT / "llama-prism"))
 DEFAULT_BIN = Path(r"C:\llama-prism-b12128-d7b2896-bin-win-cuda-13.3-x64")
 # Second binaire, dedie aux modeles Qwen4 (arch qwen4exp : table PLE + MoE).
 QWEN4_BIN = ROOT / "llama-qwen4"
@@ -563,7 +583,7 @@ def _llama_worker(package, need_cudart):
 # Telechargement de modeles GGUF depuis Hugging Face
 # --------------------------------------------------------------------------- #
 
-MODELS_DIR = ROOT / "models"
+MODELS_DIR = Path(_PORTABLE_CFG.get("models_dir") or (ROOT / "models"))
 HF_TREE_API = "https://huggingface.co/api/models/{repo}/tree/main?recursive=true"
 HF_RESOLVE = "https://huggingface.co/{repo}/resolve/main/{path}"
 HF_REPO_URL = re.compile(
@@ -867,12 +887,14 @@ def _hf_worker(repo, files):
 
 
 def ensure_portable_folders():
-    """Version portable/exe : cree models\ et llama-prism\ avec leur README a
-    cote de l'exe (les memes dossiers et guides que l'installateur)."""
+    """Version portable/exe : cree models\ et llama-prism\ avec leur README
+    (les memes dossiers et guides que l'installateur). En portable, attend que
+    l'utilisateur ait choisi ses dossiers au premier lancement."""
     if not FROZEN:
         return
-    for name in ("models", "llama-prism"):
-        folder = ROOT / name
+    if PORTABLE and not PORTABLE_CONFIGURED:
+        return
+    for name, folder in (("models", MODELS_DIR), ("llama-prism", BUNDLED_BIN)):
         try:
             folder.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -884,6 +906,74 @@ def ensure_portable_folders():
                     source.read_text(encoding="utf-8"), encoding="utf-8")
         except OSError:
             pass
+
+
+def portable_payload():
+    return {"portable": PORTABLE, "configured": PORTABLE_CONFIGURED,
+            "prism_dir": str(BUNDLED_BIN), "models_dir": str(MODELS_DIR),
+            "default_prism": str(ROOT / "llama-prism"),
+            "default_models": str(ROOT / "models"),
+            "exe_dir": str(EXE_DIR) if FROZEN else str(ROOT)}
+
+
+def set_portable_dirs(prism_dir, models_dir):
+    """Enregistre les dossiers choisis pour la version portable et les applique."""
+    global BUNDLED_BIN, MODELS_DIR, PORTABLE_CONFIGURED, _PORTABLE_CFG
+    if not PORTABLE:
+        return {"ok": False, "error": "reserve a la version portable"}
+    raw_prism = str(prism_dir or "").strip().strip('"').strip("'")
+    raw_models = str(models_dir or "").strip().strip('"').strip("'")
+    if not raw_prism or not raw_models:
+        return {"ok": False, "error": "choisis les deux dossiers"}
+    try:
+        prism = Path(os.path.expandvars(raw_prism)).expanduser().resolve()
+        models = Path(os.path.expandvars(raw_models)).expanduser().resolve()
+    except OSError as exc:
+        return {"ok": False, "error": f"chemin invalide : {exc}"}
+    if prism == models:
+        return {"ok": False, "error": "choisis deux dossiers differents"}
+    try:
+        prism.mkdir(parents=True, exist_ok=True)
+        models.mkdir(parents=True, exist_ok=True)
+        PORTABLE_CONFIG_FILE.write_text(json.dumps(
+            {"prism_dir": str(prism), "models_dir": str(models)}, ensure_ascii=False, indent=2),
+            encoding="utf-8")
+    except OSError as exc:
+        return {"ok": False, "error": f"ecriture impossible : {exc}"}
+    BUNDLED_BIN = prism
+    MODELS_DIR = models
+    _PORTABLE_CFG = {"prism_dir": str(prism), "models_dir": str(models)}
+    PORTABLE_CONFIGURED = True
+    _GGUF_CACHE.clear()
+    ensure_portable_folders()
+    log("version portable : prism dans " + str(prism) + ", modeles dans " + str(models))
+    return {"ok": True, **portable_payload()}
+
+
+def browse_folder(start="", title=""):
+    """Ouvre le selecteur de dossier Windows (PowerShell) ; renvoie le chemin ou ""."""
+    if os.name != "nt":
+        return ""
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms;"
+        "$owner = New-Object System.Windows.Forms.Form; $owner.TopMost = $true;"
+        "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
+        "if ($env:DEBRIDAI_PICK_START) { $d.SelectedPath = $env:DEBRIDAI_PICK_START };"
+        "if ($env:DEBRIDAI_PICK_TITLE) { $d.Description = $env:DEBRIDAI_PICK_TITLE };"
+        "if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }")
+    env = dict(os.environ)
+    env["DEBRIDAI_PICK_START"] = str(start or "")
+    env["DEBRIDAI_PICK_TITLE"] = str(title or "")
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script],
+                             capture_output=True, text=True, timeout=600, env=env,
+                             creationflags=flags)
+        lines = [line.strip() for line in (out.stdout or "").splitlines() if line.strip()]
+        return lines[-1] if lines else ""
+    except Exception as exc:
+        log("selecteur de dossier impossible : " + repr(exc))
+        return ""
 
 # Journal en memoire pour le terminal de l'interface (3 000 dernieres lignes).
 LOG_LINES = deque(maxlen=3000)
@@ -1768,7 +1858,7 @@ def model_label(stem):
 
 def find_models():
     """Modeles de chat : tous les .gguf sauf les projecteurs mmproj (vision)."""
-    folders = [ROOT]
+    folders = [ROOT, MODELS_DIR]
     extra = os.environ.get("DEBRIDAI_MODELS_DIR")
     if extra:
         folders += [Path(p) for p in extra.split(os.pathsep) if p.strip()]
@@ -3699,6 +3789,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/models/suggested":
             self.send_json(suggested_models())
             return
+        if path == "/api/portable":
+            self.send_json(portable_payload())
+            return
         if path == "/api/profile":
             params = up.parse_qs(up.urlsplit(self.path).query)
             if (params.get("refresh") or ["0"])[0] == "1":
@@ -3932,6 +4025,18 @@ class Handler(BaseHTTPRequestHandler):
                 str(body.get("reddit_user") or "").strip(),
                 str(body.get("reddit_password") or ""))
             self.send_json(result, 200 if result.get("ok") else 400)
+            return
+        if path == "/api/portable/dirs":
+            body = self.read_json()
+            result = set_portable_dirs(body.get("prism_dir"), body.get("models_dir"))
+            self.send_json(result, 200 if result.get("ok") else 400)
+            return
+        if path == "/api/portable/browse":
+            body = self.read_json()
+            which = "models" if str(body.get("which") or "").lower() == "models" else "prism"
+            start = str(body.get("start") or "") or str(BUNDLED_BIN if which == "prism" else MODELS_DIR)
+            title = str(body.get("title") or "")
+            self.send_json({"ok": True, "path": browse_folder(start, title)})
             return
         if path == "/api/profile":
             body = self.read_json()
