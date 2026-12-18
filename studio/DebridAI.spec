@@ -1,13 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller : "DebridAI.exe" (fenetre native, fichier unique).
+"""PyInstaller : "DebridAI-Portable.exe" (fenetre native, fichier unique).
 
 Construit par ..\\Build_DebridAI_EXE.bat. L'exe se place a la racine du
 projet (a cote des .gguf) ; il reutilise studio\\data pour les conversations.
+L'installateur le renomme en DebridAI.exe dans le dossier d'installation.
 """
 
 from PyInstaller.utils.hooks import collect_data_files
 
-datas = [("ui.html", "."), ("assets/debridai.ico", "assets"), ("stt_worker.py", ".")]
+datas = [("ui.html", "."), ("assets/debridai.ico", "assets"), ("stt_worker.py", "."),
+         ("../models/README.md", "templates/models"),
+         ("../llama-prism/README.md", "templates/llama-prism")]
 datas += collect_data_files("webview")
 datas += collect_data_files("pythonnet")
 datas += collect_data_files("clr_loader")
@@ -49,7 +52,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="DebridAI",
+    name="DebridAI-Portable",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

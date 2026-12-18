@@ -7,7 +7,7 @@ console. A la fermeture, le modele charge est decharge (memoire graphique
 liberee).
 
 Lancement normal : Start_DebridAI.bat (version Python).
-Version .exe      : Build_DebridAI_EXE.bat -> "DebridAI.exe".
+Version .exe      : Build_DebridAI_EXE.bat -> "DebridAI-Portable.exe".
 """
 
 from __future__ import annotations
@@ -186,6 +186,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+    server.ensure_portable_folders()
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
     try:

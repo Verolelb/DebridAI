@@ -51,7 +51,7 @@ def _project_root(start):
 
 
 if FROZEN:
-    # DebridAI.exe : les modeles restent a cote de l'exe, les donnees
+    # DebridAI-Portable.exe : les modeles restent a cote de l'exe, les donnees
     # (conversations, reglages) dans studio\data comme avec le .bat.
     EXE_DIR = Path(sys.executable).resolve().parent
     ROOT = _project_root(EXE_DIR)
@@ -150,6 +150,26 @@ SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".idea",
 
 for folder in (DATA, CHATS_DIR, EXPORTS_DIR):
     folder.mkdir(parents=True, exist_ok=True)
+
+
+def ensure_portable_folders():
+    """Version portable/exe : cree models\ et llama-prism\ avec leur README a
+    cote de l'exe (les memes dossiers et guides que l'installateur)."""
+    if not FROZEN:
+        return
+    for name in ("models", "llama-prism"):
+        folder = ROOT / name
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
+        source = BUNDLE_DIR / "templates" / name / "README.md"
+        try:
+            if source.is_file():
+                (folder / "README.md").write_text(
+                    source.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
 
 # Journal en memoire pour le terminal de l'interface (3 000 dernieres lignes).
 LOG_LINES = deque(maxlen=3000)
@@ -3133,6 +3153,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+    ensure_portable_folders()
 
     url = f"http://127.0.0.1:{PORT}"
     try:

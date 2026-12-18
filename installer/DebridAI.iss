@@ -48,7 +48,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"; InfoBeforeFile:
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\DebridAI.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\DebridAI-Portable.exe"; DestDir: "{app}"; DestName: "DebridAI.exe"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\studio\assets\debridai.png"; DestDir: "{app}\studio\assets"; Flags: ignoreversion

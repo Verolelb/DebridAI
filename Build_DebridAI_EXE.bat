@@ -3,8 +3,9 @@ setlocal
 chcp 65001 >nul
 title DebridAI - construction du .exe
 
-rem Construit "DebridAI.exe" (fenetre native, un seul fichier) a la
-rem racine du projet, a cote des modeles .gguf.
+rem Construit "DebridAI-Portable.exe" (fenetre native, un seul fichier) a la
+rem racine du projet, a cote des modeles .gguf. C'est la version portable :
+rem au premier lancement, il cree models\ et llama-prism\ avec leur README.
 
 set "APP=%~dp0studio"
 set "VENV=%APP%\.venv"
@@ -12,7 +13,7 @@ set "PY=%VENV%\Scripts\python.exe"
 set "PYTHONUTF8=1"
 
 echo ============================================================
-echo   Construction de DebridAI.exe
+echo   Construction de DebridAI-Portable.exe
 echo ============================================================
 echo.
 
@@ -36,12 +37,12 @@ pushd "%APP%"
 if errorlevel 1 goto :fail
 popd
 
-copy /y "%APP%\dist\DebridAI.exe" "%~dp0DebridAI.exe" >nul
+copy /y "%APP%\dist\DebridAI-Portable.exe" "%~dp0DebridAI-Portable.exe" >nul
 if errorlevel 1 goto :fail
 
 echo.
-echo Termine : "%~dp0DebridAI.exe"
-echo Double-clique dessus pour ouvrir DebridAI.
+echo Termine : "%~dp0DebridAI-Portable.exe"
+echo Double-clique dessus pour ouvrir DebridAI (version portable).
 echo.
 pause
 exit /b 0
