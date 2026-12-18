@@ -70,7 +70,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.14"
+APP_VERSION = "1.0.15"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -1042,6 +1042,193 @@ def apply_settings(values=None):
     STT_AUTOSEND = bool(values["stt_autosend"])
     DEFAULT_ENGINES = list(values["engines"])
     return values
+
+
+# --------------------------------------------------------------------------- #
+# Profil conseille selon la VRAM et la RAM
+# --------------------------------------------------------------------------- #
+
+PROFILE_FILE = DATA / "profile.json"
+_HW_CACHE = {"data": None}
+
+PROFILE_TIERS = [
+    {"id": "confort", "min_vram": 24, "min_ram": 32,
+     "params": {"ctx": 65536, "ngl": 99, "stt_model": "large-v3-turbo",
+                "max_steps": 16, "max_sources": 10, "page_chars": 8000,
+                "run_timeout": 180}},
+    {"id": "equilibre", "min_vram": 12, "min_ram": 16,
+     "params": {"ctx": 32768, "ngl": 99, "stt_model": "small",
+                "max_steps": 12, "max_sources": 8, "page_chars": 6000,
+                "run_timeout": 120}},
+    {"id": "moyen", "min_vram": 6, "min_ram": 16,
+     "params": {"ctx": 16384, "ngl": 99, "stt_model": "base",
+                "max_steps": 10, "max_sources": 6, "page_chars": 4500,
+                "run_timeout": 120}},
+    {"id": "leger", "min_vram": 3, "min_ram": 0,
+     "params": {"ctx": 8192, "ngl": 99, "stt_model": "tiny",
+                "max_steps": 8, "max_sources": 4, "page_chars": 3000,
+                "run_timeout": 120}},
+]
+PROFILE_CPU_TIER = {"id": "cpu", "min_vram": 0, "min_ram": 0,
+                    "params": {"ctx": 8192, "ngl": 0, "stt_model": "tiny",
+                               "max_steps": 6, "max_sources": 4, "page_chars": 3000,
+                               "run_timeout": 180}}
+PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources",
+                "page_chars", "run_timeout"]
+
+
+def _ram_gb():
+    """RAM totale du PC, en Go (GlobalMemoryStatusEx, sans sous-processus)."""
+    if os.name != "nt":
+        return 0.0
+    try:
+        import ctypes
+
+        class _MemStatus(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        status = _MemStatus()
+        status.dwLength = ctypes.sizeof(_MemStatus)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return round(status.ullTotalPhys / (1024 ** 3), 1)
+    except Exception as exc:
+        log("detection RAM impossible : " + repr(exc))
+    return 0.0
+
+
+def _vram_gb(adapter_names):
+    """VRAM de la carte dediee, en Go (registre Windows : qwMemorySize).
+    AdapterRAM de Win32_VideoController est plafonne a 4 Go : on lit le registre."""
+    if os.name != "nt":
+        return 0.0
+    skip = ("virtual", "basic display", "remote", "indirect display", "parsec", "spacedesk")
+    try:
+        import winreg
+        base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        best = 0
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as root:
+            index = 0
+            while True:
+                try:
+                    sub = winreg.EnumKey(root, index)
+                except OSError:
+                    break
+                index += 1
+                if not sub.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(root, sub) as key:
+                        try:
+                            size = int(winreg.QueryValueEx(key, "HardwareInformation.qwMemorySize")[0])
+                        except OSError:
+                            continue
+                        try:
+                            desc = str(winreg.QueryValueEx(key, "DriverDesc")[0]).lower()
+                        except OSError:
+                            desc = ""
+                        # Cartes integrees Intel et ecrans virtuels : pas de vraie VRAM dediee.
+                        if any(word in desc for word in skip):
+                            continue
+                        if "intel" in desc and ("graphics" in desc or "uhd" in desc or "iris" in desc):
+                            continue
+                        if size > best:
+                            best = size
+                except OSError:
+                    continue
+        return round(best / (1024 ** 3), 1) if best else 0.0
+    except Exception as exc:
+        log("detection VRAM impossible : " + repr(exc))
+    return 0.0
+
+
+def _cpu_name():
+    if os.name != "nt":
+        return ""
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name)"],
+            capture_output=True, text=True, timeout=10, creationflags=flags)
+        return (out.stdout or "").strip().splitlines()[0].strip() if out.stdout else ""
+    except Exception:
+        return ""
+
+
+def detect_hardware():
+    """GPU, VRAM, RAM et CPU du PC (resultat garde en memoire)."""
+    if _HW_CACHE["data"] is not None:
+        return _HW_CACHE["data"]
+    gpu = detect_gpu()
+    names = gpu.get("names") or []
+    vendor = gpu.get("vendor") or ""
+    vram = _vram_gb(names)
+    if vendor == "intel":
+        vram = 0.0
+    data = {"gpu": names[0] if names else "", "vendor": vendor, "vram_gb": vram,
+            "ram_gb": _ram_gb(), "cpu": _cpu_name()}
+    _HW_CACHE["data"] = data
+    return data
+
+
+def profile_for(hardware):
+    vram = float(hardware.get("vram_gb") or 0)
+    ram = float(hardware.get("ram_gb") or 0)
+    if vram <= 0:
+        tier = PROFILE_CPU_TIER
+    else:
+        tier = next((t for t in PROFILE_TIERS
+                     if vram >= t["min_vram"] and ram >= t["min_ram"]), PROFILE_TIERS[-1])
+    return {"id": tier["id"], "params": dict(tier["params"])}
+
+
+def profile_done():
+    try:
+        return bool(json.loads(PROFILE_FILE.read_text(encoding="utf-8")).get("done"))
+    except Exception:
+        return False
+
+
+def _profile_mark_done(tier_id, applied):
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        PROFILE_FILE.write_text(json.dumps(
+            {"done": True, "tier": tier_id, "applied": bool(applied),
+             "time": int(time.time())}, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:
+        log("ecriture profile.json impossible : " + repr(exc))
+
+
+def profile_payload():
+    hardware = detect_hardware()
+    tier = profile_for(hardware)
+    values = current_settings()
+    return {"hardware": hardware, "tier": tier["id"], "params": tier["params"],
+            "current": {key: values[key] for key in PROFILE_KEYS},
+            "done": profile_done()}
+
+
+def profile_apply(apply=True):
+    """Applique le profil conseille (ou marque seulement l'etape comme vue)."""
+    payload = profile_payload()
+    if not apply:
+        _profile_mark_done(payload["tier"], False)
+        payload["done"] = True
+        return {"ok": True, **payload}
+    before = current_settings()
+    values, error = clean_settings(dict(payload["params"]))
+    if error:
+        return {"ok": False, "error": error}
+    write_settings(values)
+    apply_settings(values)
+    _profile_mark_done(payload["tier"], True)
+    payload = profile_payload()
+    restart = before["ctx"] != values["ctx"] or before["ngl"] != values["ngl"]
+    return {"ok": True, "values": values, "restart_model": restart,
+            "reload_stt": before["stt_model"] != values["stt_model"], **payload}
 
 
 def should_autoload():
@@ -3438,6 +3625,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(payload)
             return
 
+        if path == "/api/profile":
+            params = up.parse_qs(up.urlsplit(self.path).query)
+            if (params.get("refresh") or ["0"])[0] == "1":
+                _HW_CACHE["data"] = None
+                _GPU_CACHE["data"] = None
+            self.send_json(profile_payload())
+            return
         if path == "/api/settings":
             self.send_json({
                 "values": current_settings(),
@@ -3663,6 +3857,11 @@ class Handler(BaseHTTPRequestHandler):
                 str(body.get("reddit_secret") or "").strip(),
                 str(body.get("reddit_user") or "").strip(),
                 str(body.get("reddit_password") or ""))
+            self.send_json(result, 200 if result.get("ok") else 400)
+            return
+        if path == "/api/profile":
+            body = self.read_json()
+            result = profile_apply(bool(body.get("apply", True)))
             self.send_json(result, 200 if result.get("ok") else 400)
             return
         if path == "/api/settings":

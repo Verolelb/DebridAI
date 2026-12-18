@@ -444,6 +444,26 @@
     background:#132b22;border:1px solid #265b45;flex:0 0 30px}
   .wl-item b{display:block;font-size:12.8px;font-weight:500;color:#e7eaeb;margin-bottom:2px}
   .wl-item p{margin:0;font-size:11.5px;color:var(--muted);line-height:1.5}
+  .prof-hw{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+  .prof-chip{display:flex;align-items:center;gap:5px;font-size:11px;color:#cfd4d5;
+    background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:3px 9px}
+  .prof-chip i{font-style:normal;color:var(--dim);font-size:9.5px;text-transform:uppercase;letter-spacing:.06em}
+  .prof-tier{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:10px;
+    background:#0f1f19;border:1px solid #1f5c42;margin-bottom:10px}
+  .prof-tier .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px #49d69baa;flex:0 0 8px}
+  .prof-tier b{font-size:12.5px;font-weight:600;color:#c9f4e1}
+  .prof-tier span{font-size:11px;color:#8fb9a7;margin-left:auto;text-align:right}
+  .prof-table{width:100%;border-collapse:collapse;margin-bottom:11px}
+  .prof-table th{font:10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);text-align:left;font-weight:400;padding:0 0 5px}
+  .prof-table th.r,.prof-table td.r{text-align:right}
+  .prof-table td{padding:6px 0;border-top:1px solid var(--line);font-size:12px}
+  .prof-table td:first-child{color:var(--muted)}
+  .prof-rec{font-family:var(--mono);font-size:11.5px;color:#d7f5e7}
+  .prof-cur{font-family:var(--mono);font-size:11px}
+  .prof-cur.same{color:var(--accent);opacity:.75}
+  .prof-cur.chg{color:var(--warn)}
+  .prof-note{font-size:10.5px;color:var(--dim);margin-top:9px;line-height:1.45}
+  .prof-btns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
   .followbar{
     position:fixed;left:50%;bottom:116px;transform:translateX(-50%);z-index:30;
@@ -606,7 +626,22 @@
       <div><b data-i18n="settings">Settings</b><span id="setSub">DebridAI</span></div>
       <button class="sheet-x" id="setClose" data-i18n-title="close" title="Close">×</button>
     </div>
-    <div class="sheet-b">
+            <div class="sheet-b">
+      <section class="set">
+        <h3 data-i18n="profile_title">Recommended profile</h3>
+        <div class="prof-hw" id="profHw"></div>
+        <div class="prof-tier"><span class="dot"></span><b id="profTier"></b><span id="profWhy"></span></div>
+        <table class="prof-table">
+          <thead><tr><th data-i18n="profile_setting">Setting</th><th class="r" data-i18n="profile_rec">Recommended</th><th class="r" data-i18n="profile_cur">Current</th></tr></thead>
+          <tbody id="profRows"></tbody>
+        </table>
+        <div class="prof-btns">
+          <button class="mini pri" type="button" id="profApply" data-i18n="profile_apply">Apply this profile</button>
+          <button class="mini" type="button" id="profRecalc" data-i18n="profile_recalc">Detect again</button>
+        </div>
+        <div class="prof-note" data-i18n="profile_note">Apply sets only these settings.</div>
+      </section>
+
       <section class="set">
         <h3 data-i18n="sec_model">Model and performance</h3>
         <div class="srow">
@@ -936,6 +971,26 @@
   </div>
 </div>
 
+<div class="sheet" id="profileSheet" hidden>
+  <div class="sheet-box" style="width:min(620px,100%)" role="dialog" aria-modal="true" data-i18n-aria="profile_first_title" aria-label="Recommended profile">
+    <div class="sheet-h">
+      <div><b data-i18n="profile_first_title">A profile is ready for your PC</b><span data-i18n="profile_first_sub">DebridAI picked settings from your graphics card and memory.</span></div>
+      <button class="sheet-x" id="profFirstClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div class="prof-hw" id="profHw2"></div>
+      <div class="wl-item"><div class="ic">🧠</div><div><b id="profFirst1t"></b><p id="profFirst1d"></p></div></div>
+      <div class="wl-item"><div class="ic">🎙</div><div><b id="profFirst2t"></b><p id="profFirst2d"></p></div></div>
+      <div class="wl-item"><div class="ic">🌐</div><div><b id="profFirst3t"></b><p id="profFirst3d"></p></div></div>
+      <div class="wl-item"><div class="ic">📦</div><div><b id="profFirst4t"></b><p id="profFirst4d"></p></div></div>
+    </div>
+    <div class="sheet-f">
+      <button class="mini" id="profFirstLater" data-i18n="profile_later">Later</button>
+      <button class="mini pri" id="profFirstGo" data-i18n="profile_first_apply">Apply the recommended profile</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const el = (id) => document.getElementById(id);
 
@@ -1181,6 +1236,34 @@ const I18N = {
     welcome_web_t: "Web: search the internet",
     welcome_web_d: "Click 🌐 Web before sending: DebridAI searches the internet and cites its sources in the answer.",
     welcome_ok: "Got it",
+    profile_title: "Recommended profile",
+    profile_setting: "Setting", profile_rec: "Recommended", profile_cur: "Current",
+    profile_same: "= current",
+    profile_apply: "Apply this profile", profile_recalc: "Detect again",
+    profile_note: "Apply sets only these settings. Your .gguf model choice stays yours; the profile shows the model size that suits your VRAM.",
+    profile_applied: "Profile applied", profile_error: "Could not apply the profile: {msg}",
+    profile_gpu: "GPU", profile_vram: "VRAM", profile_ram: "RAM", profile_no_vram: "none (integrated)",
+    profile_first_title: "A profile is ready for your PC",
+    profile_first_sub: "DebridAI picked settings from your graphics card and memory. You can change them later in Settings.",
+    profile_first_p1t: "Context {ctx} · {ngl} GPU layers · {steps} max steps",
+    profile_first_p2t: "Local dictation: Whisper {stt}",
+    profile_whisper_dl: "Whisper {stt} is downloaded once from Hugging Face (about {size}).",
+    profile_first_p3t: "Web search: {sources} sources max, {page} characters per page",
+    profile_first_p4t: "Model size for your PC",
+    profile_first_p4d: "For this machine: {hint}.",
+    profile_later: "Later", profile_first_apply: "Apply the recommended profile",
+    profile_t_confort: "Comfortable", profile_t_equilibre: "Balanced", profile_t_moyen: "Medium",
+    profile_t_leger: "Light", profile_t_cpu: "No GPU (processor)",
+    profile_w_confort: "The card has a lot of memory: big context and very accurate dictation.",
+    profile_w_equilibre: "The best balance between context, speed and free memory for the system.",
+    profile_w_moyen: "Memory is tighter: smaller context to avoid slowdowns.",
+    profile_w_leger: "Small card: small context and fast dictation to stay smooth.",
+    profile_w_cpu: "No dedicated graphics card: everything runs on the processor, so context and dictation are kept minimal.",
+    hint_confort: "a 20–32 GB model (Q4) fits easily",
+    hint_equilibre: "an 8–14 GB model (Q4) is comfortable",
+    hint_moyen: "a 4–8 GB model (Q4) is recommended",
+    hint_leger: "a 3–4 GB model (Q4) at most",
+    hint_cpu: "a small 1–3 GB model (Q4)",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -1420,6 +1503,34 @@ const I18N = {
     welcome_web_t: "Web : cherche sur Internet",
     welcome_web_d: "Clique sur 🌐 Web avant d'envoyer : DebridAI fait une recherche sur Internet et cite ses sources dans la réponse.",
     welcome_ok: "Compris",
+    profile_title: "Profil conseillé",
+    profile_setting: "Réglage", profile_rec: "Conseillé", profile_cur: "Actuel",
+    profile_same: "= actuel",
+    profile_apply: "Appliquer ce profil", profile_recalc: "Relancer la détection",
+    profile_note: "« Appliquer » règle seulement ces réglages. Ton modèle .gguf reste ton choix ; le profil indique la taille de modèle adaptée à ta VRAM.",
+    profile_applied: "Profil appliqué", profile_error: "Impossible d'appliquer le profil : {msg}",
+    profile_gpu: "GPU", profile_vram: "VRAM", profile_ram: "RAM", profile_no_vram: "aucune (intégré)",
+    profile_first_title: "Un profil est prêt pour ton PC",
+    profile_first_sub: "DebridAI a choisi les réglages selon ta carte graphique et ta mémoire. Tu peux les changer plus tard dans Réglages.",
+    profile_first_p1t: "Contexte {ctx} · {ngl} couches GPU · {steps} étapes max",
+    profile_first_p2t: "Dictée locale : Whisper {stt}",
+    profile_whisper_dl: "Whisper {stt} est téléchargé une seule fois depuis Hugging Face (environ {size}).",
+    profile_first_p3t: "Recherche Web : {sources} sources max, {page} caractères par page",
+    profile_first_p4t: "Taille de modèle pour ton PC",
+    profile_first_p4d: "Pour cette machine : {hint}.",
+    profile_later: "Plus tard", profile_first_apply: "Appliquer le profil conseillé",
+    profile_t_confort: "Confortable", profile_t_equilibre: "Équilibré", profile_t_moyen: "Moyen",
+    profile_t_leger: "Léger", profile_t_cpu: "Sans GPU (processeur)",
+    profile_w_confort: "La carte a beaucoup de mémoire : grand contexte et dictée très précise.",
+    profile_w_equilibre: "Le meilleur compromis entre contexte, vitesse et mémoire libre pour le système.",
+    profile_w_moyen: "La mémoire est plus juste : contexte réduit pour éviter les ralentissements.",
+    profile_w_leger: "Petite carte : petit contexte et dictée rapide pour rester fluide.",
+    profile_w_cpu: "Pas de carte graphique dédiée : tout tourne sur le processeur, donc contexte et dictée au minimum.",
+    hint_confort: "un modèle de 20 à 32 Go (Q4) tient à l'aise",
+    hint_equilibre: "un modèle de 8 à 14 Go (Q4) est confortable",
+    hint_moyen: "un modèle de 4 à 8 Go (Q4) est conseillé",
+    hint_leger: "un modèle de 3 à 4 Go (Q4) au maximum",
+    hint_cpu: "un petit modèle de 1 à 3 Go (Q4)",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -1659,6 +1770,34 @@ const I18N = {
     welcome_web_t: "Web: buscar en Internet",
     welcome_web_d: "Pulsa 🌐 Web antes de enviar: DebridAI busca en Internet y cita sus fuentes en la respuesta.",
     welcome_ok: "Entendido",
+    profile_title: "Perfil recomendado",
+    profile_setting: "Ajuste", profile_rec: "Recomendado", profile_cur: "Actual",
+    profile_same: "= actual",
+    profile_apply: "Aplicar este perfil", profile_recalc: "Volver a detectar",
+    profile_note: "«Aplicar» solo cambia estos ajustes. El modelo .gguf lo eliges tú; el perfil solo indica el tamaño de modelo adecuado para tu VRAM.",
+    profile_applied: "Perfil aplicado", profile_error: "No se pudo aplicar el perfil: {msg}",
+    profile_gpu: "GPU", profile_vram: "VRAM", profile_ram: "RAM", profile_no_vram: "ninguna (integrada)",
+    profile_first_title: "Hay un perfil listo para tu PC",
+    profile_first_sub: "DebridAI eligió los ajustes según tu tarjeta gráfica y tu memoria. Puedes cambiarlos más tarde en Ajustes.",
+    profile_first_p1t: "Contexto {ctx} · {ngl} capas GPU · {steps} pasos máx.",
+    profile_first_p2t: "Dictado local: Whisper {stt}",
+    profile_whisper_dl: "Whisper {stt} se descarga una sola vez desde Hugging Face (unos {size}).",
+    profile_first_p3t: "Búsqueda Web: {sources} fuentes máx., {page} caracteres por página",
+    profile_first_p4t: "Tamaño de modelo para tu PC",
+    profile_first_p4d: "Para esta máquina: {hint}.",
+    profile_later: "Más tarde", profile_first_apply: "Aplicar el perfil recomendado",
+    profile_t_confort: "Cómodo", profile_t_equilibre: "Equilibrado", profile_t_moyen: "Medio",
+    profile_t_leger: "Ligero", profile_t_cpu: "Sin GPU (procesador)",
+    profile_w_confort: "La tarjeta tiene mucha memoria: contexto grande y dictado muy preciso.",
+    profile_w_equilibre: "El mejor compromiso entre contexto, velocidad y memoria libre para el sistema.",
+    profile_w_moyen: "La memoria es más justa: contexto reducido para evitar ralentizaciones.",
+    profile_w_leger: "Tarjeta pequeña: contexto pequeño y dictado rápido para seguir fluido.",
+    profile_w_cpu: "Sin tarjeta dedicada: todo va en el procesador, así que contexto y dictado al mínimo.",
+    hint_confort: "un modelo de 20 a 32 GB (Q4) cabe sin problema",
+    hint_equilibre: "un modelo de 8 a 14 GB (Q4) es cómodo",
+    hint_moyen: "se recomienda un modelo de 4 a 8 GB (Q4)",
+    hint_leger: "un modelo de 3 a 4 GB (Q4) como máximo",
+    hint_cpu: "un modelo pequeño de 1 a 3 GB (Q4)",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -1898,6 +2037,34 @@ const I18N = {
     welcome_web_t: "Web：联网搜索",
     welcome_web_d: "发送前点击 🌐 Web：DebridAI 会联网搜索并在回答中引用来源。",
     welcome_ok: "知道了",
+    profile_title: "推荐配置",
+    profile_setting: "设置项", profile_rec: "推荐", profile_cur: "当前",
+    profile_same: "= 当前",
+    profile_apply: "应用此配置", profile_recalc: "重新检测",
+    profile_note: "“应用”只会修改这些设置。.gguf 模型仍由你选择；配置只给出适合你显存的模型大小。",
+    profile_applied: "已应用配置", profile_error: "无法应用配置：{msg}",
+    profile_gpu: "GPU", profile_vram: "显存", profile_ram: "内存", profile_no_vram: "无（集成显卡）",
+    profile_first_title: "已为你的电脑准备好配置",
+    profile_first_sub: "DebridAI 根据你的显卡和内存选择了设置。之后可在“设置”中修改。",
+    profile_first_p1t: "上下文 {ctx} · GPU 层数 {ngl} · 最多 {steps} 步",
+    profile_first_p2t: "本地语音输入：Whisper {stt}",
+    profile_whisper_dl: "Whisper {stt} 首次使用时从 Hugging Face 下载（约 {size}）。",
+    profile_first_p3t: "网页搜索：最多 {sources} 个来源，每页 {page} 个字符",
+    profile_first_p4t: "适合你电脑的模型大小",
+    profile_first_p4d: "对于这台电脑：{hint}。",
+    profile_later: "稍后", profile_first_apply: "应用推荐配置",
+    profile_t_confort: "舒适", profile_t_equilibre: "均衡", profile_t_moyen: "中等",
+    profile_t_leger: "轻量", profile_t_cpu: "无 GPU（处理器）",
+    profile_w_confort: "显存充足：大上下文和高精度语音输入。",
+    profile_w_equilibre: "在上下文、速度和系统可用内存之间取得最佳平衡。",
+    profile_w_moyen: "内存较紧张：减少上下文以避免变慢。",
+    profile_w_leger: "小显卡：使用小上下文和快速语音输入以保持流畅。",
+    profile_w_cpu: "没有独立显卡：全部在处理器上运行，所以上下文和语音输入都设为最小。",
+    hint_confort: "20–32 GB 的模型（Q4）可以轻松运行",
+    hint_equilibre: "8–14 GB 的模型（Q4）比较合适",
+    hint_moyen: "建议使用 4–8 GB 的模型（Q4）",
+    hint_leger: "最多使用 3–4 GB 的模型（Q4）",
+    hint_cpu: "小型 1–3 GB 模型（Q4）",
   },
 };
 let LANG = (() => {
@@ -1938,6 +2105,7 @@ const state = {
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
+  profile: {data: null},
   updateJob: null,
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false}
@@ -2820,6 +2988,7 @@ async function openSettings(){
     el("setAutosend").checked = !!values.stt_autosend;
     el("setRuntime").innerHTML = runtimeHtml(runtime);
     el("setSub").textContent = "DebridAI " + (runtime.version || "");
+    await loadProfile();
     el("settings").hidden = false;
   } catch (err) {
     toast(t("settings_read_error", {msg: err.message}), true);
@@ -3540,7 +3709,8 @@ async function loadLlama(){
   if (state.llama.open) paintLlamaSheet();
   const prog = state.llama.progress || {};
   if (!(state.llama.status || {}).installed && !prog.running && !state.llama.noticeShown
-      && !state.llama.open && !state.llama.firstOpen && el("welcomeSheet").hidden){
+      && !state.llama.open && !state.llama.firstOpen && el("welcomeSheet").hidden
+      && el("profileSheet").hidden){
     state.llama.noticeShown = true;
     openFirstLlama();
   }
@@ -3554,13 +3724,103 @@ function openWelcome(){
 function closeWelcome(){
   el("welcomeSheet").hidden = true;
   try { localStorage.setItem("debridai.welcome", "1"); } catch (e) {}
-  loadLlama();
+  if (state.profile.data && !state.profile.data.done) openProfileFirst();
+  else loadLlama();
 }
 el("welcomeClose").onclick = closeWelcome;
 el("welcomeOk").onclick = closeWelcome;
 el("welcomeSheet").addEventListener("mousedown", (event) => {
   if (event.target === el("welcomeSheet")) closeWelcome();
 });
+/* ------------------------- profil conseille (VRAM/RAM) ------------------- */
+const PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources", "page_chars", "run_timeout"];
+const WHISPER_SIZE = {tiny: "75 MB", base: "145 MB", small: "480 MB", medium: "1.5 GB",
+  "large-v3-turbo": "1.6 GB", "large-v3": "3.1 GB"};
+async function loadProfile(refresh){
+  try {
+    const data = await api("/api/profile" + (refresh ? "?refresh=1" : ""), {cache: "no-store"});
+    if (data && !data.error) state.profile.data = data;
+  } catch (err) {}
+  paintProfile();
+}
+function profChips(hw){
+  hw = hw || {};
+  const rows = [];
+  if (hw.gpu) rows.push([t("profile_gpu"), hw.gpu]);
+  const vram = Number(hw.vram_gb || 0);
+  rows.push([t("profile_vram"), vram > 0 ? vram + " GB" : t("profile_no_vram")]);
+  if (hw.ram_gb) rows.push([t("profile_ram"), hw.ram_gb + " GB"]);
+  if (hw.cpu) rows.push(["CPU", hw.cpu]);
+  return rows.map(([k, v]) => '<span class="prof-chip"><i>' + esc(k) + "</i>" + esc(v) + "</span>").join("");
+}
+function profFmt(key, value){
+  return key === "run_timeout" ? value + " s" : String(value);
+}
+function paintProfile(){
+  const d = state.profile.data;
+  if (!d || !d.params) return;
+  const chips = profChips(d.hardware);
+  if (el("profHw")) el("profHw").innerHTML = chips;
+  if (el("profHw2")) el("profHw2").innerHTML = chips;
+  if (el("profTier")) el("profTier").textContent = t("profile_t_" + d.tier);
+  if (el("profWhy")) el("profWhy").textContent = t("profile_w_" + d.tier);
+  const labels = {ctx: "ctx", ngl: "ngl", stt_model: "whisper_model", max_steps: "max_steps",
+    max_sources: "sources", page_chars: "page_chars", run_timeout: "timeout"};
+  if (el("profRows")) el("profRows").innerHTML = PROFILE_KEYS.map((key) => {
+    const rec = d.params[key], cur = (d.current || {})[key];
+    const same = String(rec) === String(cur);
+    const curHtml = same
+      ? '<span class="prof-cur same">' + esc(t("profile_same")) + "</span>"
+      : '<span class="prof-cur chg">' + esc(profFmt(key, cur)) + "</span>";
+    return "<tr><td>" + esc(t(labels[key])) + '</td><td class="r"><span class="prof-rec">' +
+      esc(profFmt(key, rec)) + '</span></td><td class="r">' + curHtml + "</td></tr>";
+  }).join("");
+  el("profFirst1t").textContent = t("profile_first_p1t",
+    {ctx: d.params.ctx, ngl: d.params.ngl, steps: d.params.max_steps});
+  el("profFirst1d").textContent = t("profile_w_" + d.tier);
+  el("profFirst2t").textContent = t("profile_first_p2t", {stt: d.params.stt_model});
+  el("profFirst2d").textContent = t("profile_whisper_dl",
+    {stt: d.params.stt_model, size: WHISPER_SIZE[d.params.stt_model] || ""});
+  el("profFirst3t").textContent = t("profile_first_p3t",
+    {sources: d.params.max_sources, page: d.params.page_chars});
+  el("profFirst3d").textContent = t("profile_w_" + d.tier);
+  el("profFirst4t").textContent = t("profile_first_p4t");
+  el("profFirst4d").textContent = t("profile_first_p4d", {hint: t("hint_" + d.tier)});
+}
+function openProfileFirst(){
+  el("profileSheet").hidden = false;
+  paintProfile();
+}
+async function submitProfile(apply){
+  try {
+    const data = await api("/api/profile", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({apply: !!apply})});
+    if (data.error || data.ok === false) { toast(data.error || "", true); return; }
+    state.profile.data = data;
+    const wasFirst = !el("profileSheet").hidden;
+    el("profileSheet").hidden = true;
+    paintProfile();
+    if (apply){
+      const notes = [t("profile_applied")];
+      if (data.restart_model) notes.push(t("settings_saved_restart"));
+      if (data.reload_stt) notes.push(t("settings_saved_stt"));
+      toast(notes.join(" · "));
+    }
+    if (wasFirst) { loadLlama(); return; }
+    if (!el("settings").hidden){ await openSettings(); }
+    loadStatus();
+  } catch (err) {
+    toast(t("profile_error", {msg: err.message}), true);
+  }
+}
+el("profFirstClose").onclick = () => submitProfile(false);
+el("profFirstLater").onclick = () => submitProfile(false);
+el("profFirstGo").onclick = () => submitProfile(true);
+el("profileSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("profileSheet")) submitProfile(false);
+});
+el("profApply").onclick = () => submitProfile(true);
+el("profRecalc").onclick = () => loadProfile(true);
 function openFirstLlama(){
   state.llama.firstOpen = true;
   el("firstLlamaSheet").hidden = false;
@@ -3865,6 +4125,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("dlSheet").hidden) closeDlSheet();
   if (event.key === "Escape" && !el("firstLlamaSheet").hidden) closeFirstLlama();
   if (event.key === "Escape" && !el("welcomeSheet").hidden) closeWelcome();
+  if (event.key === "Escape" && !el("profileSheet").hidden) submitProfile(false);
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");
@@ -3888,7 +4149,9 @@ document.addEventListener("click", (event) => {
   autoGrow(); syncSend();
   checkUpdate(false);
   paintUpdate();
+  await loadProfile();
   if (!welcomeSeen()) openWelcome();
+  else if (state.profile.data && !state.profile.data.done) openProfileFirst();
   loadLlama();
   setInterval(() => { if (!state.streaming) loadStatus(); }, 6000);
   el("input").focus();
