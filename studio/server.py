@@ -16,6 +16,7 @@ import io
 import itertools
 import json
 import os
+import queue
 import re
 import shutil
 import socket
@@ -91,7 +92,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.24"
+APP_VERSION = "1.0.25"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -167,6 +168,9 @@ STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
 TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
 TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
 TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
+# Moteur de lecture vocale : "kokoro" (CPU) ou "qwen3" (voix naturelle, GPU NVIDIA).
+TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "kokoro")
+QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
 STT_PROMPT = ("Discussion avec un assistant. Mots frequents : DebridAI, llama, modele, "
               "dossier, fichier, dossier de travail, Python, Windows.")
 AUDIO_SUFFIX = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav",
@@ -1065,6 +1069,8 @@ SETTING_DEFAULTS = {
     "stt_silence": STT_SILENCE,
     "stt_autosend": STT_AUTOSEND,
     "tts_enabled": TTS_ENABLED,
+    "tts_engine": TTS_ENGINE,
+    "qwen_size": QWEN_SIZE,
     "tts_voice": TTS_VOICE,
     "tts_speed": TTS_SPEED,
     "system_prompt": "",
@@ -1139,6 +1145,16 @@ def clean_settings(patch):
         clean["stt_autosend"] = bool(patch["stt_autosend"])
     if "tts_enabled" in patch:
         clean["tts_enabled"] = bool(patch["tts_enabled"])
+    if "tts_engine" in patch:
+        engine = str(patch["tts_engine"] or "kokoro").strip().lower()
+        if engine not in ("kokoro", "qwen3"):
+            return None, "Moteur de voix inconnu."
+        clean["tts_engine"] = engine
+    if "qwen_size" in patch:
+        size = str(patch["qwen_size"] or "0.6b").strip().lower()
+        if size not in ("0.6b", "1.7b"):
+            return None, "Taille Qwen3-TTS inconnue."
+        clean["qwen_size"] = size
     if "tts_voice" in patch:
         voice = str(patch["tts_voice"] or "auto").strip()
         if voice != "auto" and voice not in TTS_VOICES:
@@ -1225,7 +1241,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
-    global TTS_ENABLED, TTS_VOICE, TTS_SPEED
+    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1255,6 +1271,14 @@ def apply_settings(values=None):
     known_voices = globals().get("TTS_VOICES") or {}
     TTS_VOICE = voice if voice == "auto" or voice in known_voices else "auto"
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
+    engine = str(values.get("tts_engine") or "kokoro")
+    TTS_ENGINE = engine if engine in ("kokoro", "qwen3") else "kokoro"
+    size = str(values.get("qwen_size") or "0.6b")
+    if size not in ("0.6b", "1.7b"):
+        size = "0.6b"
+    if size != QWEN_SIZE and globals().get("qwen_worker_stop"):
+        qwen_worker_stop()
+    QWEN_SIZE = size
     SYSTEM_PROMPT = str(values.get("system_prompt") or "").strip()
     SYSTEM_PROMPT_MODE = "replace" if values.get("system_prompt_mode") == "replace" else "add"
     DEFAULT_ENGINES = list(values["engines"])
@@ -3084,7 +3108,8 @@ def tts_status():
                        for key, val in TTS_VOICES.items()],
             "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
             "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
-            "loaded": _TTS["engine"] is not None, "progress": tts_snapshot()}
+            "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
+            "engine": TTS_ENGINE, "qwen": qwen_status()}
 
 
 def tts_clean_text(text, lang="en"):
@@ -3140,6 +3165,20 @@ def tts_voice_for(voice, lang):
     return chosen, TTS_VOICES[chosen]["code"]
 
 
+def qwen_status():
+    hw = detect_hardware()
+    vram = float(hw.get("vram_gb") or 0) if hw.get("vendor") == "nvidia" else 0.0
+    runtime_py = qwen_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    runtime = runtime_py.is_file() or stt_python() is not None
+    return {"size": QWEN_SIZE, "sizes": [{"id": "0.6b", "mb": QWEN_MB["0.6b"], "label": "0.6B"},
+                                          {"id": "1.7b", "mb": QWEN_MB["1.7b"], "label": "1.7B"}],
+            "installed": {key: qwen_installed(key) for key in QWEN_REPOS},
+            "runtime": runtime, "runtime_installed": runtime_py.is_file(),
+            "vram_gb": vram, "vendor": hw.get("vendor") or "",
+            "can": vram >= 8, "recommended": "1.7b" if vram >= 12 else "0.6b",
+            "loaded": _QWEN["proc"] is not None, "progress": qwen_snapshot()}
+
+
 def tts_synthesize(text, lang="en", voice=None, speed=None):
     """Renvoie (wav_bytes, erreur)."""
     import numpy as np
@@ -3161,6 +3200,315 @@ def tts_synthesize(text, lang="en", voice=None, speed=None):
         handle.setframerate(int(rate))
         handle.writeframes(pcm.tobytes())
     return buffer.getvalue(), ""
+
+
+# --------------------------------------------------------------------------- #
+# Voix naturelle Qwen3-TTS (modeles officiels safetensors, GPU NVIDIA requis)
+# --------------------------------------------------------------------------- #
+
+QWEN_REPOS = {"0.6b": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "1.7b": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"}
+QWEN_MB = {"0.6b": 2500, "1.7b": 4600}
+QWEN_LANGUAGE = {"fr": "French", "es": "Spanish", "zh": "Chinese", "en": "English"}
+QWEN_SPEAKER = {"fr": "Serena", "es": "Serena", "zh": "Vivian", "en": "Aiden"}
+
+_QWEN = {"proc": None, "size": None, "gen_lock": threading.Lock()}
+_QWEN_LOCK = threading.Lock()
+_QWEN_CANCEL = threading.Event()
+_QWEN_STATE = {"running": False, "stage": "idle", "size": "", "error": "", "detail": "",
+               "done_bytes": 0, "total_bytes": 0, "file": "", "started": 0.0}
+
+
+class _QwenCancelled(Exception):
+    pass
+
+
+def qwen_model_dir(size):
+    return MODELS_DIR / "tts" / "qwen3" / size
+
+
+def qwen_runtime_dir():
+    return MODELS_DIR / "tts" / "qwen3" / "runtime"
+
+
+def qwen_installed(size):
+    folder = qwen_model_dir(size)
+    return ((folder / "model.safetensors").is_file()
+            and (folder / "speech_tokenizer" / "model.safetensors").is_file()
+            and (folder / "config.json").is_file()
+            and (folder / "speech_tokenizer" / "config.json").is_file())
+
+
+def qwen_snapshot():
+    with _QWEN_LOCK:
+        return dict(_QWEN_STATE)
+
+
+def qwen_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "qwen_tts_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def qwen_python():
+    """Python qui contient torch CUDA + qwen-tts (runtime installe ou venv de dev)."""
+    runtime_py = qwen_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    if runtime_py.is_file():
+        return runtime_py
+    return stt_python()
+
+
+def _qwen_run(args, env, timeout):
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.run([str(a) for a in args], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env,
+                          creationflags=flags)
+    if proc.returncode != 0:
+        lines = [line for line in ((proc.stderr or "") + "\n" + (proc.stdout or "")).splitlines()
+                 if line.strip()]
+        raise RuntimeError("installation du moteur : " +
+                           (lines[-1][:200] if lines else f"code {proc.returncode}"))
+
+
+def qwen_runtime_install():
+    """Installe un Python autonome + PyTorch CUDA + qwen-tts dans models\tts\qwen3\runtime."""
+    runtime = qwen_runtime_dir()
+    runtime.mkdir(parents=True, exist_ok=True)
+    py = runtime / "venv" / "Scripts" / "python.exe"
+    if py.is_file():
+        return py
+    uv_exe = runtime / "uv.exe"
+    if not uv_exe.is_file():
+        with _QWEN_LOCK:
+            _QWEN_STATE.update({"stage": "runtime", "detail": "telechargement de l'outil d'installation"})
+        url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+        archive = runtime / "uv.zip"
+        with requests.get(url, stream=True, timeout=(10, 120),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(archive, "wb") as handle:
+                for chunk in resp.iter_content(262144):
+                    if _QWEN_CANCEL.is_set():
+                        raise _QwenCancelled()
+                    if chunk:
+                        handle.write(chunk)
+        with zipfile.ZipFile(archive) as zf:
+            member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
+            if not member:
+                raise RuntimeError("uv.exe absent de l'archive")
+            uv_exe.write_bytes(zf.read(member))
+        try:
+            archive.unlink()
+        except OSError:
+            pass
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
+    with _QWEN_LOCK:
+        _QWEN_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
+    _qwen_run([uv_exe, "venv", "--python", "3.12", runtime / "venv"], env, 900)
+    with _QWEN_LOCK:
+        _QWEN_STATE.update({"stage": "runtime", "detail": "PyTorch CUDA (plusieurs Go)"})
+    _qwen_run([uv_exe, "pip", "install", "--python", py, "--index-url",
+               "https://download.pytorch.org/whl/cu128", "torch", "torchaudio"], env, 3600)
+    with _QWEN_LOCK:
+        _QWEN_STATE.update({"stage": "runtime", "detail": "qwen-tts"})
+    _qwen_run([uv_exe, "pip", "install", "--python", py, "qwen-tts", "soundfile"], env, 1800)
+    if not py.is_file():
+        raise RuntimeError("python du runtime introuvable apres installation")
+    return py
+
+
+def start_qwen_download(size):
+    size = str(size or "").strip().lower()
+    if size not in QWEN_REPOS:
+        return None, "Taille inconnue (0.6b ou 1.7b)."
+    with _QWEN_LOCK:
+        if _QWEN_STATE["running"]:
+            return None, "telechargement deja en cours"
+        if qwen_installed(size) and qwen_python() is not None:
+            return dict(_QWEN_STATE), None
+        _QWEN_CANCEL.clear()
+        _QWEN_STATE.update({"running": True, "stage": "prepare", "size": size, "error": "",
+                            "detail": "", "done_bytes": 0, "total_bytes": 0, "file": "",
+                            "started": time.time()})
+    threading.Thread(target=_qwen_worker, args=(size,), daemon=True, name="qwen-download").start()
+    return qwen_snapshot(), None
+
+
+def _qwen_worker(size):
+    repo = QWEN_REPOS[size]
+    folder = qwen_model_dir(size)
+    try:
+        if not qwen_installed(size):
+            folder.mkdir(parents=True, exist_ok=True)
+            with _QWEN_LOCK:
+                _QWEN_STATE.update({"stage": "model"})
+            resp = requests.get(f"https://huggingface.co/api/models/{repo}/tree/main?recursive=true",
+                                timeout=(10, 30), headers={"User-Agent": f"DebridAI/{APP_VERSION}"})
+            resp.raise_for_status()
+            files = [row for row in resp.json() if row.get("type") == "file"]
+            total = sum(int(row.get("size") or 0) for row in files)
+            with _QWEN_LOCK:
+                _QWEN_STATE["total_bytes"] = total
+            for row in files:
+                rel = str(row.get("path") or "").replace("\\", "/")
+                if not rel or ".." in rel.split("/"):
+                    continue
+                want = int(row.get("size") or 0)
+                target = folder / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_file() and target.stat().st_size == want:
+                    with _QWEN_LOCK:
+                        _QWEN_STATE["done_bytes"] += want
+                    continue
+                with _QWEN_LOCK:
+                    _QWEN_STATE["file"] = rel
+                part = target.with_name(target.name + ".part")
+                url = f"https://huggingface.co/{repo}/resolve/main/{rel}"
+                log(f"qwen3-tts : telechargement de {rel}")
+                with requests.get(url, stream=True, timeout=(10, 120),
+                                  headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as dl:
+                    dl.raise_for_status()
+                    with open(part, "wb") as handle:
+                        for chunk in dl.iter_content(524288):
+                            if _QWEN_CANCEL.is_set():
+                                raise _QwenCancelled()
+                            if not chunk:
+                                continue
+                            handle.write(chunk)
+                            with _QWEN_LOCK:
+                                _QWEN_STATE["done_bytes"] += len(chunk)
+                part.replace(target)
+            if not qwen_installed(size):
+                raise RuntimeError("fichiers du modele absents apres telechargement")
+            log("qwen3-tts : modele " + size + " telecharge dans " + str(folder))
+        if qwen_python() is None:
+            qwen_runtime_install()
+            log("qwen3-tts : moteur Python installe dans " + str(qwen_runtime_dir()))
+        with _QWEN_LOCK:
+            _QWEN_STATE.update({"running": False, "stage": "done", "detail": ""})
+    except _QwenCancelled:
+        with _QWEN_LOCK:
+            _QWEN_STATE.update({"running": False, "stage": "cancelled"})
+        log("qwen3-tts : telechargement annule")
+    except Exception as exc:
+        with _QWEN_LOCK:
+            _QWEN_STATE.update({"running": False, "stage": "error",
+                                "error": str(exc) or exc.__class__.__name__})
+        log("qwen3-tts : echec " + repr(exc))
+
+
+def qwen_worker_stop():
+    with _QWEN["gen_lock"]:
+        proc = _QWEN["proc"]
+        _QWEN["proc"] = None
+        _QWEN["size"] = None
+    if proc:
+        try:
+            proc.stdin.write(json.dumps({"quit": True}) + "\n")
+            proc.stdin.flush()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=3)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+
+def _qwen_read(proc, timeout):
+    box = queue.Queue(1)
+
+    def reader():
+        try:
+            box.put(proc.stdout.readline())
+        except Exception:
+            box.put("")
+
+    threading.Thread(target=reader, daemon=True).start()
+    try:
+        line = box.get(timeout=timeout)
+    except queue.Empty:
+        return None
+    if not line or not line.strip():
+        return None
+    try:
+        return json.loads(line)
+    except Exception:
+        return None
+
+
+def qwen_worker_start(size):
+    py = qwen_python()
+    script = qwen_worker_script()
+    if not py or not script:
+        return None, "Moteur Qwen3-TTS absent : installe la voix naturelle dans Reglages."
+    if not qwen_installed(size):
+        return None, "Le modele Qwen3-TTS " + size + " n'est pas telecharge."
+    if _QWEN["proc"] and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
+        return _QWEN["proc"], None
+    qwen_worker_stop()
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.Popen([str(py), str(script), str(qwen_model_dir(size))],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(qwen_model_dir(size)))
+    except Exception as exc:
+        return None, "Lancement du moteur Qwen3-TTS impossible : " + str(exc)
+    first = _qwen_read(proc, 240)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return None, "Qwen3-TTS n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
+    with _QWEN["gen_lock"]:
+        _QWEN["proc"] = proc
+        _QWEN["size"] = size
+    return proc, None
+
+
+def qwen_synthesize(text, lang="en", size=None):
+    size = size if size in QWEN_REPOS else (QWEN_SIZE if qwen_installed(QWEN_SIZE) else
+                                             next((s for s in QWEN_REPOS if qwen_installed(s)), "0.6b"))
+    proc, error = qwen_worker_start(size)
+    if error:
+        return None, error
+    spoken = tts_clean_text(text, lang)
+    if not spoken:
+        return None, "Rien a lire."
+    language = QWEN_LANGUAGE.get(str(lang or "en").lower()[:2], "English")
+    speaker = QWEN_SPEAKER.get(str(lang or "en").lower()[:2], "Aiden")
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-qwen-")
+    os.close(fd)
+    try:
+        with _QWEN["gen_lock"]:
+            proc.stdin.write(json.dumps({"text": spoken, "language": language,
+                                         "speaker": speaker, "out": path},
+                                        ensure_ascii=False) + "\n")
+            proc.stdin.flush()
+            reply = _qwen_read(proc, 600)
+        if not reply or not reply.get("ok"):
+            return None, "Qwen3-TTS : " + ((reply or {}).get("error") or "pas de reponse")
+        payload = Path(path).read_bytes()
+        return payload, ""
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 # --------------------------------------------------------------------------- #
@@ -4332,6 +4680,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(tts_snapshot())
             return
 
+        if path == "/api/tts/qwen/progress":
+            self.send_json(qwen_snapshot())
+            return
+
         if path == "/api/llama":
             self.send_json(llama_catalog())
             return
@@ -4613,6 +4965,14 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json({"ok": True, "progress": snapshot})
             return
+        if path == "/api/tts/qwen/download":
+            body = self.read_json()
+            snapshot, error = start_qwen_download(body.get("size") or "")
+            if error:
+                self.send_json({"error": error}, 409 if "cours" in error else 400)
+                return
+            self.send_json({"ok": True, "progress": snapshot})
+            return
         if path == "/api/tts/speak":
             body = self.read_json()
             text = str(body.get("text") or "").strip()
@@ -4626,14 +4986,20 @@ class Handler(BaseHTTPRequestHandler):
             if not text:
                 self.send_json({"error": "texte vide"}, 400)
                 return
-            if not tts_installed():
+            if TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
+                self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
+                return
+            if TTS_ENGINE != "qwen3" and not tts_installed():
                 self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
                 return
             if importlib.util.find_spec("kokoro_onnx") is None:
                 self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
                 return
             try:
-                audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)
+                if TTS_ENGINE == "qwen3":
+                    audio, error = qwen_synthesize(text, lang=lang)
+                else:
+                    audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)
             except Exception as exc:
                 log("lecture vocale impossible : " + repr(exc))
                 self.send_json({"error": "Lecture vocale impossible : " + str(exc)}, 500)
