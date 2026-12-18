@@ -4,7 +4,7 @@
 
 # DebridAI
 
-**A local chat and coding agent. Free, open, and unfiltered.** DebridAI runs GGUF large language models (LLMs) directly on your machine with [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`). No account, no cloud, no filter: you pick the model and it answers.
+**A local chat and coding agent for Windows. Free, open, and unfiltered.** DebridAI runs GGUF large language models (LLMs) directly on your machine with [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`). No account, no cloud, no filter: you pick the model and it answers.
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-PayPal-FFC439?logo=paypal&logoColor=white)](https://paypal.me/NicolasDEROUSSEAUX)
 
@@ -12,50 +12,46 @@ If DebridAI is useful to you, you can buy me a coffee. Thank you!
 
 ## Features
 
-- **Chat** with any GGUF model loaded locally. You can change the model from the interface; the old one unloads and the new one loads.
-- **Coding agent**: open a working folder. DebridAI can read and change files, and run commands in that folder.
-- **Web search** with cited sources (Google, Bing, DuckDuckGo, Yahoo, plus custom engines).
+- **Chat** with any GGUF model loaded locally. Change the model from the interface at any time: the old one unloads and the new one loads.
+- **Coding agent**: open a working folder. DebridAI can read and change files, and run commands in that folder (each command asks for your approval).
+- **Web search** with cited sources: Google, Bing, DuckDuckGo, Yahoo, plus your own custom engines.
 - **Attachments**: text, code, PDF, DOCX, and images (with a vision model and its `mmproj` file).
-- **Local dictation** (optional, faster-whisper on the CPU) and browser text-to-speech.
+- **Local dictation** with faster-whisper, included in the app. Dictate your message with the microphone button; the `auto` button sends it as soon as the dictation is ready. Browser text-to-speech too.
+- **Welcome guide** on first launch: dictation, `auto` send, documents and images, `Web` search, and how to get a model.
+- **Recommended profile for your PC**: DebridAI reads your GPU, VRAM, RAM and CPU and proposes settings that fit (context size, GPU layers, Whisper model, agent steps, Web sources). One click applies them. You can redetect and reapply them in Settings.
+- **One-click llama-server install**: DebridAI detects your graphics card and downloads the right llama.cpp build (CUDA, Vulkan or CPU) from GitHub.
+- **Hugging Face model downloader**: paste a repository address, pick a `.gguf` variant (and the `mmproj` file for vision), and DebridAI downloads it with a progress bar and a disk space check.
 - **PDF export** of conversations.
-- **Multilingual interface**: English (default), French, Spanish, and Chinese. Use the language selector in the top bar. The choice is saved in the browser.
-- **Dark interface** in the browser, or in a native Windows window with the executable.
-
-## Supported models
-
-DebridAI can run **any GGUF model** that your `llama-server` build supports. Put the `.gguf` file in `models\` and select it in the interface.
-
-- **Google Gemma (Gemma 2, Gemma 3, Gemma 4)**: yes, as GGUF. Google publishes QAT GGUF builds of Gemma 4 (`google/gemma-4-*-it-qat-q4_0-gguf`), and `ggml-org` / Unsloth publish other GGUF builds. Use a recent `llama-server` build. For image input, put the matching `mmproj` file next to the model. Gemma 4 audio and video input is not supported by the interface (images only).
-- **Qwen**: Qwen 2.5, Qwen 3, and similar models use `llama-prism\`. Models with the `qwen4exp` architecture (Qwen 4) use a separate binary in `llama-qwen4\`, with CPU expert offload (`DEBRIDAI_QWEN4_NCMOE`).
-- **Other families**: Llama, Mistral, DeepSeek, Phi, GLM, and others, as long as your llama.cpp build supports their architecture.
-- **Vision**: if a `*mmproj*.gguf` file sits next to the model, DebridAI passes it automatically.
-- **Formats**: GGUF only. `.safetensors`, GPTQ, and other formats must be converted to GGUF first.
-- **If a new model is not recognised**: update the `llama-server.exe` files in `llama-prism\` (and `llama-qwen4\` for Qwen 4).
-- **External server**: set `DEBRIDAI_LLM_URL` to use an LLM server that is already running instead of starting one.
+- **Interface in 4 languages**: English (default), French, Spanish, and Chinese. Use the language selector in the top bar.
+- **Dark interface**, in a native Windows window (WebView2) or in your browser.
+- **Built-in update check**: the app tells you when a new version is out and can install it for you.
 
 ## Requirements
 
-- Windows 10/11 (the interface also works in a browser on other systems).
-- [Python 3.10 or newer](https://www.python.org/downloads/) in your `PATH` — only for the source (`Start_DebridAI.bat`) version and dictation. The Windows installer does not need Python.
-- An NVIDIA GPU is strongly recommended (CUDA builds of `llama-server` work well). Without a GPU, use a small model.
-- One or more **GGUF** models (censored or uncensored, your choice).
-- The **`llama-server.exe`** binary and its DLL files, from a recent [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases).
+- **Windows 10 or 11**.
+- An **NVIDIA GPU with CUDA** is strongly recommended. AMD, Intel and CPU-only setups work too: the app installs the matching `llama-server` build.
+- One or more **GGUF** models (censored or uncensored, your choice). DebridAI can download them from Hugging Face for you.
+- **`llama-server.exe`** and its DLL files. The app installs them for you on first launch, or you can add a build from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases).
+- [Python 3.10 or newer](https://www.python.org/downloads/) in your `PATH` — only for the source version (`Start_DebridAI.bat`). The installer and the portable exe do not need Python.
 
 ## Installation
 
 ### Option 1 — Windows installer (recommended)
 
-1. Download **`DebridAI-Setup-1.0.15.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
-2. Run it. The wizard installs DebridAI in your user folder (`%LOCALAPPDATA%\Programs\DebridAI`), with no administrator rights needed. It creates the `models\` folder, the `llama-prism\` folder, Start menu shortcuts (DebridAI, Models folder, llama-server folder) and an optional desktop shortcut.
-3. Put your **`.gguf` models** in the `models\` folder (Start menu → *DebridAI - Models folder*). A `README.md` in that folder explains which files go there. For vision, add the matching `*mmproj*.gguf` next to the model.
-4. Add **`llama-server.exe`** and its DLL files in the `llama-prism\` folder. In the app, click **Install llama-server** under *Folders*: it detects your graphics card, asks you to confirm, then downloads the right build from GitHub (PrismML fork of llama.cpp) and extracts it into `llama-prism\`. You can also do it by hand (Start menu → *DebridAI - llama-server folder*) with a build from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases).
-5. Start **DebridAI** from the Start menu, then pick your model in the interface.
+1. Download **`DebridAI-Setup-<version>.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest).
+2. Run it. The wizard installs DebridAI as `DebridAI.exe` in your user folder (`%LOCALAPPDATA%\Programs\DebridAI`), with no administrator rights. It creates the `models\` and `llama-prism\` folders, Start menu shortcuts (DebridAI, Models folder, llama-server folder) and an optional desktop shortcut.
+3. Start **DebridAI** from the Start menu.
+4. On first launch, follow the guide:
+   - the **welcome guide** presents the main buttons;
+   - the **recommended profile** adapts the settings to your PC;
+   - if `llama-server.exe` is missing, click **Install now**: DebridAI detects your card and downloads the right build into `llama-prism\`;
+   - in the **Model** card, click **Download a model**, paste a Hugging Face repository address (with `.gguf` files and, for vision, an `mmproj` file), pick a variant, then click **Load**.
 
-The installed version uses the native window (`DebridAI.exe`) and does not include dictation. Uninstall it from Windows Settings → Apps.
+### Option 2 — Portable executable
 
-A **portable** executable is also on the Releases page: **`DebridAI-Portable-1.0.15.exe`** (the version number in the name is the app version). Put it in any folder and run it: on first launch it creates `models\` and `llama-prism\` folders with the same README guides next to the exe, and it keeps its chats in `studio\data\`. No installation, no administrator rights.
+Download **`DebridAI-Portable-<version>.exe`** from the [Releases page](https://github.com/Verolelb/DebridAI/releases/latest) and put it in any folder. On first launch it creates `models\` and `llama-prism\` next to the exe and keeps its chats in `studio\data\`. No installation, no administrator rights.
 
-### Option 2 — From source (browser version, with dictation)
+### Option 3 — From source
 
 1. **Get the project**:
 
@@ -64,42 +60,32 @@ A **portable** executable is also on the Releases page: **`DebridAI-Portable-1.0
    cd DebridAI
    ```
 
-2. **Add `llama.cpp`**: unpack a recent llama.cpp build (CUDA build for NVIDIA) into `llama-prism\`, like this:
+2. **Start the app**: double-click **`Start_DebridAI.bat`**.
+   The script creates the Python environment (`studio\.venv`), installs the dependencies on first run, starts the server at `http://127.0.0.1:9950`, and opens your browser. Then install `llama-server` and a model from the app as above.
 
-   ```text
-   DebridAI\
-     llama-prism\
-       llama-server.exe
-       *.dll
-   ```
+## Models
 
-3. **Add your model**: put your `.gguf` file in the `models\` folder (or at the root). For vision, also put the matching `mmproj` file next to it. Multi-part models (`...-00001-of-00002.gguf`) are supported.
+DebridAI can run **any GGUF model** that your `llama-server` build supports. Put the `.gguf` file in `models\` and select it in the interface, or download it from Hugging Face inside the app.
 
-4. **Start the app**: double-click **`Start_DebridAI.bat`**.
-   The script creates the Python environment (`studio\.venv`), installs the dependencies on first run, starts the server at `http://127.0.0.1:9950`, and opens your browser. The model loads in 30 to 60 seconds, depending on your GPU.
+- **Google Gemma** (Gemma 2, Gemma 3, Gemma 4): yes, as GGUF. Google publishes QAT GGUF builds of Gemma 4 (`google/gemma-4-*-it-qat-q4_0-gguf`), and `ggml-org` / Unsloth publish other GGUF builds. Use a recent `llama-server` build. For image input, put the matching `mmproj` file next to the model. Gemma 4 audio and video input is not supported by the interface (images only).
+- **Qwen**: Qwen 2.5, Qwen 3 and similar models work with `llama-prism\`. Models with the `qwen4exp` architecture (Qwen 4) use a separate binary in `llama-qwen4\`, with CPU expert offload.
+- **Other families**: Llama, Mistral, DeepSeek, Phi, GLM and others, as long as your `llama-server` build supports their architecture.
+- **Vision**: if a `*mmproj*.gguf` file sits next to the model, DebridAI passes it automatically. With the Hugging Face downloader, the `mmproj` file is offered automatically.
+- **Formats**: GGUF only. `.safetensors`, GPTQ and other formats must be converted to GGUF first.
+- **Multi-part models**: supported (`...-00001-of-00002.gguf`). The downloader groups the parts for you.
+- **External server**: set `DEBRIDAI_LLM_URL` to use an LLM server that is already running instead of starting one.
 
-   To build the native window version:
-
-   ```bat
-   Build_DebridAI_EXE.bat
-   ```
-
-   It creates **`DebridAI-Portable-<version>.exe`** at the project root (version read from `APP_VERSION` in `studio\server.py`). To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
-
-   ```bat
-   Build_Installer.bat
-   ```
-
-   It creates `dist_installer\DebridAI-Setup-<version>.exe`. The executable has no dictation (that feature stays in the `.bat` version).
-
-## Usage
+## Using DebridAI
 
 - **New chat**: `Ctrl + K`.
-- **Settings**: the ⚙ button or `Ctrl + ,` (model, context size, GPU layers, search engines, dictation).
-- **Code mode**: open a working folder in the left panel. DebridAI can read, write, and run commands in that folder.
-- **Change the model**: select it in the interface. The old model unloads and the new one loads automatically.
+- **Settings**: the ⚙ button or `Ctrl + ,` (recommended profile, model, context size, GPU layers, search engines, dictation…).
+- **Dictate**: click 🎙 and speak. Click again to stop. Turn on **⏎ auto** to send the message as soon as the dictation is transcribed.
+- **Attach a document or an image**: click 📎 and pick your files.
+- **Web search**: click 🌐 **Web** before sending. DebridAI searches the internet and cites its sources in the answer.
+- **Code mode**: open a working folder in the left panel. DebridAI reads, writes and runs commands in that folder, with your approval.
+- **Change the model**: select it in the Model card. The old model unloads and the new one loads automatically.
 
-Chats, settings, and logs are stored in `studio\data\`. Nothing leaves your machine, except web search requests when you start them.
+Chats, settings and logs stay in `studio\data\` on your computer. Nothing leaves your machine, except web search requests when you start them and the model or llama-server downloads you ask for.
 
 ## Configuration (environment variables)
 
@@ -116,42 +102,49 @@ Chats, settings, and logs are stored in `studio\data\`. Nothing leaves your mach
 | `DEBRIDAI_NO_BROWSER` | – | `1` to skip opening the browser |
 | `DEBRIDAI_REASONING_EFFORT` | `medium` | Reasoning effort (`low`, `medium`, `high`) |
 | `DEBRIDAI_QWEN4_NCMOE` | `28` | MoE layers kept on the CPU for Qwen4 models |
-| `DEBRIDAI_STT_MODEL` | `small` | Dictation model (`tiny`, `base`, `small`, `medium`, `large-v3`) |
+| `DEBRIDAI_STT_MODEL` | `small` | Dictation model (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`, `large-v3`) |
 | `DEBRIDAI_STT_LANG` | `fr` | Dictation language (`fr`, `en`, `auto`) |
 | `DEBRIDAI_STT_SILENCE` | `2` | Stop dictation after N seconds of silence (`0` = off) |
 | `DEBRIDAI_STT_AUTOSEND` | – | `1` to send the message when dictation ends |
+
+## Build from source
+
+With the Python environment ready (`Start_DebridAI.bat` creates it):
+
+```bat
+Build_DebridAI_EXE.bat
+```
+
+Builds `DebridAI-Portable-<version>.exe` at the project root with PyInstaller (native window, dictation included).
+
+```bat
+Build_Installer.bat
+```
+
+Builds `dist_installer\DebridAI-Setup-<version>.exe` with [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ## Project structure
 
 ```text
 DebridAI\
-  Start_DebridAI.bat          Launcher (creates the venv, installs, starts)
+  Start_DebridAI.bat          Launcher for the source version (creates the venv, installs, starts)
   Build_DebridAI_EXE.bat      Builds DebridAI-Portable-<version>.exe
   Build_Installer.bat         Builds dist_installer\DebridAI-Setup-<version>.exe
   installer\                  Inno Setup script and pre-install notes (en, fr, es)
   studio\
-    server.py                 Local HTTP server, LLM calls, search, agent, dictation
+    server.py                 Local HTTP server, LLM calls, search, agent, downloads, dictation
     desktop.py                Native Windows window (WebView2)
-    stt_worker.py             Dictation worker (faster-whisper, separate process)
+    stt_worker.py             Dictation worker for the source version (faster-whisper)
     ui.html                   Interface (plain HTML/CSS/JS, no framework)
     DebridAI.spec             PyInstaller recipe
     assets\debridai.ico       Icon (debridai.png: 1024 px logo for the README)
     requirements.txt          Python dependencies
-    requirements-stt.txt      Dictation dependencies (optional)
+    requirements-stt.txt      Dictation dependencies for the source version
     data\                     Chats, settings, logs (ignored by Git)
   models\                     Your .gguf files (ignored by Git, README.md tracked)
-    README.md                 Where to put models, vision files, Qwen 4 notes
   llama-prism\                llama-server binary and DLLs (ignored by Git, README.md tracked)
-    README.md                 Where to download llama-server and how to place it
 ```
 
 ## License
 
 DebridAI is released under the [MIT License](LICENSE).
-
-## Notes for GitHub
-
-- `.gitignore` excludes models (`*.gguf`), binaries (`*.exe`, `llama-prism\`, `llama-qwen4\`), the Python environment, and your personal data (`studio\data\`).
-- Check that no chat or key (for example Reddit credentials in `studio\data\settings.json`) is committed.
-- The `LICENSE` file (MIT) is at the project root.
-- For a new release, update `APP_VERSION` in `studio\server.py` and `MyAppVersion` in `installer\DebridAI.iss`, rebuild, then publish a GitHub release with a tag like `v1.0.1`. The app checks the latest release at startup and offers the update button when the tag is newer.
