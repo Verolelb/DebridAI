@@ -423,6 +423,16 @@
   .dl-badge{display:inline-block;margin-top:4px;font-size:10px;font-family:var(--mono);color:#c9f4e1;
     background:#173d2d;border:1px solid #2a6e50;border-radius:999px;padding:1px 7px}
   .dl-badge.warn{color:#f0d58a;background:#2a2410;border-color:#6b5320}
+  .lang-list{display:flex;flex-direction:column;gap:7px;padding:4px 0}
+  .lang-opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--panel2);
+    border:1px solid var(--line2);border-radius:10px;padding:10px 12px;color:var(--text);cursor:pointer;font:inherit}
+  .lang-opt:hover{border-color:var(--accent-dim)}
+  .lang-opt.on{border-color:var(--accent);background:#12261e}
+  .lang-opt b{font-size:13px;font-weight:600}
+  .lang-opt span{font-size:11px;color:var(--muted);margin-left:auto}
+  .lang-opt .tick{width:16px;color:var(--accent);opacity:0;flex:0 0 16px}
+  .lang-opt.on .tick{opacity:1}
+  #fmSuggest .prof-hw{margin:4px 0 6px}
   .dl-file{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line2);border-radius:9px;
     background:#0e1011;padding:8px 10px;cursor:pointer}
   .dl-file:hover{border-color:#3b4143}
@@ -865,6 +875,7 @@
     <div class="sheet-f">
       <span class="sheet-note" id="llamaNote"></span>
       <button class="mini" id="llamaOpenFolder" hidden data-i18n="llama_open_folder">Open folder</button>
+      <button class="mini pri" id="llamaContinue" hidden data-i18n="onboard_continue">Continue</button>
       <button class="mini" id="llamaBack" hidden data-i18n="llama_back">← Back</button>
       <button class="mini" id="llamaCancel" hidden>Cancel</button>
       <button class="mini pri" id="llamaGo">Next →</button>
@@ -1000,6 +1011,43 @@
     <div class="sheet-f">
       <button class="mini" id="profFirstLater" data-i18n="profile_later">Later</button>
       <button class="mini pri" id="profFirstGo" data-i18n="profile_first_apply">Apply the recommended profile</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="langSheet" hidden>
+  <div class="sheet-box" style="width:min(500px,100%)" role="dialog" aria-modal="true" aria-label="Choose your language">
+    <div class="sheet-h">
+      <div><b>Choose your language</b><span>DebridAI will use this language right away. You can change it later in the top bar.</span></div>
+      <button class="sheet-x" id="langClose" title="Close" aria-label="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div class="lang-list" id="langList">
+        <button class="lang-opt on" type="button" data-lang="en"><span class="tick">✓</span><b>English</b><span>English</span></button>
+        <button class="lang-opt" type="button" data-lang="fr"><span class="tick">✓</span><b>Français</b><span>French</span></button>
+        <button class="lang-opt" type="button" data-lang="es"><span class="tick">✓</span><b>Español</b><span>Spanish</span></button>
+        <button class="lang-opt" type="button" data-lang="zh"><span class="tick">✓</span><b>中文</b><span>Chinese</span></button>
+      </div>
+    </div>
+    <div class="sheet-f">
+      <button class="mini pri" id="langGo" data-i18n="onboard_continue">Continue</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="firstModelSheet" hidden>
+  <div class="sheet-box" style="width:min(600px,100%)" role="dialog" aria-modal="true" data-i18n-aria="fm_title" aria-label="Download your first model">
+    <div class="sheet-h">
+      <div><b data-i18n="fm_title">Download your first model</b><span data-i18n="fm_sub">Two uncensored models, chosen for your PC</span></div>
+      <button class="sheet-x" id="fmClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <p class="hint" data-i18n="fm_intro" style="line-height:1.5;margin:0 0 4px">DebridAI needs a model to answer.</p>
+      <div id="fmSuggest"></div>
+    </div>
+    <div class="sheet-f">
+      <button class="mini" id="fmBrowse" style="margin-right:auto" data-i18n="fm_browse">Browse Hugging Face…</button>
+      <button class="mini" id="fmLater" data-i18n="profile_later">Later</button>
     </div>
   </div>
 </div>
@@ -1206,6 +1254,11 @@ const I18N = {
     dl_step3: "Step 3 of 3 · Download",
     dl_url_ph: "https://huggingface.co/author/my-model-GGUF",
     dl_analyze: "Analyze",
+    onboard_continue: "Continue",
+    fm_title: "Download your first model", fm_sub: "Two uncensored models, chosen for your PC",
+    fm_intro: "DebridAI needs a model to answer. These two are free and uncensored; the file size that fits your VRAM and RAM is picked for you. You can download another model at any time in the Model card.",
+    fm_browse: "Browse Hugging Face…", fm_loading: "Checking the suggested models…",
+    fm_error: "The suggestions could not load (check your internet connection). You can still type a Hugging Face address.",
     dl_suggest_title: "Suggested models for your PC", dl_suggest_pick: "Choose",
     dl_suggest_rec: "Recommended for your PC: {variant} ({size})",
     dl_suggest_slow: "Smallest file {variant} ({size}): it may be slow on your PC",
@@ -1481,6 +1534,11 @@ const I18N = {
     dl_step3: "Étape 3 sur 3 · Téléchargement",
     dl_url_ph: "https://huggingface.co/auteur/mon-modele-GGUF",
     dl_analyze: "Analyser",
+    onboard_continue: "Continuer",
+    fm_title: "Télécharger votre premier modèle", fm_sub: "Deux modèles sans filtre, choisis pour votre PC",
+    fm_intro: "DebridAI a besoin d'un modèle pour répondre. Ces deux modèles sont gratuits et sans filtre ; la taille de fichier adaptée à votre VRAM et à votre RAM est choisie pour vous. Vous pourrez télécharger un autre modèle à tout moment dans la carte Modèle.",
+    fm_browse: "Parcourir Hugging Face…", fm_loading: "Recherche des modèles conseillés…",
+    fm_error: "Les suggestions n'ont pas pu se charger (vérifiez la connexion Internet). Vous pouvez quand même saisir une adresse Hugging Face.",
     dl_suggest_title: "Modèles conseillés pour ton PC", dl_suggest_pick: "Choisir",
     dl_suggest_rec: "Conseillé pour ton PC : {variant} ({size})",
     dl_suggest_slow: "Plus petit fichier {variant} ({size}) : il peut être lent sur ton PC",
@@ -1756,6 +1814,11 @@ const I18N = {
     dl_step3: "Paso 3 de 3 · Descarga",
     dl_url_ph: "https://huggingface.co/autor/mi-modelo-GGUF",
     dl_analyze: "Analizar",
+    onboard_continue: "Continuar",
+    fm_title: "Descargar tu primer modelo", fm_sub: "Dos modelos sin filtro, elegidos para tu PC",
+    fm_intro: "DebridAI necesita un modelo para responder. Estos dos son gratuitos y sin filtro; el tamaño de archivo adecuado para tu VRAM y tu RAM se elige por ti. Puedes descargar otro modelo en cualquier momento en la tarjeta Modelo.",
+    fm_browse: "Explorar Hugging Face…", fm_loading: "Comprobando los modelos recomendados…",
+    fm_error: "No se pudieron cargar las sugerencias (comprueba la conexión a Internet). Aún puedes escribir una dirección de Hugging Face.",
     dl_suggest_title: "Modelos recomendados para tu PC", dl_suggest_pick: "Elegir",
     dl_suggest_rec: "Recomendado para tu PC: {variant} ({size})",
     dl_suggest_slow: "Archivo más pequeño {variant} ({size}): puede ir lento en tu PC",
@@ -2031,6 +2094,11 @@ const I18N = {
     dl_step3: "第 3 步，共 3 步 · 下载",
     dl_url_ph: "https://huggingface.co/作者/模型名-GGUF",
     dl_analyze: "分析",
+    onboard_continue: "继续",
+    fm_title: "下载你的第一个模型", fm_sub: "为你的电脑挑选的两个无审查模型",
+    fm_intro: "DebridAI 需要一个模型来回答。这两个模型免费且无审查；系统会为你挑选适合你显存和内存的文件大小。之后可随时在“模型”卡片中下载其他模型。",
+    fm_browse: "浏览 Hugging Face…", fm_loading: "正在检查推荐模型…",
+    fm_error: "无法加载推荐（请检查网络连接）。你仍然可以输入 Hugging Face 地址。",
     dl_suggest_title: "适合你电脑的推荐模型", dl_suggest_pick: "选择",
     dl_suggest_rec: "推荐用于你的电脑：{variant}（{size}）",
     dl_suggest_slow: "最小的文件 {variant}（{size}）：在你的电脑上可能较慢",
@@ -2141,6 +2209,10 @@ function setLang(lang){
   setMode(state.mode, true);
   paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats();
   paintLlamaCard(); if (state.llama.open) paintLlamaSheet();
+  paintProfile();
+  if (!el("firstModelSheet").hidden) paintFirstModel();
+  if (state.dl.open) paintDlSheet();
+  paintDlSuggest();
   if (!el("stream").querySelector(".turn")) renderEmpty();
   if (!el("settings").hidden) openSettings();
   try { paintTermTabs(); } catch (e) {}
@@ -2150,7 +2222,7 @@ const state = {
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
-  profile: {data: null},
+  profile: {data: null}, firstSuggest: null,
   updateJob: null,
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false,
@@ -3485,14 +3557,9 @@ function dlShouldSuggest(){
   try { used = localStorage.getItem("debridai.dlUsed") === "1"; } catch (e) {}
   return !state.models.length || !used;
 }
-function paintDlSuggest(){
-  const box = el("dlSuggest");
-  if (!box) return;
-  const sg = state.dl.suggest;
-  if (!sg || !(sg.items || []).length){ box.hidden = true; box.innerHTML = ""; return; }
-  let html = '<div class="dl-sg"><h4>' + esc(t("dl_suggest_title")) + '</h4>' +
-    '<div class="prof-hw">' + profChips(sg.hardware) + '</div>';
-  sg.items.forEach((item) => {
+function suggestCardsHtml(sg){
+  let html = '<div class="prof-hw">' + profChips((sg || {}).hardware) + '</div>';
+  ((sg || {}).items || []).forEach((item) => {
     const rec = item.recommend;
     const recHtml = rec
       ? '<div class="rec' + (rec.fits ? '' : ' warn') + '">' + esc(t(rec.fits ? "dl_suggest_rec" : "dl_suggest_slow",
@@ -3504,8 +3571,14 @@ function paintDlSuggest(){
       '" data-suggest-model="' + esc(rec ? rec.model : "") + '">' + esc(t("dl_suggest_pick")) + '</button>' +
       '<span class="r" style="margin-top:0;color:var(--dim)">' + esc(item.repo) + '</span></div></div>';
   });
-  html += '</div>';
-  box.innerHTML = html;
+  return html;
+}
+function paintDlSuggest(){
+  const box = el("dlSuggest");
+  if (!box) return;
+  const sg = state.dl.suggest;
+  if (!sg || !(sg.items || []).length){ box.hidden = true; box.innerHTML = ""; return; }
+  box.innerHTML = '<div class="dl-sg"><h4>' + esc(t("dl_suggest_title")) + '</h4>' + suggestCardsHtml(sg) + '</div>';
   box.hidden = false;
 }
 function paintDlStep2(){
@@ -3811,9 +3884,11 @@ async function loadLlama(){
   const prog = state.llama.progress || {};
   if (!(state.llama.status || {}).installed && !prog.running && !state.llama.noticeShown
       && !state.llama.open && !state.llama.firstOpen && el("welcomeSheet").hidden
-      && el("profileSheet").hidden){
+      && el("profileSheet").hidden && el("langSheet").hidden && el("firstModelSheet").hidden){
     state.llama.noticeShown = true;
     openFirstLlama();
+  } else if ((state.llama.status || {}).installed){
+    onboardNext();
   }
 }
 function welcomeSeen(){
@@ -3922,6 +3997,90 @@ el("profileSheet").addEventListener("mousedown", (event) => {
 });
 el("profApply").onclick = () => submitProfile(true);
 el("profRecalc").onclick = () => loadProfile(true);
+/* --------------------- accueil : langue puis premier modele ------------------ */
+function langChosen(){ try { return localStorage.getItem("debridai.langChosen") === "1"; } catch (e) { return false; } }
+function firstModelSeen(){ try { return localStorage.getItem("debridai.firstModel") === "1"; } catch (e) { return false; } }
+function markFirstModelSeen(){ try { localStorage.setItem("debridai.firstModel", "1"); } catch (e) {} }
+function onboardingPending(){
+  return !langChosen() || (!firstModelSeen() && !state.models.length);
+}
+function onboardNext(){
+  if (!el("welcomeSheet").hidden || !el("profileSheet").hidden || !el("firstLlamaSheet").hidden
+      || !el("llamaSheet").hidden) return;
+  if (!langChosen()) { openLangSheet(); return; }
+  if (!firstModelSeen() && !state.models.length) openFirstModel();
+}
+function paintLangSheet(){
+  document.querySelectorAll("#langList .lang-opt").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.lang === LANG);
+  });
+}
+function openLangSheet(){
+  el("langSheet").hidden = false;
+  paintLangSheet();
+}
+function langContinue(){
+  el("langSheet").hidden = true;
+  try { localStorage.setItem("debridai.langChosen", "1"); } catch (e) {}
+  onboardNext();
+}
+el("langList").addEventListener("click", (event) => {
+  const btn = event.target.closest(".lang-opt");
+  if (!btn) return;
+  setLang(btn.dataset.lang || "en");
+  paintLangSheet();
+});
+el("langGo").onclick = langContinue;
+el("langClose").onclick = langContinue;
+el("langSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("langSheet")) langContinue();
+});
+function paintFirstModel(){
+  const box = el("fmSuggest");
+  if (!box) return;
+  const sg = state.firstSuggest;
+  if (sg === "loading"){
+    box.innerHTML = '<div class="hint" style="margin-top:10px">' + esc(t("fm_loading")) + '</div>';
+    return;
+  }
+  if (!sg || !(sg.items || []).length){
+    box.innerHTML = '<div class="dl-err" style="display:block">' + esc(t("fm_error")) + '</div>';
+    return;
+  }
+  box.innerHTML = suggestCardsHtml(sg);
+}
+async function openFirstModel(){
+  el("firstModelSheet").hidden = false;
+  if (state.firstSuggest && state.firstSuggest !== "loading"){ paintFirstModel(); return; }
+  state.firstSuggest = "loading";
+  paintFirstModel();
+  try { state.firstSuggest = await api("/api/models/suggested", {cache: "no-store"}); }
+  catch (err) { state.firstSuggest = null; }
+  if (!el("firstModelSheet").hidden) paintFirstModel();
+}
+function closeFirstModel(){
+  el("firstModelSheet").hidden = true;
+  markFirstModelSeen();
+}
+async function chooseSuggested(repo, model, fromFirst){
+  if (fromFirst){ closeFirstModel(); }
+  await openDlSheet();
+  el("dlUrl").value = repo;
+  state.dl.preferModel = model || "";
+  el("dlSuggest").hidden = true;
+  dlInspect();
+}
+el("fmSuggest").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-suggest-repo]");
+  if (!btn) return;
+  chooseSuggested(btn.dataset.suggestRepo, btn.dataset.suggestModel || "", true);
+});
+el("fmClose").onclick = closeFirstModel;
+el("fmLater").onclick = closeFirstModel;
+el("fmBrowse").onclick = () => { closeFirstModel(); openDlSheet(); };
+el("firstModelSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("firstModelSheet")) closeFirstModel();
+});
 function openFirstLlama(){
   state.llama.firstOpen = true;
   el("firstLlamaSheet").hidden = false;
@@ -3961,6 +4120,7 @@ function llamaSetStep(step){
   el("llamaCancel").hidden = step !== 3;
   el("llamaCancel").textContent = running ? t("cancel") : t("close");
   el("llamaOpenFolder").hidden = step !== 4;
+  el("llamaContinue").hidden = !(step === 4 && onboardingPending());
   el("llamaGo").hidden = (step === 3 && running) || step === 4;
   el("llamaGo").textContent = step === 2 ? t("llama_download_btn")
     : (step === 3 ? t("llama_retry") : t("llama_next"));
@@ -4147,6 +4307,7 @@ el("llamaCancel").onclick = async () => {
   } else closeLlamaSheet();
 };
 el("llamaOpenFolder").onclick = () => openFolder("app");
+el("llamaContinue").onclick = () => { closeLlamaSheet(); onboardNext(); };
 document.querySelectorAll(".ll-gpu input").forEach((input) => {
   input.addEventListener("change", () => {
     const card = input.closest(".ll-gpu");
@@ -4227,6 +4388,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("firstLlamaSheet").hidden) closeFirstLlama();
   if (event.key === "Escape" && !el("welcomeSheet").hidden) closeWelcome();
   if (event.key === "Escape" && !el("profileSheet").hidden) submitProfile(false);
+  if (event.key === "Escape" && !el("langSheet").hidden) langContinue();
+  if (event.key === "Escape" && !el("firstModelSheet").hidden) closeFirstModel();
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");

@@ -17,7 +17,7 @@ If DebridAI is useful to you, you can buy me a coffee. Thank you!
 - **Web search** with cited sources: Google, Bing, DuckDuckGo, Yahoo, plus your own custom engines.
 - **Attachments**: text, code, PDF, DOCX, and images (with a vision model and its `mmproj` file).
 - **Local dictation** with faster-whisper, included in the app. Dictate your message with the microphone button; the `auto` button sends it as soon as the dictation is ready. Browser text-to-speech too.
-- **Welcome guide** on first launch: dictation, `auto` send, documents and images, `Web` search, and how to get a model.
+- **Guided first launch**: a welcome guide (dictation, `auto` send, documents and images, `Web` search), a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, and a "Download your first model" panel with the two suggested uncensored models.
 - **Recommended profile for your PC**: DebridAI reads your GPU, VRAM, RAM and CPU and proposes settings that fit (context size, GPU layers, Whisper model, agent steps, Web sources). One click applies them. You can redetect and reapply them in Settings.
 - **One-click llama-server install**: DebridAI detects your graphics card and downloads the right llama.cpp build (CUDA, Vulkan or CPU) from GitHub.
 - **Hugging Face model downloader**: paste a repository address, pick a `.gguf` variant (and the `mmproj` file for vision), and DebridAI downloads it with a progress bar and a disk space check. For a first download, DebridAI suggests two uncensored models (Ternary-Bonsai 2.5 27B and Qwen4 35B-A3B) and pre-selects the file size that fits your VRAM and RAM.
