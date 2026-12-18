@@ -409,6 +409,15 @@
             data-i18n="unload_model" data-i18n-title="unload_tip">Unload model</button>
         </div>
       </div>
+      <div class="side-card">
+        <div class="lbl" data-i18n="folders">Folders</div>
+        <div class="wsrow">
+          <button class="mini" id="openAppFolder" style="flex:1"
+            data-i18n-title="open_app_tip" title="Open the installation folder">📁 <span data-i18n="app_folder">App</span></button>
+          <button class="mini" id="openModelsFolder" style="flex:1"
+            data-i18n-title="open_models_tip" title="Open the models folder">📁 <span data-i18n="models_folder">Models</span></button>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -630,6 +639,14 @@
       <section class="set">
         <h3 data-i18n="sec_app">Application</h3>
         <div class="info" id="setRuntime"></div>
+        <div class="srow">
+          <div><b data-i18n="folders">Folders</b>
+            <small data-i18n="folders_desc">Open the installation folder or the models folder in the file manager.</small></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="mini" type="button" id="setOpenApp" data-i18n="open_app">Open app folder</button>
+            <button class="mini" type="button" id="setOpenModels" data-i18n="open_models">Open models folder</button>
+          </div>
+        </div>
       </section>
     </div>
     <div class="sheet-f">
@@ -703,6 +720,11 @@ const I18N = {
     autosend_desc: "The message is sent as soon as the transcription is ready. In Code mode, a folder must be open.",
     sec_app: "Application", saved_note: "Saved in studio\\data\\settings.json", cancel: "Cancel", save: "Save",
     language: "Interface language", buy_coffee: "☕ Buy me a coffee",
+    folders: "Folders", app_folder: "App", models_folder: "Models",
+    open_app_tip: "Open the installation folder", open_models_tip: "Open the models folder",
+    open_app: "Open app folder", open_models: "Open models folder",
+    folders_desc: "Open the installation folder or the models folder in the file manager.",
+    open_folder_error: "Cannot open folder: {msg}",
     stt_tiny: "tiny · very fast, less accurate", stt_base: "base · fast",
     stt_small: "small · balanced", stt_medium: "medium · accurate",
     stt_large_turbo: "large-v3-turbo · very accurate and fast",
@@ -814,6 +836,11 @@ const I18N = {
     autosend_desc: "Le message part tout seul dès que la transcription est prête. En mode Code, il faut un dossier ouvert.",
     sec_app: "Application", saved_note: "Enregistré dans studio\\data\\settings.json", cancel: "Annuler", save: "Enregistrer",
     language: "Langue de l'interface", buy_coffee: "☕ Offrir un café",
+    folders: "Dossiers", app_folder: "Appli", models_folder: "Modèles",
+    open_app_tip: "Ouvrir le dossier d'installation", open_models_tip: "Ouvrir le dossier des modèles",
+    open_app: "Ouvrir le dossier d'installation", open_models: "Ouvrir le dossier des modèles",
+    folders_desc: "Ouvre le dossier d'installation ou le dossier des modèles dans l'explorateur de fichiers.",
+    open_folder_error: "Impossible d'ouvrir le dossier : {msg}",
     stt_tiny: "tiny · très rapide, moins juste", stt_base: "base · rapide",
     stt_small: "small · équilibré", stt_medium: "medium · précis",
     stt_large_turbo: "large-v3-turbo · très précis et rapide",
@@ -925,6 +952,11 @@ const I18N = {
     autosend_desc: "El mensaje se envía solo en cuanto la transcripción está lista. En modo Código, hace falta una carpeta abierta.",
     sec_app: "Aplicación", saved_note: "Guardado en studio\\data\\settings.json", cancel: "Cancelar", save: "Guardar",
     language: "Idioma de la interfaz", buy_coffee: "☕ Invítame a un café",
+    folders: "Carpetas", app_folder: "App", models_folder: "Modelos",
+    open_app_tip: "Abrir la carpeta de instalación", open_models_tip: "Abrir la carpeta de modelos",
+    open_app: "Abrir carpeta de instalación", open_models: "Abrir carpeta de modelos",
+    folders_desc: "Abre la carpeta de instalación o la de modelos en el explorador de archivos.",
+    open_folder_error: "No se puede abrir la carpeta: {msg}",
     stt_tiny: "tiny · muy rápido, menos preciso", stt_base: "base · rápido",
     stt_small: "small · equilibrado", stt_medium: "medium · preciso",
     stt_large_turbo: "large-v3-turbo · muy preciso y rápido",
@@ -1036,6 +1068,11 @@ const I18N = {
     autosend_desc: "转写完成后立即发送消息。代码模式需要先打开文件夹。",
     sec_app: "应用", saved_note: "保存在 studio\\data\\settings.json", cancel: "取消", save: "保存",
     language: "界面语言", buy_coffee: "☕ 请我喝杯咖啡",
+    folders: "文件夹", app_folder: "应用", models_folder: "模型",
+    open_app_tip: "打开安装文件夹", open_models_tip: "打开模型文件夹",
+    open_app: "打开安装文件夹", open_models: "打开模型文件夹",
+    folders_desc: "在文件管理器中打开安装文件夹或模型文件夹。",
+    open_folder_error: "无法打开文件夹：{msg}",
     stt_tiny: "tiny · 很快，准确度较低", stt_base: "base · 快速",
     stt_small: "small · 均衡", stt_medium: "medium · 准确",
     stt_large_turbo: "large-v3-turbo · 准确又快速",
@@ -2258,6 +2295,20 @@ el("modelUnload").onclick = unloadModel;
 el("modelUnloadTop").onclick = unloadModel;
 el("settingsBtn").onclick = openSettings;
 el("langSel").onchange = (event) => setLang(event.target.value);
+async function openFolder(target){
+  try {
+    const data = await api("/api/open-folder", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({target})});
+    if (data.error) { toast(data.error, true); return; }
+    toast(data.path);
+  } catch (err) {
+    toast(t("open_folder_error", {msg: err.message}), true);
+  }
+}
+el("openAppFolder").onclick = () => openFolder("app");
+el("openModelsFolder").onclick = () => openFolder("models");
+el("setOpenApp").onclick = () => openFolder("app");
+el("setOpenModels").onclick = () => openFolder("models");
 el("donateLink").onclick = async (event) => {
   event.preventDefault();
   try {

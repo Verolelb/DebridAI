@@ -152,6 +152,18 @@ for folder in (DATA, CHATS_DIR, EXPORTS_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
 
+def open_folder(folder):
+    """Ouvre un dossier dans l'explorateur de fichiers du systeme."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        os.startfile(str(folder))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
 def ensure_portable_folders():
     """Version portable/exe : cree models\ et llama-prism\ avec leur README a
     cote de l'exe (les memes dossiers et guides que l'installateur)."""
@@ -2842,6 +2854,21 @@ class Handler(BaseHTTPRequestHandler):
             self.deny_origin()
             return
         path = up.urlsplit(self.path).path
+        if path == "/api/open-folder":
+            body = self.read_json()
+            target = str(body.get("target") or "")
+            folders = {"app": ROOT, "models": ROOT / "models"}
+            folder = folders.get(target)
+            if folder is None:
+                self.send_json({"error": "dossier inconnu"}, 400)
+                return
+            try:
+                open_folder(folder)
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, 500)
+                return
+            self.send_json({"ok": True, "path": str(folder)})
+            return
         if path == "/api/donate":
             try:
                 self.read_json()
