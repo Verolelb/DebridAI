@@ -17,6 +17,7 @@ import itertools
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -69,13 +70,38 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
 UPDATE_TTL_OK = 300
 UPDATE_TTL_ERR = 60
 DONATE_URL = "https://paypal.me/NicolasDEROUSSEAUX"
+# llama-server (fork PrismML de llama.cpp) : paquets Windows telechargeables
+# depuis l'interface pour installer llama-prism\ sans manipulation manuelle.
+LLAMA_REPO = "PrismML-Eng/llama.cpp"
+LLAMA_TAG = "prism-b12128-d7b2896"
+LLAMA_DL = f"https://github.com/{LLAMA_REPO}/releases/download/{LLAMA_TAG}"
+LLAMA_BUILD = "llama-prism-b12128-d7b2896"
+LLAMA_PACKAGES = {
+    "cuda": {
+        "label": "NVIDIA CUDA 12.4",
+        "file": f"{LLAMA_BUILD}-bin-win-cuda-12.4-x64.zip",
+        "size": 355011546,
+        "cudart": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+        "cudart_size": 391443627,
+    },
+    "vulkan": {
+        "label": "Vulkan (AMD / Intel)",
+        "file": f"{LLAMA_BUILD}-bin-win-vulkan-x64.zip",
+        "size": 28692091,
+    },
+    "cpu": {
+        "label": "CPU",
+        "file": f"{LLAMA_BUILD}-bin-win-cpu-x64.zip",
+        "size": 21387846,
+    },
+}
 PORT = int(os.environ.get("DEBRIDAI_PORT", "9950"))
 LLM_PORT = int(os.environ.get("DEBRIDAI_LLM_PORT", "9951"))
 # Serveur deja lance (ex. Start_Bonsai_25_27B_Heretic.bat) : on s'y connecte au
@@ -217,6 +243,172 @@ def check_update(force=False):
         _UPDATE_CACHE["at"] = time.time()
         _UPDATE_CACHE["data"] = data
     return data
+
+
+class _LlamaCancelled(Exception):
+    pass
+
+
+_LLAMA_LOCK = threading.Lock()
+_LLAMA_CANCEL = threading.Event()
+_LLAMA_STATE = {
+    "running": False, "stage": "idle", "package": "", "file": "", "error": "",
+    "done_bytes": 0, "total_bytes": 0, "started": 0.0,
+}
+_GPU_CACHE = {"data": None}
+
+
+def llama_installed():
+    return (BUNDLED_BIN / "llama-server.exe").is_file()
+
+
+def llama_snapshot():
+    with _LLAMA_LOCK:
+        data = dict(_LLAMA_STATE)
+    data["installed"] = llama_installed()
+    return data
+
+
+def llama_catalog():
+    return {
+        "installed": llama_installed(),
+        "release": LLAMA_TAG,
+        "repo": LLAMA_REPO,
+        "folder": str(BUNDLED_BIN),
+        "packages": [
+            {"key": key, "label": info["label"], "file": info["file"],
+             "size": info["size"], "cudart_size": info.get("cudart_size", 0)}
+            for key, info in LLAMA_PACKAGES.items()
+        ],
+        "progress": llama_snapshot(),
+    }
+
+
+def detect_gpu():
+    """Carte graphique du PC (nom + constructeur) pour proposer le bon paquet."""
+    if _GPU_CACHE["data"] is not None:
+        return _GPU_CACHE["data"]
+    names = []
+    if os.name == "nt":
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            out = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join \"`n\""],
+                capture_output=True, text=True, timeout=10, creationflags=flags)
+            names = [line.strip() for line in (out.stdout or "").splitlines() if line.strip()]
+        except Exception as exc:
+            log("detection carte graphique impossible : " + repr(exc))
+    # Les ecrans virtuels (bureau a distance, etc.) ne disent rien de la carte.
+    skip = ("virtual", "basic display", "remote", "indirect display", "parsec", "spacedesk")
+    real = [name for name in names if not any(word in name.lower() for word in skip)]
+    if real:
+        names = real
+    joined = " ".join(names).upper()
+    if "NVIDIA" in joined or "GEFORCE" in joined or "QUADRO" in joined or "RTX" in joined:
+        vendor = "nvidia"
+    elif "AMD" in joined or "RADEON" in joined:
+        vendor = "amd"
+    elif "INTEL" in joined:
+        vendor = "intel"
+    else:
+        vendor = ""
+    recommended = {"nvidia": "cuda", "amd": "vulkan", "intel": "vulkan"}.get(vendor, "cpu")
+    data = {"names": names, "vendor": vendor, "recommended": recommended}
+    _GPU_CACHE["data"] = data
+    return data
+
+
+def _llama_extract(archive, dest):
+    """Extrait un zip a plat dans dest (les builds Windows n'ont pas de sous-dossier)."""
+    dest = Path(dest).resolve()
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            name = Path(member.filename.replace("\\", "/")).name
+            if not name or name in (".", ".."):
+                continue
+            target = dest / name
+            with zf.open(member) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+
+
+def start_llama_install(package):
+    """Lance le telechargement + extraction de llama-server en arriere-plan.
+    Renvoie l'etat de depart, ou None si le paquet est inconnu."""
+    package = str(package or "").strip().lower()
+    info = LLAMA_PACKAGES.get(package)
+    if not info:
+        return None
+    with _LLAMA_LOCK:
+        if _LLAMA_STATE["running"]:
+            return None
+        need_cudart = bool(info.get("cudart")) and not any(BUNDLED_BIN.glob("cudart64_*.dll"))
+        total = info["size"] + (info.get("cudart_size", 0) if need_cudart else 0)
+        _LLAMA_CANCEL.clear()
+        _LLAMA_STATE.update({
+            "running": True, "stage": "download", "package": package,
+            "file": info["file"], "error": "", "done_bytes": 0,
+            "total_bytes": total, "started": time.time(),
+        })
+    threading.Thread(target=_llama_worker, args=(package, need_cudart),
+                     daemon=True, name="llama-install").start()
+    return llama_snapshot()
+
+
+def _llama_worker(package, need_cudart):
+    info = LLAMA_PACKAGES[package]
+    tmpdir = Path(tempfile.mkdtemp(prefix="debridai-llama-"))
+    try:
+        BUNDLED_BIN.mkdir(parents=True, exist_ok=True)
+        names = [info["file"]] + ([info["cudart"]] if need_cudart else [])
+        archives = []
+        for name in names:
+            url = f"{LLAMA_DL}/{name}"
+            target = tmpdir / name
+            log("llama-server : telechargement de " + name)
+            with _LLAMA_LOCK:
+                _LLAMA_STATE["file"] = name
+            with requests.get(url, stream=True, timeout=(10, 60), headers={
+                    "User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(target, "wb") as handle:
+                    for chunk in resp.iter_content(262144):
+                        if _LLAMA_CANCEL.is_set():
+                            raise _LlamaCancelled()
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        with _LLAMA_LOCK:
+                            _LLAMA_STATE["done_bytes"] += len(chunk)
+            archives.append(target)
+        with _LLAMA_LOCK:
+            _LLAMA_STATE["stage"] = "extract"
+        for archive in archives:
+            _llama_extract(archive, BUNDLED_BIN)
+            try:
+                archive.unlink()
+            except OSError:
+                pass
+        with _LLAMA_LOCK:
+            _LLAMA_STATE["stage"] = "verify"
+        if not llama_installed():
+            raise RuntimeError("llama-server.exe absent apres extraction")
+        with _LLAMA_LOCK:
+            _LLAMA_STATE.update({"running": False, "stage": "done"})
+        log("llama-server installe dans " + str(BUNDLED_BIN))
+    except _LlamaCancelled:
+        with _LLAMA_LOCK:
+            _LLAMA_STATE.update({"running": False, "stage": "cancelled"})
+        log("llama-server : installation annulee")
+    except Exception as exc:
+        with _LLAMA_LOCK:
+            _LLAMA_STATE.update({"running": False, "stage": "error",
+                                 "error": str(exc) or exc.__class__.__name__})
+        log("llama-server : echec " + repr(exc))
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def ensure_portable_folders():
@@ -2889,6 +3081,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(check_update(force=force))
             return
 
+        if path == "/api/llama":
+            self.send_json(llama_catalog())
+            return
+
+        if path == "/api/llama/gpu":
+            self.send_json(detect_gpu())
+            return
+
+        if path == "/api/llama/progress":
+            self.send_json(llama_snapshot())
+            return
+
         if path == "/api/chats":
             self.send_json({"chats": list_chats()})
             return
@@ -2941,6 +3145,26 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             self.send_json({"ok": True, "url": DONATE_URL})
+            return
+        if path == "/api/llama/install":
+            body = self.read_json()
+            package = str(body.get("package") or "")
+            if package not in LLAMA_PACKAGES:
+                self.send_json({"error": "paquet inconnu"}, 400)
+                return
+            progress = start_llama_install(package)
+            if progress is None:
+                self.send_json({"error": "installation deja en cours"}, 409)
+                return
+            self.send_json({"ok": True, "progress": progress})
+            return
+        if path == "/api/llama/cancel":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            _LLAMA_CANCEL.set()
+            self.send_json({"ok": True})
             return
         if path == "/api/update/open":
             try:

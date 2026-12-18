@@ -86,6 +86,12 @@
   .mini:disabled{opacity:.4;cursor:default}
   .mini.pri{background:linear-gradient(150deg,#1d6f4c,#14503a);border-color:#2c8159;color:#eafff4}
   .mini.upd{background:linear-gradient(150deg,#ffdd00,#f0c000);border-color:#ffe45c;color:#191500;font-weight:700}
+  .llama-row{margin-top:7px;border-top:1px solid var(--line);padding-top:8px}
+  .llama-row .mini{width:100%}
+  .llama-hint{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--dim);margin-top:5px;line-height:1.35}
+  .ldot{width:6px;height:6px;border-radius:50%;background:var(--dim);flex:0 0 6px}
+  .ldot.warn{background:var(--warn)}
+  .ldot.ok{background:var(--accent);box-shadow:0 0 7px #49d69b88}
   .check{display:flex;align-items:center;gap:7px;font-size:11.8px;color:var(--muted);margin-top:7px;cursor:pointer}
   .check input{accent-color:var(--accent);width:13px;height:13px}
   .wspath{font-family:var(--mono);font-size:10.5px;color:#b9c2bd;word-break:break-all;line-height:1.35;margin-bottom:6px}
@@ -358,6 +364,41 @@
   .sheet-f{display:flex;align-items:center;gap:8px;padding:11px 16px;border-top:1px solid var(--line);
     background:#0e1011}
   .sheet-note{margin-right:auto;color:var(--dim);font-size:10.8px}
+  .ll-auto{display:flex;align-items:center;gap:8px;font-size:11.8px;color:var(--muted);
+    background:#0e1011;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:12px 0 0}
+  .ll-auto b{color:#cfe6dc;font-weight:500}
+  .ll-auto .tag{margin-left:auto;font-size:10.5px;color:#8fe9bf;border:1px solid #265b45;
+    background:#132b22;border-radius:999px;padding:1px 8px;white-space:nowrap}
+  .ll-gpus{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .ll-gpu{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line2);border-radius:10px;
+    background:#0e1011;padding:9px 10px;cursor:pointer}
+  .ll-gpu:hover{border-color:#3b4143}
+  .ll-gpu.on{border-color:#2c8159;background:#101b16}
+  .ll-gpu input{margin-top:3px;accent-color:var(--accent)}
+  .ll-gpu .t{font-size:12.6px;color:#e7eaeb;font-weight:500;line-height:1.3}
+  .ll-gpu .d{font-size:10.8px;color:var(--dim);line-height:1.35;margin-top:2px}
+  .ll-gpu .s{font-size:10.5px;color:var(--muted);margin-top:4px;font-family:var(--mono)}
+  .ll-sum{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:12px;color:var(--muted);
+    margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:#0e1011}
+  .ll-sum b{color:#d9dedf;font-weight:500}
+  .ll-sum code{font-family:var(--mono);font-size:10.8px;color:#c3cacb;word-break:break-all}
+  .ll-bar{height:7px;border-radius:999px;background:#1a1d1e;overflow:hidden;margin:12px 0 8px}
+  .ll-bar i{display:block;height:100%;width:0;border-radius:999px;
+    background:linear-gradient(90deg,#1d6f4c,#49d69b);transition:width .3s}
+  .ll-prog-top{display:flex;align-items:baseline;gap:8px;font-size:12.5px}
+  .ll-prog-top b{font-weight:500;color:#e7eaeb}
+  .ll-prog-top span{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  .ll-prog-d{font-size:10.8px;color:var(--dim);margin-top:2px}
+  .ll-step{font-size:11px;color:var(--muted);margin-top:8px;display:flex;gap:8px;align-items:center}
+  .ll-step i{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block}
+  .ll-step.off i{background:var(--dim)}
+  .ll-step.off{color:var(--dim)}
+  .ll-done{display:flex;gap:11px;align-items:flex-start;padding:8px 0 2px}
+  .ll-done .ic{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:16px;
+    background:#132b22;border:1px solid #265b45;color:#8fe9bf;flex:0 0 32px}
+  .ll-done b{font-size:13px;font-weight:600}
+  .ll-done p{margin:3px 0 0;font-size:11.5px;color:var(--dim);line-height:1.45}
+  .ll-err{font-size:11px;color:var(--err);margin-top:10px;line-height:1.4}
 
   .followbar{
     position:fixed;left:50%;bottom:116px;transform:translateX(-50%);z-index:30;
@@ -417,6 +458,10 @@
             data-i18n-title="open_app_tip" title="Open the installation folder">📁 <span data-i18n="app_folder">App</span></button>
           <button class="mini" id="openModelsFolder" style="flex:1"
             data-i18n-title="open_models_tip" title="Open the models folder">📁 <span data-i18n="models_folder">Models</span></button>
+        </div>
+        <div class="llama-row">
+          <button class="mini" id="llamaInstall" data-i18n="llama_install">⬇ Install llama-server</button>
+          <div class="llama-hint"><i class="ldot" id="llamaDot"></i><span id="llamaHint"></span></div>
         </div>
       </div>
       <div class="side-card">
@@ -671,6 +716,66 @@
   </div>
 </div>
 
+<div class="sheet" id="llamaSheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" data-i18n-aria="llama_title" aria-label="Install llama-server">
+    <div class="sheet-h">
+      <div><b data-i18n="llama_title">Install llama-server</b><span id="llamaSub"></span></div>
+      <button class="sheet-x" id="llamaClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div id="llamaS1">
+        <div class="ll-auto" id="llamaAuto" hidden><span id="llamaAutoText"></span><span class="tag" data-i18n="llama_suggested">Suggested choice</span></div>
+        <div class="ll-gpus">
+          <label class="ll-gpu" data-pkg="cuda" data-vendor="nvidia"><input type="radio" name="llamaPkg" value="cuda" data-vendor="nvidia">
+            <div><div class="t" data-i18n="llama_nvidia">NVIDIA (GeForce / RTX)</div>
+              <div class="d" data-i18n="llama_nvidia_desc">CUDA version: fast on recent NVIDIA cards.</div>
+              <div class="s" data-i18n="llama_size_cuda">≈ 355 MB + 391 MB CUDA if needed</div></div></label>
+          <label class="ll-gpu" data-pkg="vulkan" data-vendor="amd"><input type="radio" name="llamaPkg" value="vulkan" data-vendor="amd">
+            <div><div class="t" data-i18n="llama_amd">AMD (Radeon)</div>
+              <div class="d" data-i18n="llama_amd_desc">Vulkan version: works on recent Radeon cards.</div>
+              <div class="s" data-i18n="llama_size_vulkan">≈ 29 MB</div></div></label>
+          <label class="ll-gpu" data-pkg="vulkan" data-vendor="intel"><input type="radio" name="llamaPkg" value="vulkan" data-vendor="intel">
+            <div><div class="t" data-i18n="llama_intel">Intel (Arc / integrated)</div>
+              <div class="d" data-i18n="llama_intel_desc">Vulkan version: recent Arc cards and integrated graphics.</div>
+              <div class="s" data-i18n="llama_size_vulkan">≈ 29 MB</div></div></label>
+          <label class="ll-gpu" data-pkg="cpu" data-vendor="none"><input type="radio" name="llamaPkg" value="cpu" data-vendor="none">
+            <div><div class="t" data-i18n="llama_none">None / I don't know</div>
+              <div class="d" data-i18n="llama_none_desc">CPU version: slower, but works everywhere.</div>
+              <div class="s" data-i18n="llama_size_cpu">≈ 21 MB</div></div></label>
+        </div>
+        <div class="hint" id="llamaGpuNote" style="margin-top:9px"></div>
+      </div>
+      <div id="llamaS2" hidden>
+        <div class="ll-sum" id="llamaSummary"></div>
+        <div class="hint" data-i18n="llama_confirm_note" style="margin-top:10px">The folder already exists (App / Models folders). Files are extracted into it. Stay connected to the internet during the download.</div>
+      </div>
+      <div id="llamaS3" hidden>
+        <div class="ll-prog-top"><b id="llamaProgTitle"></b><span id="llamaProgNum"></span></div>
+        <div class="ll-bar"><i id="llamaBar"></i></div>
+        <div class="ll-prog-d" id="llamaProgDetail"></div>
+        <div class="ll-step" id="llamaStateDl"><i></i><span data-i18n="llama_st_dl">Download</span></div>
+        <div class="ll-step off" id="llamaStateEx"><i></i><span data-i18n="llama_st_ex">Extraction into llama-prism\ (about 30 s)</span></div>
+        <div class="ll-step off" id="llamaStateVf"><i></i><span data-i18n="llama_st_vf">Check llama-server.exe</span></div>
+        <div class="ll-err" id="llamaErr" hidden></div>
+      </div>
+      <div id="llamaS4" hidden>
+        <div class="ll-done">
+          <div class="ic">✓</div>
+          <div><b data-i18n="llama_done_title">llama-server is installed</b>
+            <p data-i18n="llama_done_desc">You can now load a model in the Model card (Load button).</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-f">
+      <span class="sheet-note" id="llamaNote"></span>
+      <button class="mini" id="llamaOpenFolder" hidden data-i18n="llama_open_folder">Open folder</button>
+      <button class="mini" id="llamaBack" hidden data-i18n="llama_back">← Back</button>
+      <button class="mini" id="llamaCancel" hidden>Cancel</button>
+      <button class="mini pri" id="llamaGo">Next →</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const el = (id) => document.getElementById(id);
 
@@ -800,6 +905,60 @@ const I18N = {
     reddit_error: "Reddit test failed: {msg}", need_folder_path: "Enter a folder path",
     autosend_enabled: "Automatic send after dictation: on", autosend_disabled: "Automatic send after dictation: off",
     setting_error: "Cannot change setting: {msg}",
+    llama_install: "Install llama-server",
+    llama_absent: "llama-server missing: install it to load a model",
+    llama_installed: "llama-server installed",
+    llama_running: "Installing llama-server… {pct} %",
+    llama_title: "Install llama-server",
+    llama_step1: "Step 1 of 3 · Choose your graphics card",
+    llama_step2: "Step 2 of 3 · Confirm",
+    llama_step3: "Step 3 of 3 · Download and install",
+    llama_step4: "Step 3 of 3 · Done",
+    llama_detected: "Detected on this PC: {gpu}",
+    llama_detected_none: "No graphics card detected. The CPU version is suggested.",
+    llama_suggested: "Suggested choice",
+    llama_nvidia: "NVIDIA (GeForce / RTX)",
+    llama_nvidia_desc: "CUDA version: fast on recent NVIDIA cards.",
+    llama_amd: "AMD (Radeon)",
+    llama_amd_desc: "Vulkan version: works on recent Radeon cards.",
+    llama_intel: "Intel (Arc / integrated)",
+    llama_intel_desc: "Vulkan version: recent Arc cards and integrated graphics.",
+    llama_none: "None / I don't know",
+    llama_none_desc: "CPU version: slower, but works everywhere.",
+    llama_size_cuda: "≈ 355 MB + 391 MB CUDA if needed",
+    llama_size_vulkan: "≈ 29 MB",
+    llama_size_cpu: "≈ 21 MB",
+    llama_note_cuda: "CUDA 12.4 works on almost all RTX cards and recent GTX cards. The CUDA DLLs are downloaded only if they are missing.",
+    llama_sum_card: "Card",
+    llama_sum_file: "File",
+    llama_sum_size: "Size",
+    llama_sum_dest: "Destination",
+    llama_sum_time: "Time",
+    llama_sum_size_cuda: "≈ 355 MB (+ 391 MB CUDA DLLs if missing)",
+    llama_sum_size_vulkan: "≈ 29 MB",
+    llama_sum_size_cpu: "≈ 21 MB",
+    llama_time_val: "2 to 8 minutes depending on your connection",
+    llama_confirm_note: "The folder already exists (App / Models folders). Files are extracted into it. Stay connected to the internet during the download.",
+    llama_github_note: "Downloaded from GitHub (PrismML-Eng/llama.cpp), the version tested with DebridAI.",
+    llama_no_admin: "No administrator rights needed.",
+    llama_back: "← Back",
+    llama_next: "Next →",
+    llama_download_btn: "Download and install",
+    llama_open_folder: "Open folder",
+    llama_retry: "Try again",
+    llama_dl_title: "Downloading {name}",
+    llama_st_dl: "Download",
+    llama_st_ex: "Extraction into llama-prism\\ (about 30 s)",
+    llama_st_vf: "Check llama-server.exe",
+    llama_prog: "{done} / {total} MB · ≈ {eta} left",
+    llama_prog_wait: "{done} / {total} MB",
+    llama_eta_sec: "{n} s",
+    llama_eta_min: "{m} min {s} s",
+    llama_cancel_note: "If the connection drops, you can try again.",
+    llama_done_title: "llama-server is installed",
+    llama_done_desc: "You can now load a model in the Model card (Load button).",
+    llama_fail: "Installation failed: {msg}",
+    llama_busy: "An installation is already running.",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -923,6 +1082,60 @@ const I18N = {
     reddit_error: "Test Reddit impossible : {msg}", need_folder_path: "Indique un chemin de dossier",
     autosend_enabled: "Envoi automatique après la dictée : activé", autosend_disabled: "Envoi automatique après la dictée : désactivé",
     setting_error: "Réglage impossible : {msg}",
+    llama_install: "Installer llama-server",
+    llama_absent: "llama-server absent : à installer pour lancer un modèle",
+    llama_installed: "llama-server installé",
+    llama_running: "Installation de llama-server… {pct} %",
+    llama_title: "Installer llama-server",
+    llama_step1: "Étape 1 sur 3 · Choix de la carte graphique",
+    llama_step2: "Étape 2 sur 3 · Confirmer",
+    llama_step3: "Étape 3 sur 3 · Téléchargement et installation",
+    llama_step4: "Étape 3 sur 3 · Terminé",
+    llama_detected: "Détecté sur ce PC : {gpu}",
+    llama_detected_none: "Aucune carte graphique détectée. La version processeur est proposée.",
+    llama_suggested: "Choix proposé",
+    llama_nvidia: "NVIDIA (GeForce / RTX)",
+    llama_nvidia_desc: "Version CUDA : rapide sur les cartes NVIDIA récentes.",
+    llama_amd: "AMD (Radeon)",
+    llama_amd_desc: "Version Vulkan : marche sur les Radeon récentes.",
+    llama_intel: "Intel (Arc / intégrée)",
+    llama_intel_desc: "Version Vulkan : cartes Arc et puces graphiques intégrées récentes.",
+    llama_none: "Aucune / je ne sais pas",
+    llama_none_desc: "Version processeur : plus lente, mais marche partout.",
+    llama_size_cuda: "≈ 355 Mo + 391 Mo CUDA si besoin",
+    llama_size_vulkan: "≈ 29 Mo",
+    llama_size_cpu: "≈ 21 Mo",
+    llama_note_cuda: "CUDA 12.4 marche sur presque toutes les RTX et les GTX récentes. Les DLL CUDA ne sont téléchargées que si elles manquent.",
+    llama_sum_card: "Carte",
+    llama_sum_file: "Fichier",
+    llama_sum_size: "Poids",
+    llama_sum_dest: "Destination",
+    llama_sum_time: "Durée",
+    llama_sum_size_cuda: "≈ 355 Mo (+ 391 Mo de DLL CUDA si besoin)",
+    llama_sum_size_vulkan: "≈ 29 Mo",
+    llama_sum_size_cpu: "≈ 21 Mo",
+    llama_time_val: "2 à 8 minutes selon la connexion",
+    llama_confirm_note: "Le dossier existe déjà (dossiers Appli / Modèles). Les fichiers seront extraits dedans. Il faut rester connecté à Internet pendant le téléchargement.",
+    llama_github_note: "Téléchargé depuis GitHub (PrismML-Eng/llama.cpp), la version testée avec DebridAI.",
+    llama_no_admin: "Aucun droit administrateur demandé.",
+    llama_back: "← Retour",
+    llama_next: "Suivant →",
+    llama_download_btn: "Télécharger et installer",
+    llama_open_folder: "Ouvrir le dossier",
+    llama_retry: "Réessayer",
+    llama_dl_title: "Téléchargement de {name}",
+    llama_st_dl: "Téléchargement",
+    llama_st_ex: "Extraction dans llama-prism\\ (≈ 30 s)",
+    llama_st_vf: "Vérification de llama-server.exe",
+    llama_prog: "{done} / {total} Mo · reste ≈ {eta}",
+    llama_prog_wait: "{done} / {total} Mo",
+    llama_eta_sec: "{n} s",
+    llama_eta_min: "{m} min {s} s",
+    llama_cancel_note: "Si la connexion coupe, le bouton permet de réessayer.",
+    llama_done_title: "llama-server est installé",
+    llama_done_desc: "Tu peux maintenant charger un modèle dans la carte Modèle (bouton « Charger »).",
+    llama_fail: "Échec de l'installation : {msg}",
+    llama_busy: "Une installation est déjà en cours.",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -1046,6 +1259,60 @@ const I18N = {
     reddit_error: "Prueba de Reddit fallida: {msg}", need_folder_path: "Indica una ruta de carpeta",
     autosend_enabled: "Envío automático tras el dictado: activado", autosend_disabled: "Envío automático tras el dictado: desactivado",
     setting_error: "No se puede cambiar el ajuste: {msg}",
+    llama_install: "Instalar llama-server",
+    llama_absent: "falta llama-server: instálalo para cargar un modelo",
+    llama_installed: "llama-server instalado",
+    llama_running: "Instalando llama-server… {pct} %",
+    llama_title: "Instalar llama-server",
+    llama_step1: "Paso 1 de 3 · Elige tu tarjeta gráfica",
+    llama_step2: "Paso 2 de 3 · Confirmar",
+    llama_step3: "Paso 3 de 3 · Descarga e instalación",
+    llama_step4: "Paso 3 de 3 · Terminado",
+    llama_detected: "Detectado en este PC: {gpu}",
+    llama_detected_none: "No se detectó tarjeta gráfica. Se propone la versión de CPU.",
+    llama_suggested: "Opción propuesta",
+    llama_nvidia: "NVIDIA (GeForce / RTX)",
+    llama_nvidia_desc: "Versión CUDA: rápida en tarjetas NVIDIA recientes.",
+    llama_amd: "AMD (Radeon)",
+    llama_amd_desc: "Versión Vulkan: funciona en Radeon recientes.",
+    llama_intel: "Intel (Arc / integrada)",
+    llama_intel_desc: "Versión Vulkan: tarjetas Arc y gráficos integrados recientes.",
+    llama_none: "Ninguna / no lo sé",
+    llama_none_desc: "Versión CPU: más lenta, pero funciona en cualquier PC.",
+    llama_size_cuda: "≈ 355 MB + 391 MB CUDA si hace falta",
+    llama_size_vulkan: "≈ 29 MB",
+    llama_size_cpu: "≈ 21 MB",
+    llama_note_cuda: "CUDA 12.4 funciona en casi todas las RTX y las GTX recientes. Las DLL de CUDA solo se descargan si faltan.",
+    llama_sum_card: "Tarjeta",
+    llama_sum_file: "Archivo",
+    llama_sum_size: "Tamaño",
+    llama_sum_dest: "Destino",
+    llama_sum_time: "Duración",
+    llama_sum_size_cuda: "≈ 355 MB (+ 391 MB de DLL CUDA si faltan)",
+    llama_sum_size_vulkan: "≈ 29 MB",
+    llama_sum_size_cpu: "≈ 21 MB",
+    llama_time_val: "2 a 8 minutos según la conexión",
+    llama_confirm_note: "La carpeta ya existe (carpetas App / Modelos). Los archivos se extraen dentro. Mantén la conexión a Internet durante la descarga.",
+    llama_github_note: "Descargado de GitHub (PrismML-Eng/llama.cpp), la versión probada con DebridAI.",
+    llama_no_admin: "No requiere permisos de administrador.",
+    llama_back: "← Atrás",
+    llama_next: "Siguiente →",
+    llama_download_btn: "Descargar e instalar",
+    llama_open_folder: "Abrir carpeta",
+    llama_retry: "Reintentar",
+    llama_dl_title: "Descargando {name}",
+    llama_st_dl: "Descarga",
+    llama_st_ex: "Extracción en llama-prism\\ (≈ 30 s)",
+    llama_st_vf: "Comprobación de llama-server.exe",
+    llama_prog: "{done} / {total} MB · quedan ≈ {eta}",
+    llama_prog_wait: "{done} / {total} MB",
+    llama_eta_sec: "{n} s",
+    llama_eta_min: "{m} min {s} s",
+    llama_cancel_note: "Si se corta la conexión, puedes intentarlo de nuevo.",
+    llama_done_title: "llama-server está instalado",
+    llama_done_desc: "Ya puedes cargar un modelo en la tarjeta Modelo (botón «Cargar»).",
+    llama_fail: "Fallo de instalación: {msg}",
+    llama_busy: "Ya hay una instalación en curso.",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -1169,6 +1436,60 @@ const I18N = {
     reddit_error: "Reddit 测试失败：{msg}", need_folder_path: "请输入文件夹路径",
     autosend_enabled: "语音结束后自动发送：已开启", autosend_disabled: "语音结束后自动发送：已关闭",
     setting_error: "无法修改设置：{msg}",
+    llama_install: "安装 llama-server",
+    llama_absent: "缺少 llama-server：需安装后才能加载模型",
+    llama_installed: "llama-server 已安装",
+    llama_running: "正在安装 llama-server… {pct} %",
+    llama_title: "安装 llama-server",
+    llama_step1: "第 1 步，共 3 步 · 选择显卡",
+    llama_step2: "第 2 步，共 3 步 · 确认",
+    llama_step3: "第 3 步，共 3 步 · 下载并安装",
+    llama_step4: "第 3 步，共 3 步 · 完成",
+    llama_detected: "本机检测到：{gpu}",
+    llama_detected_none: "未检测到显卡。建议使用 CPU 版本。",
+    llama_suggested: "建议选项",
+    llama_nvidia: "NVIDIA（GeForce / RTX）",
+    llama_nvidia_desc: "CUDA 版本：在较新的 NVIDIA 显卡上速度快。",
+    llama_amd: "AMD（Radeon）",
+    llama_amd_desc: "Vulkan 版本：适用于较新的 Radeon 显卡。",
+    llama_intel: "Intel（Arc / 核显）",
+    llama_intel_desc: "Vulkan 版本：适用于较新的 Arc 显卡和核显。",
+    llama_none: "没有 / 我不知道",
+    llama_none_desc: "CPU 版本：较慢，但到处都能用。",
+    llama_size_cuda: "≈ 355 MB，如需 CUDA 另加 391 MB",
+    llama_size_vulkan: "≈ 29 MB",
+    llama_size_cpu: "≈ 21 MB",
+    llama_note_cuda: "CUDA 12.4 支持几乎所有的 RTX 和较新的 GTX 显卡。仅在缺少 CUDA DLL 时才会下载。",
+    llama_sum_card: "显卡",
+    llama_sum_file: "文件",
+    llama_sum_size: "大小",
+    llama_sum_dest: "安装位置",
+    llama_sum_time: "耗时",
+    llama_sum_size_cuda: "≈ 355 MB（缺少 CUDA DLL 时另加 391 MB）",
+    llama_sum_size_vulkan: "≈ 29 MB",
+    llama_sum_size_cpu: "≈ 21 MB",
+    llama_time_val: "根据网速约 2 到 8 分钟",
+    llama_confirm_note: "文件夹已存在（应用 / 模型文件夹）。文件将解压到其中。下载期间请保持联网。",
+    llama_github_note: "从 GitHub 下载（PrismML-Eng/llama.cpp），与 DebridAI 测试过的版本。",
+    llama_no_admin: "不需要管理员权限。",
+    llama_back: "← 返回",
+    llama_next: "下一步 →",
+    llama_download_btn: "下载并安装",
+    llama_open_folder: "打开文件夹",
+    llama_retry: "重试",
+    llama_dl_title: "正在下载 {name}",
+    llama_st_dl: "下载",
+    llama_st_ex: "解压到 llama-prism\\（约 30 秒）",
+    llama_st_vf: "检查 llama-server.exe",
+    llama_prog: "{done} / {total} MB · 剩余约 {eta}",
+    llama_prog_wait: "{done} / {total} MB",
+    llama_eta_sec: "{n} 秒",
+    llama_eta_min: "{m} 分 {s} 秒",
+    llama_cancel_note: "如果连接中断，可以再次点击重试。",
+    llama_done_title: "llama-server 已安装",
+    llama_done_desc: "现在可以在“模型”卡片中加载模型（点击“加载”按钮）。",
+    llama_fail: "安装失败：{msg}",
+    llama_busy: "已有安装正在进行。",
   },
 };
 let LANG = (() => {
@@ -1199,6 +1520,7 @@ function setLang(lang){
   applyI18n();
   setMode(state.mode, true);
   paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats();
+  paintLlamaCard(); if (state.llama.open) paintLlamaSheet();
   if (!el("stream").querySelector(".turn")) renderEmpty();
   if (!el("settings").hidden) openSettings();
   try { paintTermTabs(); } catch (e) {}
@@ -1206,7 +1528,8 @@ function setLang(lang){
 const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
-  update: {status: "idle", info: null}
+  update: {status: "idle", info: null},
+  llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0}
 };
 
 /* ------------------------------ utilitaires ------------------------------ */
@@ -2408,6 +2731,262 @@ async function updateAction(){
 }
 if (el("updateBtn")) el("updateBtn").onclick = updateAction;
 if (el("setCheckUpdate")) el("setCheckUpdate").onclick = updateAction;
+
+/* ----------------------- installation de llama-server -------------------- */
+function llamaMB(bytes){ return Math.round((bytes || 0) / 1048576); }
+function llamaEta(sec){
+  sec = Math.max(1, Math.round(sec));
+  if (sec >= 60) return t("llama_eta_min", {m: Math.floor(sec / 60), s: sec % 60});
+  return t("llama_eta_sec", {n: sec});
+}
+function paintLlamaCard(){
+  const s = state.llama.status || {};
+  const p = state.llama.progress || {};
+  const installed = !!(s.installed || p.installed);
+  const running = !!p.running;
+  const btn = el("llamaInstall"), hint = el("llamaHint"), dot = el("llamaDot");
+  if (!btn || !hint) return;
+  if (installed){
+    btn.hidden = true; btn.disabled = false;
+    dot.className = "ldot ok";
+    hint.textContent = t("llama_installed");
+  } else if (running){
+    btn.hidden = false; btn.disabled = true;
+    const pct = p.total_bytes ? Math.min(100, Math.round((p.done_bytes || 0) * 100 / p.total_bytes)) : 0;
+    dot.className = "ldot warn";
+    hint.textContent = t("llama_running", {pct});
+  } else {
+    btn.hidden = false; btn.disabled = false;
+    dot.className = "ldot warn";
+    hint.textContent = t("llama_absent");
+  }
+}
+async function loadLlama(){
+  try {
+    const data = await api("/api/llama", {cache: "no-store"});
+    if (data && !data.error){
+      state.llama.status = data;
+      state.llama.progress = data.progress || {};
+    }
+  } catch (err) {}
+  paintLlamaCard();
+  if (state.llama.open) paintLlamaSheet();
+}
+function llamaSelectCard(pkg, vendor){
+  const cards = Array.from(document.querySelectorAll(".ll-gpu"));
+  let chosen = null;
+  cards.forEach((card) => {
+    if (chosen) return;
+    if (pkg === "vulkan" && vendor) chosen = card.dataset.pkg === "vulkan" && card.dataset.vendor === vendor ? card : null;
+    else if (card.dataset.pkg === pkg) chosen = card;
+  });
+  if (!chosen) chosen = cards.find((c) => c.dataset.pkg === pkg) || cards[0] || null;
+  cards.forEach((card) => { card.querySelector("input").checked = card === chosen; });
+  state.llama.pkg = chosen ? chosen.dataset.pkg : "";
+}
+function llamaSetStep(step){
+  state.llama.step = step;
+  [1, 2, 3, 4].forEach((n) => { el("llamaS" + n).hidden = n !== step; });
+  el("llamaSub").textContent = t(["llama_step1", "llama_step2", "llama_step3", "llama_step4"][step - 1]);
+  const p = state.llama.progress || {};
+  const running = step === 3 && !!p.running;
+  el("llamaBack").hidden = step !== 2;
+  el("llamaCancel").hidden = step !== 3;
+  el("llamaCancel").textContent = running ? t("cancel") : t("close");
+  el("llamaOpenFolder").hidden = step !== 4;
+  el("llamaGo").hidden = (step === 3 && running) || step === 4;
+  el("llamaGo").textContent = step === 2 ? t("llama_download_btn")
+    : (step === 3 ? t("llama_retry") : t("llama_next"));
+  el("llamaNote").textContent = step === 1 ? t("llama_github_note")
+    : (step === 2 ? t("llama_no_admin") : (step === 3 ? t("llama_cancel_note") : ""));
+}
+function paintLlamaProgress(){
+  const p = state.llama.progress || {};
+  const total = p.total_bytes || 0, done = p.done_bytes || 0;
+  const pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0;
+  const pkg = p.package || state.llama.pkg || "";
+  const info = (state.llama.status.packages || []).find((x) => x.key === pkg) || {};
+  const stage = p.stage || "download";
+  el("llamaProgTitle").textContent = t("llama_dl_title", {name: info.label || pkg});
+  el("llamaBar").style.width = (stage === "download" ? pct : 100) + "%";
+  let detail = "";
+  if (stage === "download"){
+    const dt = (Date.now() - (state.llama.t0 || Date.now())) / 1000;
+    const db = done - (state.llama.b0 || 0);
+    if (p.running && dt > 1 && db > 0){
+      const eta = Math.max(0, (total - done) / (db / dt));
+      detail = t("llama_prog", {done: llamaMB(done), total: llamaMB(total), eta: llamaEta(eta)});
+    } else {
+      detail = t("llama_prog_wait", {done: llamaMB(done), total: llamaMB(total)});
+    }
+    el("llamaProgNum").textContent = pct + " %";
+  } else {
+    el("llamaProgNum").textContent = "";
+    if (stage === "extract") detail = t("llama_st_ex");
+    else if (stage === "verify") detail = t("llama_st_vf");
+  }
+  el("llamaProgDetail").textContent = detail;
+  el("llamaStateDl").className = "ll-step" + (stage === "download" ? "" : " off");
+  el("llamaStateEx").className = "ll-step" + ((stage === "extract" || stage === "verify" || stage === "done") ? "" : " off");
+  el("llamaStateVf").className = "ll-step" + ((stage === "verify" || stage === "done") ? "" : " off");
+  const err = el("llamaErr");
+  if (stage === "error"){
+    err.hidden = false;
+    err.textContent = t("llama_fail", {msg: p.error || ""});
+  } else {
+    err.hidden = true; err.textContent = "";
+  }
+}
+function paintLlamaSheet(){
+  if (!state.llama.open) return;
+  const step = state.llama.step || 1;
+  llamaSetStep(step);
+  if (step === 1){
+    const gpu = state.llama.gpu;
+    const auto = el("llamaAuto");
+    if (gpu){
+      auto.hidden = false;
+      const names = gpu.names || [];
+      if (names.length){
+        el("llamaAutoText").textContent = t("llama_detected", {gpu: names.join(", ")});
+        auto.querySelector(".tag").hidden = false;
+      } else {
+        el("llamaAutoText").textContent = t("llama_detected_none");
+        auto.querySelector(".tag").hidden = true;
+      }
+    }
+    document.querySelectorAll(".ll-gpu").forEach((card) => {
+      card.classList.toggle("on", card.querySelector("input").checked);
+    });
+    el("llamaGpuNote").textContent = state.llama.pkg === "cuda" ? t("llama_note_cuda") : "";
+    el("llamaGo").disabled = !state.llama.pkg;
+  } else if (step === 2){
+    const pkg = state.llama.pkg || "cpu";
+    const info = (state.llama.status.packages || []).find((x) => x.key === pkg) || {};
+    el("llamaSummary").innerHTML =
+      "<b>" + esc(t("llama_sum_card")) + "</b><span>" + esc(info.label || pkg) + "</span>" +
+      "<b>" + esc(t("llama_sum_file")) + "</b><code>" + esc(info.file || "") + "</code>" +
+      "<b>" + esc(t("llama_sum_size")) + "</b><span>" + esc(t("llama_sum_size_" + pkg)) + "</span>" +
+      "<b>" + esc(t("llama_sum_dest")) + "</b><code>" + esc(state.llama.status.folder || "") + "</code>" +
+      "<b>" + esc(t("llama_sum_time")) + "</b><span>" + esc(t("llama_time_val")) + "</span>";
+    el("llamaGo").disabled = false;
+  } else if (step === 3){
+    paintLlamaProgress();
+  }
+}
+function closeLlamaSheet(){
+  state.llama.open = false;
+  el("llamaSheet").hidden = true;
+}
+async function openLlamaSheet(){
+  state.llama.open = true;
+  el("llamaSheet").hidden = false;
+  try {
+    const c = await api("/api/llama", {cache: "no-store"});
+    if (c && !c.error){ state.llama.status = c; state.llama.progress = c.progress || {}; }
+  } catch (err) {}
+  const p = state.llama.progress || {};
+  if (p.running){
+    state.llama.pkg = p.package || state.llama.pkg;
+    state.llama.t0 = Date.now(); state.llama.b0 = p.done_bytes || 0;
+    llamaSetStep(3); paintLlamaSheet(); pollLlama();
+    return;
+  }
+  if (p.installed && p.stage === "done"){ llamaSetStep(4); paintLlamaSheet(); return; }
+  state.llama.step = 1;
+  llamaSetStep(1);
+  paintLlamaSheet();
+  if (!state.llama.gpu){
+    try { state.llama.gpu = await api("/api/llama/gpu", {cache: "no-store"}); }
+    catch (err) { state.llama.gpu = {names: [], vendor: "", recommended: "cpu"}; }
+  }
+  if (!state.llama.pkg){
+    const gpu = state.llama.gpu || {};
+    llamaSelectCard(gpu.recommended || "cpu", gpu.vendor || "");
+  }
+  if (state.llama.open && state.llama.step === 1) paintLlamaSheet();
+}
+function pollLlama(){
+  clearTimeout(state.llama.timer);
+  state.llama.timer = setTimeout(async () => {
+    let p = null;
+    try { p = await api("/api/llama/progress", {cache: "no-store"}); }
+    catch (err) { p = state.llama.progress; }
+    p = p || {};
+    state.llama.progress = p;
+    if (p.installed) state.llama.status.installed = true;
+    paintLlamaCard();
+    if (p.running){
+      if (state.llama.open && state.llama.step === 3) paintLlamaSheet();
+      pollLlama();
+      return;
+    }
+    clearTimeout(state.llama.timer);
+    if (p.stage === "done"){
+      state.llama.status.installed = true;
+      if (state.llama.open){ llamaSetStep(4); paintLlamaSheet(); }
+      paintLlamaCard();
+      toast(t("llama_done_title"));
+      loadStatus().catch(() => {});
+    } else if (p.stage === "error"){
+      if (state.llama.open){ llamaSetStep(3); paintLlamaSheet(); }
+      toast(t("llama_fail", {msg: p.error || ""}), true);
+    } else if (p.stage === "cancelled"){
+      if (state.llama.open) closeLlamaSheet();
+      paintLlamaCard();
+    }
+  }, 600);
+}
+async function llamaStart(pkg){
+  pkg = pkg || state.llama.pkg;
+  if (!pkg) return;
+  try {
+    const data = await api("/api/llama/install", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({package: pkg})});
+    if (data.error){ toast(data.error, true); return; }
+    state.llama.pkg = pkg;
+    state.llama.progress = data.progress || {};
+    state.llama.t0 = Date.now(); state.llama.b0 = state.llama.progress.done_bytes || 0;
+    llamaSetStep(3); paintLlamaSheet();
+    paintLlamaCard();
+    pollLlama();
+  } catch (err) {
+    toast(t("llama_fail", {msg: err.message}), true);
+  }
+}
+el("llamaInstall").onclick = openLlamaSheet;
+el("llamaClose").onclick = closeLlamaSheet;
+el("llamaSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("llamaSheet")) closeLlamaSheet();
+});
+el("llamaGo").onclick = () => {
+  if (state.llama.step === 1){
+    if (!state.llama.pkg){ toast(t("llama_busy"), true); return; }
+    state.llama.step = 2;
+    paintLlamaSheet();
+  } else if (state.llama.step === 2){
+    llamaStart(state.llama.pkg);
+  } else if (state.llama.step === 3){
+    llamaStart(state.llama.pkg);
+  }
+};
+el("llamaBack").onclick = () => { state.llama.step = 1; paintLlamaSheet(); };
+el("llamaCancel").onclick = async () => {
+  const p = state.llama.progress || {};
+  if (state.llama.step === 3 && p.running){
+    try {
+      await api("/api/llama/cancel", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    } catch (err) { toast(t("llama_fail", {msg: err.message}), true); }
+  } else closeLlamaSheet();
+};
+el("llamaOpenFolder").onclick = () => openFolder("app");
+document.querySelectorAll(".ll-gpu input").forEach((input) => {
+  input.addEventListener("change", () => {
+    const card = input.closest(".ll-gpu");
+    state.llama.pkg = card ? card.dataset.pkg : input.value;
+    paintLlamaSheet();
+  });
+});
 el("donateLink").onclick = async (event) => {
   event.preventDefault();
   try {
@@ -2475,6 +3054,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault(); showTerm(!termState.open);
   }
   if (event.key === "Escape" && !el("settings").hidden) closeSettings();
+  if (event.key === "Escape" && !el("llamaSheet").hidden) closeLlamaSheet();
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");
@@ -2498,6 +3078,7 @@ document.addEventListener("click", (event) => {
   autoGrow(); syncSend();
   checkUpdate(false);
   paintUpdate();
+  loadLlama();
   setInterval(() => { if (!state.streaming) loadStatus(); }, 6000);
   el("input").focus();
 })();
