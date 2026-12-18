@@ -438,6 +438,25 @@
   .prow small{display:block;font-size:11px;color:var(--muted);line-height:1.4}
   .prow input{flex:1;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line2);
     border-radius:8px;padding:7px 9px;font:inherit;font-size:12px;font-family:var(--mono)}
+  .sp-stack{display:block;padding:12px 0 4px;border-top:1px solid var(--line);margin-top:4px}
+  .sp-stack b{display:block;font-size:12.5px;font-weight:500}
+  .sp-stack small{display:block;font-size:11px;color:var(--muted);line-height:1.45;margin-top:2px;max-width:430px}
+  .sp-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+  .sp-seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--panel2);flex:0 0 auto}
+  .sp-seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;padding:6px 11px;cursor:pointer}
+  .sp-seg button.on{background:#173d2d;color:#c9f4e1}
+  .sp-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .sp-chip{font-size:11px;color:#cfd4d5;background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:4px 10px;cursor:pointer}
+  .sp-chip:hover{border-color:var(--accent-dim);color:#c9f4e1}
+  .sp-box{margin-top:10px;border:1px solid var(--line2);border-radius:10px;background:#0d0e0f;overflow:hidden}
+  .sp-box:focus-within{border-color:var(--accent-dim)}
+  .sp-box textarea{display:block;width:100%;min-height:96px;resize:vertical;border:0;outline:0;background:transparent;color:var(--text);font:12.3px/1.55 "Segoe UI",system-ui,sans-serif;padding:11px 12px}
+  .sp-box textarea::placeholder{color:var(--dim)}
+  .sp-foot{display:flex;align-items:center;gap:8px;padding:7px 10px;border-top:1px solid var(--line);background:var(--panel2)}
+  .sp-count{font-family:var(--mono);font-size:10px;color:var(--dim)}
+  .sp-foot .mini:disabled{opacity:.45;cursor:default}
+  .sp-hint{font-size:10.5px;color:var(--dim);margin-top:8px;line-height:1.45}
+  .sp-warn{font-size:10.5px;color:var(--warn);margin-top:7px;line-height:1.4}
   .dl-file{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line2);border-radius:9px;
     background:#0e1011;padding:8px 10px;cursor:pointer}
   .dl-file:hover{border-color:#3b4143}
@@ -712,6 +731,33 @@
           <div><b data-i18n="autoload">Load the model at startup</b>
             <small data-i18n="autoload_desc">Uncheck to open the app without using the GPU.</small></div>
           <input type="checkbox" id="setAutoload">
+        </div>
+        <div class="sp-stack">
+          <div class="sp-head">
+            <div><b data-i18n="sysprompt_label">AI role (system prompt)</b>
+              <small data-i18n="sysprompt_desc">Describe the role, tone or personality of your AI. Leave empty for the default behaviour.</small></div>
+            <div class="sp-seg" id="spMode">
+              <button type="button" data-mode="add" class="on" data-i18n="sysprompt_add">Add to the role</button>
+              <button type="button" data-mode="replace" data-i18n="sysprompt_replace">Replace the role</button>
+            </div>
+          </div>
+          <div class="sp-chips" id="spPresets">
+            <span class="sp-chip" data-sp-preset="teacher" data-i18n="sp_preset_teacher">Patient teacher</span>
+            <span class="sp-chip" data-sp-preset="engineer" data-i18n="sp_preset_engineer">Senior engineer</span>
+            <span class="sp-chip" data-sp-preset="direct" data-i18n="sp_preset_direct">Direct and frank</span>
+            <span class="sp-chip" data-sp-preset="writer" data-i18n="sp_preset_writer">Creative writer</span>
+          </div>
+          <div class="sp-box">
+            <textarea id="setSysPrompt" spellcheck="true" data-i18n-placeholder="sysprompt_ph" placeholder="E.g.: You are a patient teacher. You explain step by step with simple examples…"></textarea>
+            <div class="sp-foot">
+              <span class="sp-count" id="spCount"></span>
+              <span class="grow"></span>
+              <button class="mini" type="button" id="spClear" data-i18n="sysprompt_clear">Clear</button>
+              <button class="mini" type="button" id="spDefault" data-i18n="sysprompt_default">Back to default profile</button>
+            </div>
+          </div>
+          <div class="sp-warn" id="spWarn" hidden data-i18n="sysprompt_replace_warn">Replace mode: your text becomes the whole system message.</div>
+          <div class="sp-hint" data-i18n="sysprompt_hint">Saved in studio\data\settings.json (key system_prompt).</div>
         </div>
       </section>
 
@@ -1305,6 +1351,20 @@ const I18N = {
     portable_error: "Could not save the folders: {msg}",
     portable_pick_title: "Choose a folder",
     portable_note: "These folders are saved next to the exe in DebridAI-Portable.json. The portable version remembers them on every launch.",
+    sysprompt_label: "AI role (system prompt)",
+    sysprompt_desc: "Describe the role, tone or personality of your AI. Leave empty for the default behaviour. The built-in rules (web sources, markdown, language) still apply.",
+    sysprompt_add: "Add to the role", sysprompt_replace: "Replace the role",
+    sysprompt_ph: "E.g.: You are a patient teacher. You explain step by step with simple examples…",
+    sysprompt_clear: "Clear", sysprompt_default: "Back to default profile",
+    sysprompt_saved: "Default profile restored", sysprompt_count: "{n} characters",
+    sysprompt_replace_warn: "Replace mode: your text becomes the whole system message. The built-in rules (sources, markdown) are no longer sent.",
+    sysprompt_hint: "Saved in studio\\data\\settings.json (key system_prompt). Takes effect at the next answer, no model reload. In Code mode, your text only sets the tone of the final answer: the agent keeps its JSON actions.",
+    sp_preset_teacher: "Patient teacher", sp_preset_engineer: "Senior engineer",
+    sp_preset_direct: "Direct and frank", sp_preset_writer: "Creative writer",
+    sp_text_teacher: "You are a patient teacher. You explain step by step, with a simple example before each difficult idea.",
+    sp_text_engineer: "You are a senior software engineer. You answer briefly, with ready-to-use code and the pitfalls to avoid.",
+    sp_text_direct: "You are a direct and frank assistant. No pleasantries, no fluff: the useful answer first.",
+    sp_text_writer: "You are a creative writer. You take care of the style, images and rhythm of your texts.",
     dl_suggest_bonsai_t: "Ternary-Bonsai 2.5 27B — uncensored",
     dl_suggest_bonsai_d: "Compact 27B model for recent graphics cards. Its quantization files are small (6 to 8 GB), and it comes with a vision file (mmproj).",
     dl_suggest_qwen4_t: "Qwen4 35B-A3B — uncensored (mixture of experts)",
@@ -1596,6 +1656,20 @@ const I18N = {
     portable_error: "Impossible d'enregistrer les dossiers : {msg}",
     portable_pick_title: "Choisissez un dossier",
     portable_note: "Ces dossiers sont enregistrés à côté de l'exe dans DebridAI-Portable.json. La version portable s'en souvient à chaque lancement.",
+    sysprompt_label: "Rôle de l'IA (prompt système)",
+    sysprompt_desc: "Décris le rôle, le ton ou la personnalité de ton IA. Laisse vide pour le comportement par défaut. Les règles internes (sources web, markdown, langue) restent appliquées.",
+    sysprompt_add: "Ajouter au rôle", sysprompt_replace: "Remplacer le rôle",
+    sysprompt_ph: "Ex. : Tu es un professeur patient. Tu expliques pas à pas, avec des exemples simples…",
+    sysprompt_clear: "Vider", sysprompt_default: "Revenir au profil par défaut",
+    sysprompt_saved: "Profil par défaut rétabli", sysprompt_count: "{n} caractères",
+    sysprompt_replace_warn: "Mode remplacer : ton texte devient tout le message système. Les règles internes (sources, markdown) ne sont plus envoyées.",
+    sysprompt_hint: "Enregistré dans studio\\data\\settings.json (clé system_prompt). Effet à la prochaine réponse, sans recharger le modèle. En mode Code, ton texte règle seulement le ton de la réponse finale : l'agent garde ses actions JSON.",
+    sp_preset_teacher: "Professeur patient", sp_preset_engineer: "Ingénieur senior",
+    sp_preset_direct: "Direct et franc", sp_preset_writer: "Écrivain créatif",
+    sp_text_teacher: "Tu es un professeur patient. Tu expliques pas à pas, avec un exemple simple avant chaque notion difficile.",
+    sp_text_engineer: "Tu es un ingénieur logiciel senior. Tu réponds court, avec du code prêt à l'emploi et les pièges à éviter.",
+    sp_text_direct: "Tu es un assistant direct et franc. Pas de formules de politesse, pas de blabla : la réponse utile d'abord.",
+    sp_text_writer: "Tu es un écrivain créatif. Tu soignes le style, les images et le rythme de tes textes.",
     dl_suggest_bonsai_t: "Ternary-Bonsai 2.5 27B — sans filtre",
     dl_suggest_bonsai_d: "Modèle 27B compact pour cartes graphiques récentes. Ses versions quantifiées sont petites (6 à 8 Go), et il a un fichier vision (mmproj).",
     dl_suggest_qwen4_t: "Qwen4 35B-A3B — sans filtre (mélange d'experts)",
@@ -1887,6 +1961,20 @@ const I18N = {
     portable_error: "No se pudieron guardar las carpetas: {msg}",
     portable_pick_title: "Elige una carpeta",
     portable_note: "Estas carpetas se guardan junto al exe en DebridAI-Portable.json. La versión portable las recuerda en cada inicio.",
+    sysprompt_label: "Rol de la IA (prompt del sistema)",
+    sysprompt_desc: "Describe el rol, el tono o la personalidad de tu IA. Déjalo vacío para el comportamiento por defecto. Las reglas internas (fuentes web, markdown, idioma) siguen aplicándose.",
+    sysprompt_add: "Añadir al rol", sysprompt_replace: "Reemplazar el rol",
+    sysprompt_ph: "Ej.: Eres un profesor paciente. Explicas paso a paso, con ejemplos sencillos…",
+    sysprompt_clear: "Vaciar", sysprompt_default: "Volver al perfil por defecto",
+    sysprompt_saved: "Perfil por defecto restaurado", sysprompt_count: "{n} caracteres",
+    sysprompt_replace_warn: "Modo reemplazar: tu texto se convierte en todo el mensaje del sistema. Las reglas internas (fuentes, markdown) ya no se envían.",
+    sysprompt_hint: "Guardado en studio\\data\\settings.json (clave system_prompt). Se aplica en la siguiente respuesta, sin recargar el modelo. En modo Código, tu texto solo fija el tono de la respuesta final: el agente conserva sus acciones JSON.",
+    sp_preset_teacher: "Profesor paciente", sp_preset_engineer: "Ingeniero senior",
+    sp_preset_direct: "Directo y franco", sp_preset_writer: "Escritor creativo",
+    sp_text_teacher: "Eres un profesor paciente. Explicas paso a paso, con un ejemplo sencillo antes de cada idea difícil.",
+    sp_text_engineer: "Eres un ingeniero de software senior. Respondes breve, con código listo para usar y los errores a evitar.",
+    sp_text_direct: "Eres un asistente directo y franco. Sin cortesías ni rodeos: primero la respuesta útil.",
+    sp_text_writer: "Eres un escritor creativo. Cuidas el estilo, las imágenes y el ritmo de tus textos.",
     dl_suggest_bonsai_t: "Ternary-Bonsai 2.5 27B — sin filtro",
     dl_suggest_bonsai_d: "Modelo 27B compacto para tarjetas gráficas recientes. Sus cuantizaciones son pequeñas (6 a 8 GB) e incluye un archivo de visión (mmproj).",
     dl_suggest_qwen4_t: "Qwen4 35B-A3B — sin filtro (mezcla de expertos)",
@@ -2178,6 +2266,20 @@ const I18N = {
     portable_error: "无法保存文件夹：{msg}",
     portable_pick_title: "选择文件夹",
     portable_note: "这些文件夹保存在 exe 旁的 DebridAI-Portable.json 中。便携版每次启动都会记住它们。",
+    sysprompt_label: "AI 角色（系统提示词）",
+    sysprompt_desc: "描述 AI 的角色、语气或性格。留空则使用默认行为。内置规则（网页来源、Markdown、语言）仍然生效。",
+    sysprompt_add: "添加到角色", sysprompt_replace: "替换角色",
+    sysprompt_ph: "例如：你是一位耐心的老师。你会用简单的例子逐步讲解……",
+    sysprompt_clear: "清空", sysprompt_default: "恢复默认配置",
+    sysprompt_saved: "已恢复默认配置", sysprompt_count: "{n} 个字符",
+    sysprompt_replace_warn: "替换模式：你的文字将成为整个系统消息，内置规则（来源、Markdown）不再发送。",
+    sysprompt_hint: "保存在 studio\\data\\settings.json（键 system_prompt）。下一次回答即生效，无需重新加载模型。在代码模式下，你的文字只决定最终回答的语气：代理仍保持 JSON 动作。",
+    sp_preset_teacher: "耐心的老师", sp_preset_engineer: "资深工程师",
+    sp_preset_direct: "直接坦率", sp_preset_writer: "创意作家",
+    sp_text_teacher: "你是一位耐心的老师。你会逐步讲解，在每个难点前先给出简单的例子。",
+    sp_text_engineer: "你是一位资深软件工程师。你回答简短，给出可直接使用的代码和需要避免的陷阱。",
+    sp_text_direct: "你是一个直接坦率的助手。不讲客套，不废话：先给有用的答案。",
+    sp_text_writer: "你是一位创意作家。你注重文风、意象和行文的节奏。",
     dl_suggest_bonsai_t: "Ternary-Bonsai 2.5 27B — 无审查",
     dl_suggest_bonsai_d: "适合较新显卡的紧凑 27B 模型。量化文件较小（6–8 GB），并附带视觉文件（mmproj）。",
     dl_suggest_qwen4_t: "Qwen4 35B-A3B — 无审查（混合专家）",
@@ -2297,7 +2399,7 @@ const state = {
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
-  profile: {data: null}, firstSuggest: null, portable: null,
+  profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
   updateJob: null,
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false,
@@ -3156,6 +3258,9 @@ async function openSettings(){
     el("setNcmoe").value = values.qwen4_ncmoe;
     el("setEffort").value = values.reasoning_effort;
     el("setAutoload").checked = !!values.autoload;
+    el("setSysPrompt").value = values.system_prompt || "";
+    state.spMode = values.system_prompt_mode === "replace" ? "replace" : "add";
+    paintSysPrompt();
     paintEngines(data.choices.engines, values.engines);
     paintCustomEngines(values.custom_engines);
     el("setRedditId").value = values.reddit_client_id || "";
@@ -3241,6 +3346,8 @@ async function saveSettings(){
     stt_lang: el("setSttLang").value,
     stt_silence: Number(el("setSilence").value),
     stt_autosend: el("setAutosend").checked,
+    system_prompt: el("setSysPrompt").value.trim(),
+    system_prompt_mode: state.spMode === "replace" ? "replace" : "add",
     allow_run: el("setAllowRun").checked,
     model: el("setModel").value,
   };
@@ -4470,6 +4577,50 @@ el("redditTest").onclick = async () => {
 el("setClose").onclick = closeSettings;
 el("setCancel").onclick = closeSettings;
 el("setSave").onclick = saveSettings;
+function paintSysPrompt(){
+  const ta = el("setSysPrompt");
+  if (!ta) return;
+  const count = ta.value.length;
+  el("spCount").textContent = t("sysprompt_count", {n: count});
+  el("spClear").disabled = count === 0;
+  el("spDefault").disabled = count === 0 && state.spMode === "add";
+  el("spWarn").hidden = !(state.spMode === "replace" && count > 0);
+  document.querySelectorAll("#spMode button").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.mode === state.spMode);
+  });
+}
+el("setSysPrompt").addEventListener("input", paintSysPrompt);
+document.querySelectorAll("#spMode button").forEach((btn) => {
+  btn.onclick = () => {
+    state.spMode = btn.dataset.mode === "replace" ? "replace" : "add";
+    paintSysPrompt();
+  };
+});
+el("spPresets").addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-sp-preset]");
+  if (!chip) return;
+  el("setSysPrompt").value = t("sp_text_" + chip.dataset.spPreset);
+  paintSysPrompt();
+  el("setSysPrompt").focus();
+});
+el("spClear").onclick = () => {
+  el("setSysPrompt").value = "";
+  paintSysPrompt();
+  el("setSysPrompt").focus();
+};
+el("spDefault").onclick = async () => {
+  el("setSysPrompt").value = "";
+  state.spMode = "add";
+  paintSysPrompt();
+  try {
+    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({system_prompt: "", system_prompt_mode: "add"})});
+    if (data.error) { toast(data.error, true); return; }
+    toast(t("sysprompt_saved"));
+  } catch (err) {
+    toast(t("save_settings_error", {msg: err.message}), true);
+  }
+};
 el("runBench").onclick = runBenchmark;
 el("settings").addEventListener("mousedown", (event) => {
   if (event.target === el("settings")) closeSettings();

@@ -90,7 +90,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.19"
+APP_VERSION = "1.0.20"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -153,6 +153,11 @@ MAX_SOURCES = 8
 
 STT_MODEL = os.environ.get("DEBRIDAI_STT_MODEL", "small")
 STT_LANG = os.environ.get("DEBRIDAI_STT_LANG", "fr")
+# Role de l'IA defini par l'utilisateur (prompt systeme). Vide = comportement par defaut.
+# Mode "add" : remplace la phrase de role, garde les regles internes.
+# Mode "replace" : le texte utilisateur devient tout le message systeme.
+SYSTEM_PROMPT = ""
+SYSTEM_PROMPT_MODE = "add"
 # Arret automatique de la dictee apres N secondes sans parole (0 = desactive).
 STT_SILENCE = float(os.environ.get("DEBRIDAI_STT_SILENCE", "2"))
 # Envoyer le message automatiquement des que la dictee est transcrite.
@@ -1054,6 +1059,8 @@ SETTING_DEFAULTS = {
     "stt_lang": STT_LANG,
     "stt_silence": STT_SILENCE,
     "stt_autosend": STT_AUTOSEND,
+    "system_prompt": "",
+    "system_prompt_mode": "add",
     "qwen4_ncmoe": int(os.environ.get("DEBRIDAI_QWEN4_NCMOE", "28")),
     "reasoning_effort": os.environ.get("DEBRIDAI_REASONING_EFFORT", "medium"),
     "custom_engines": [],
@@ -1130,6 +1137,13 @@ def clean_settings(patch):
         if effort not in ("low", "medium", "high"):
             return None, "Effort de raisonnement inconnu."
         clean["reasoning_effort"] = effort
+    if "system_prompt" in patch:
+        clean["system_prompt"] = str(patch["system_prompt"] or "").strip()[:6000]
+    if "system_prompt_mode" in patch:
+        prompt_mode = str(patch["system_prompt_mode"] or "add").strip().lower()
+        if prompt_mode not in ("add", "replace"):
+            return None, "Mode de prompt systeme inconnu."
+        clean["system_prompt_mode"] = prompt_mode
     if "custom_engines" in patch:
         raw = patch["custom_engines"] if isinstance(patch["custom_engines"], list) else []
         specs, seen = [], set(ENGINES)
@@ -1190,6 +1204,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
+    global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
     NGL = str(int(values["ngl"]))
@@ -1213,6 +1228,8 @@ def apply_settings(values=None):
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
     STT_AUTOSEND = bool(values["stt_autosend"])
+    SYSTEM_PROMPT = str(values.get("system_prompt") or "").strip()
+    SYSTEM_PROMPT_MODE = "replace" if values.get("system_prompt_mode") == "replace" else "add"
     DEFAULT_ENGINES = list(values["engines"])
     return values
 
@@ -3188,6 +3205,24 @@ Tu reponds dans la langue de l'utilisateur (anglais par defaut), en markdown, de
 - Ne commente pas la qualite des sources ni les classements eux-memes, sauf si on te le demande.
 - Jamais de tableau sans ligne d'en-tetes : utilise une liste a la place."""
 
+
+def chat_system_prompt():
+    """Message systeme du mode Chat, avec le role choisi par l'utilisateur."""
+    text = (SYSTEM_PROMPT or "").strip()
+    if not text:
+        return CHAT_SYSTEM
+    if SYSTEM_PROMPT_MODE == "replace":
+        return text
+    first, _, rest = CHAT_SYSTEM.partition("\n")
+    match = re.match(r"Tu es\s+(.+)$", text)
+    if match and "\n" not in text:
+        role = (f"Tu es {match.group(1)} Tu travailles dans le cadre de DebridAI, "
+                "sur l'ordinateur de l'utilisateur.")
+    else:
+        role = text
+    return role + (("\n" + rest) if rest else "")
+
+
 QUERY_SYSTEM = """Tu prepares une recherche web. Reponds uniquement par un objet JSON :
 {"queries": ["requete 1", "requete 2"]}
 1 a 3 requetes courtes, precises, ecrites comme dans Google. Aucun autre texte."""
@@ -3520,7 +3555,7 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
     if attached:
         user_content = (user_content + "\n\n" + attached).strip()
 
-    messages = [{"role": "system", "content": CHAT_SYSTEM}] + history + \
+    messages = [{"role": "system", "content": chat_system_prompt()}] + history + \
                [user_message(user_content, images or [])]
     step = emit_step(emit, "Redaction de la reponse", "write")
     emit("answer_start")
@@ -3546,6 +3581,9 @@ def work_state(question, transcript, remaining, ws):
     except Exception as exc:
         lines.append(f"(illisible : {exc})")
     lines += ["", "DEMANDE DE L'UTILISATEUR :", question]
+    if (SYSTEM_PROMPT or "").strip():
+        lines += ["", "ROLE ET TON DEMANDES PAR L'UTILISATEUR (pour le champ answer de final) :",
+                  SYSTEM_PROMPT.strip()]
     if transcript:
         lines += ["", "CE QUE TU AS DEJA FAIT :"] + transcript
     lines += ["", f"ACTIONS RESTANTES : {remaining}. Decide. Reponds en JSON."]
