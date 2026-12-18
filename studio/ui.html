@@ -776,6 +776,32 @@
   </div>
 </div>
 
+<div class="sheet" id="updateSheet" hidden>
+  <div class="sheet-box" style="width:min(560px,100%)" role="dialog" aria-modal="true" data-i18n-aria="update_install_title" aria-label="Update DebridAI">
+    <div class="sheet-h">
+      <div><b data-i18n="update_install_title">Update DebridAI</b><span id="updSub"></span></div>
+      <button class="sheet-x" id="updClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div id="updIntro">
+        <p class="hint" data-i18n="update_install_desc" style="margin:10px 0 6px;line-height:1.5">DebridAI downloads the installer from GitHub, closes itself, installs the new version and reopens.</p>
+        <div class="hint" id="updSize"></div>
+      </div>
+      <div id="updProg" hidden style="padding-top:4px">
+        <div class="ll-prog-top"><b id="updProgTitle"></b><span id="updProgNum"></span></div>
+        <div class="ll-bar"><i id="updBar"></i></div>
+        <div class="ll-prog-d" id="updProgDetail"></div>
+        <div class="ll-err" id="updErr" hidden></div>
+      </div>
+    </div>
+    <div class="sheet-f">
+      <span class="sheet-note" data-i18n="update_install_note">Your chats and settings are kept.</span>
+      <button class="mini" id="updPage" data-i18n="update_install_page">Open GitHub page</button>
+      <button class="mini pri" id="updGo" data-i18n="update_install_btn">Download and install</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const el = (id) => document.getElementById(id);
 
@@ -959,6 +985,17 @@ const I18N = {
     llama_done_desc: "You can now load a model in the Model card (Load button).",
     llama_fail: "Installation failed: {msg}",
     llama_busy: "An installation is already running.",
+    update_install_title: "Update DebridAI",
+    update_install_sub: "Version {current} → v{latest}",
+    update_install_desc: "DebridAI downloads the installer from GitHub, closes itself, installs the new version and reopens.",
+    update_install_size: "Installer size: ≈ {mb} MB",
+    update_install_btn: "Download and install",
+    update_install_page: "Open GitHub page",
+    update_dl_title: "Downloading the update…",
+    update_launch_title: "Installing the update",
+    update_launch: "Starting the installer… DebridAI will close and reopen by itself.",
+    update_install_fail: "Update failed: {msg}",
+    update_install_note: "Your chats and settings are kept.",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -1136,6 +1173,17 @@ const I18N = {
     llama_done_desc: "Tu peux maintenant charger un modèle dans la carte Modèle (bouton « Charger »).",
     llama_fail: "Échec de l'installation : {msg}",
     llama_busy: "Une installation est déjà en cours.",
+    update_install_title: "Mettre à jour DebridAI",
+    update_install_sub: "Version {current} → v{latest}",
+    update_install_desc: "DebridAI télécharge l'installateur depuis GitHub, se ferme, installe la nouvelle version puis se rouvre.",
+    update_install_size: "Taille de l'installateur : ≈ {mb} Mo",
+    update_install_btn: "Télécharger et installer",
+    update_install_page: "Ouvrir la page GitHub",
+    update_dl_title: "Téléchargement de la mise à jour…",
+    update_launch_title: "Installation de la mise à jour",
+    update_launch: "Lancement de l'installateur… DebridAI va se fermer puis se rouvrir tout seul.",
+    update_install_fail: "Échec de la mise à jour : {msg}",
+    update_install_note: "Tes conversations et réglages sont conservés.",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -1313,6 +1361,17 @@ const I18N = {
     llama_done_desc: "Ya puedes cargar un modelo en la tarjeta Modelo (botón «Cargar»).",
     llama_fail: "Fallo de instalación: {msg}",
     llama_busy: "Ya hay una instalación en curso.",
+    update_install_title: "Actualizar DebridAI",
+    update_install_sub: "Versión {current} → v{latest}",
+    update_install_desc: "DebridAI descarga el instalador desde GitHub, se cierra, instala la nueva versión y se vuelve a abrir.",
+    update_install_size: "Tamaño del instalador: ≈ {mb} MB",
+    update_install_btn: "Descargar e instalar",
+    update_install_page: "Abrir página de GitHub",
+    update_dl_title: "Descargando la actualización…",
+    update_launch_title: "Instalando la actualización",
+    update_launch: "Iniciando el instalador… DebridAI se cerrará y se abrirá solo.",
+    update_install_fail: "Fallo de la actualización: {msg}",
+    update_install_note: "Tus conversaciones y ajustes se conservan.",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -1490,6 +1549,17 @@ const I18N = {
     llama_done_desc: "现在可以在“模型”卡片中加载模型（点击“加载”按钮）。",
     llama_fail: "安装失败：{msg}",
     llama_busy: "已有安装正在进行。",
+    update_install_title: "更新 DebridAI",
+    update_install_sub: "版本 {current} → v{latest}",
+    update_install_desc: "DebridAI 会从 GitHub 下载安装程序，关闭自身，安装新版本后重新打开。",
+    update_install_size: "安装程序大小：≈ {mb} MB",
+    update_install_btn: "下载并安装",
+    update_install_page: "打开 GitHub 页面",
+    update_dl_title: "正在下载更新…",
+    update_launch_title: "正在安装更新",
+    update_launch: "正在启动安装程序… DebridAI 会自动关闭并重新打开。",
+    update_install_fail: "更新失败：{msg}",
+    update_install_note: "你的对话和设置会保留。",
   },
 };
 let LANG = (() => {
@@ -1529,7 +1599,8 @@ const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   update: {status: "idle", info: null},
-  llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0}
+  llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
+  updateJob: null
 };
 
 /* ------------------------------ utilitaires ------------------------------ */
@@ -2717,18 +2788,116 @@ async function checkUpdate(manual){
   }
   paintUpdate();
 }
+async function updatePageOpen(){
+  const url = (state.update.info && state.update.info.url) || "https://github.com/Verolelb/DebridAI/releases/latest";
+  try {
+    await api("/api/update/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  } catch (err) {
+    window.open(url, "_blank", "noopener");
+  }
+}
 async function updateAction(){
   if (state.update.status === "available"){
-    const url = state.update.info.url || "https://github.com/Verolelb/DebridAI/releases/latest";
-    try {
-      await api("/api/update/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-    } catch (err) {
-      window.open(url, "_blank", "noopener");
-    }
+    openUpdateSheet();
     return;
   }
   await checkUpdate(true);
 }
+function openUpdateSheet(){
+  state.updateJob = {view: "intro", progress: null, timer: null, t0: 0, b0: 0};
+  el("updateSheet").hidden = false;
+  paintUpdateSheet();
+}
+function closeUpdateSheet(){
+  if (state.updateJob && state.updateJob.timer) clearTimeout(state.updateJob.timer);
+  el("updateSheet").hidden = true;
+}
+function paintUpdateSheet(){
+  const job = state.updateJob || {};
+  const info = (state.update && state.update.info) || {};
+  el("updSub").textContent = t("update_install_sub", {current: info.current || "", latest: info.latest || ""});
+  const p = job.progress || {};
+  const stage = p.stage || "download";
+  const failed = stage === "error";
+  const intro = job.view === "intro";
+  el("updIntro").hidden = !(intro || failed);
+  el("updProg").hidden = intro;
+  el("updPage").hidden = !(intro || failed);
+  el("updGo").hidden = !(intro || failed);
+  if (intro){
+    const asset = (info.assets || []).find((a) => /^DebridAI-Setup-/.test(a.name || ""));
+    el("updSize").textContent = asset && asset.size ? t("update_install_size", {mb: llamaMB(asset.size)}) : "";
+    return;
+  }
+  const total = p.total_bytes || 0, done = p.done_bytes || 0;
+  const pct = total ? Math.min(100, Math.round(done * 100 / total)) : 0;
+  let title = t("update_dl_title"), detail = "", num = "";
+  if (stage === "download"){
+    const dt = (Date.now() - (job.t0 || Date.now())) / 1000;
+    const db = done - (job.b0 || 0);
+    if (p.running && dt > 1 && db > 0){
+      detail = t("llama_prog", {done: llamaMB(done), total: llamaMB(total), eta: llamaEta(Math.max(0, (total - done) / (db / dt)))});
+    } else {
+      detail = t("llama_prog_wait", {done: llamaMB(done), total: llamaMB(total)});
+    }
+    num = pct + " %";
+  } else if (stage === "launch" || stage === "launched"){
+    title = t("update_launch_title");
+    detail = t("update_launch");
+  } else if (stage === "error"){
+    title = "";
+  }
+  el("updProgTitle").textContent = title;
+  el("updProgNum").textContent = num;
+  el("updBar").style.width = (stage === "download" ? pct : 100) + "%";
+  el("updProgDetail").textContent = detail;
+  const err = el("updErr");
+  if (failed){
+    err.hidden = false;
+    err.textContent = t("update_install_fail", {msg: p.error || ""});
+  } else {
+    err.hidden = true; err.textContent = "";
+  }
+}
+function pollUpdate(){
+  if (!state.updateJob) return;
+  clearTimeout(state.updateJob.timer);
+  state.updateJob.timer = setTimeout(async () => {
+    let p = null;
+    try { p = await api("/api/update/progress", {cache: "no-store"}); }
+    catch (err) { p = state.updateJob ? state.updateJob.progress : null; }
+    if (!state.updateJob) return;
+    p = p || {};
+    state.updateJob.progress = p;
+    paintUpdateSheet();
+    if (p.running){ pollUpdate(); return; }
+    if (p.stage === "launched"){ toast(t("update_launch")); return; }
+    if (p.stage === "error"){ toast(t("update_install_fail", {msg: p.error || ""}), true); }
+  }, 500);
+}
+async function startUpdateInstall(){
+  el("updGo").disabled = true;
+  try {
+    const data = await api("/api/update/install", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    el("updGo").disabled = false;
+    if (data.error){ toast(t("update_install_fail", {msg: data.error}), true); return; }
+    state.updateJob.view = "progress";
+    state.updateJob.progress = data.progress || {};
+    state.updateJob.t0 = Date.now();
+    state.updateJob.b0 = state.updateJob.progress.done_bytes || 0;
+    paintUpdateSheet();
+    pollUpdate();
+  } catch (err) {
+    el("updGo").disabled = false;
+    toast(t("update_install_fail", {msg: err.message}), true);
+  }
+}
+el("updClose").onclick = closeUpdateSheet;
+el("updateSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("updateSheet")) closeUpdateSheet();
+});
+el("updGo").onclick = startUpdateInstall;
+el("updPage").onclick = updatePageOpen;
 if (el("updateBtn")) el("updateBtn").onclick = updateAction;
 if (el("setCheckUpdate")) el("setCheckUpdate").onclick = updateAction;
 
@@ -3055,6 +3224,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape" && !el("settings").hidden) closeSettings();
   if (event.key === "Escape" && !el("llamaSheet").hidden) closeLlamaSheet();
+  if (event.key === "Escape" && !el("updateSheet").hidden) closeUpdateSheet();
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");

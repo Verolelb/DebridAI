@@ -70,7 +70,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -217,7 +217,7 @@ def check_update(force=False):
             if age < (UPDATE_TTL_OK if cached.get("ok") else UPDATE_TTL_ERR):
                 return cached
     data = {"ok": False, "current": APP_VERSION, "latest": "",
-            "available": False, "url": UPDATE_PAGE, "error": ""}
+            "available": False, "url": UPDATE_PAGE, "error": "", "assets": []}
     try:
         resp = requests.get(UPDATE_API, timeout=(2, 4), headers={
             "User-Agent": f"DebridAI/{APP_VERSION}",
@@ -228,6 +228,17 @@ def check_update(force=False):
             url = str(rel.get("html_url") or UPDATE_PAGE)
             if not url.startswith(f"https://github.com/{UPDATE_REPO}/"):
                 url = UPDATE_PAGE
+            assets = []
+            for item in rel.get("assets") or []:
+                name = str(item.get("name") or "")
+                dl_url = str(item.get("browser_download_url") or "")
+                if name and dl_url.startswith(f"https://github.com/{UPDATE_REPO}/"):
+                    try:
+                        size = int(item.get("size") or 0)
+                    except (TypeError, ValueError):
+                        size = 0
+                    assets.append({"name": name, "url": dl_url, "size": size})
+            data["assets"] = assets
             if tag:
                 data.update({
                     "ok": True, "latest": tag.lstrip("vV"),
@@ -243,6 +254,115 @@ def check_update(force=False):
         _UPDATE_CACHE["at"] = time.time()
         _UPDATE_CACHE["data"] = data
     return data
+
+
+_UPDATE_JOB_LOCK = threading.Lock()
+_UPDATE_JOB = {
+    "running": False, "stage": "idle", "error": "", "version": "",
+    "file": "", "done_bytes": 0, "total_bytes": 0, "started": 0.0,
+}
+
+
+def update_job_snapshot():
+    with _UPDATE_JOB_LOCK:
+        return dict(_UPDATE_JOB)
+
+
+def find_update_asset(info):
+    """Installateur Windows de la derniere release (DebridAI-Setup-<version>.exe)."""
+    latest = str(info.get("latest") or "")
+    assets = info.get("assets") or []
+    want = f"DebridAI-Setup-{latest}.exe"
+    for item in assets:
+        if item.get("name") == want:
+            return item
+    for item in assets:
+        if str(item.get("name") or "").startswith("DebridAI-Setup-"):
+            return item
+    return None
+
+
+def start_update_install():
+    """Prepare la mise a jour automatique : telecharge l'installateur de la
+    derniere release, le lance, puis quitte l'application pour qu'il puisse
+    remplacer DebridAI.exe. Renvoie (etat, message d'erreur)."""
+    info = check_update(force=True)
+    if not info.get("ok"):
+        return None, "verification impossible : " + (info.get("error") or "reseau")
+    if not info.get("available"):
+        return None, "aucune mise a jour disponible"
+    asset = find_update_asset(info)
+    if not asset:
+        return None, "installateur introuvable dans la release"
+    with _UPDATE_JOB_LOCK:
+        if _UPDATE_JOB["running"]:
+            return None, "mise a jour deja en cours"
+        _UPDATE_JOB.update({
+            "running": True, "stage": "download", "error": "",
+            "version": info.get("latest") or "", "file": asset["name"],
+            "done_bytes": 0, "total_bytes": int(asset.get("size") or 0),
+            "started": time.time(),
+        })
+    threading.Thread(target=_update_worker, args=(asset,), daemon=True,
+                     name="update-install").start()
+    return update_job_snapshot(), ""
+
+
+def _update_worker(asset):
+    target = Path(tempfile.gettempdir()) / asset["name"]
+    try:
+        log("mise a jour : telechargement de " + asset["name"])
+        with requests.get(asset["url"], stream=True, timeout=(10, 60), headers={
+                "User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            total = int(resp.headers.get("Content-Length") or asset.get("size") or 0)
+            if total:
+                with _UPDATE_JOB_LOCK:
+                    _UPDATE_JOB["total_bytes"] = total
+            with open(target, "wb") as handle:
+                for chunk in resp.iter_content(262144):
+                    if not chunk:
+                        continue
+                    handle.write(chunk)
+                    with _UPDATE_JOB_LOCK:
+                        _UPDATE_JOB["done_bytes"] += len(chunk)
+        if not target.is_file() or target.stat().st_size < 1_000_000:
+            raise RuntimeError("fichier telecharge invalide")
+        with _UPDATE_JOB_LOCK:
+            _UPDATE_JOB["stage"] = "launch"
+        log("mise a jour : lancement de l'installateur")
+        try:
+            stop_llm()
+        except Exception:
+            pass
+        if os.name == "nt":
+            os.startfile(str(target))
+        else:
+            subprocess.Popen([str(target)])
+        with _UPDATE_JOB_LOCK:
+            _UPDATE_JOB.update({"running": False, "stage": "launched"})
+
+        def quit_app():
+            # L'installateur ferme DebridAI.exe lui-meme ; on quitte juste apres
+            # pour liberer le dossier et laisser la place a la nouvelle version.
+            time.sleep(2.5)
+            try:
+                stop_llm()
+            except Exception:
+                pass
+            os._exit(0)
+
+        threading.Thread(target=quit_app, daemon=True, name="update-quit").start()
+        log("mise a jour : l'application va se fermer pour installer la nouvelle version")
+    except Exception as exc:
+        with _UPDATE_JOB_LOCK:
+            _UPDATE_JOB.update({"running": False, "stage": "error",
+                                "error": str(exc) or exc.__class__.__name__})
+        log("mise a jour : echec " + repr(exc))
+        try:
+            target.unlink()
+        except OSError:
+            pass
 
 
 class _LlamaCancelled(Exception):
@@ -3081,6 +3201,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(check_update(force=force))
             return
 
+        if path == "/api/update/progress":
+            self.send_json(update_job_snapshot())
+            return
+
         if path == "/api/llama":
             self.send_json(llama_catalog())
             return
@@ -3145,6 +3269,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             self.send_json({"ok": True, "url": DONATE_URL})
+            return
+        if path == "/api/update/install":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            progress, error = start_update_install()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "progress": progress})
             return
         if path == "/api/llama/install":
             body = self.read_json()
