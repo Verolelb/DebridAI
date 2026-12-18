@@ -70,7 +70,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.8"
+APP_VERSION = "1.0.9"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -278,6 +278,9 @@ def clean_child_env():
         upper = key.upper()
         if upper.startswith("_MEI") or upper.startswith("_PYI"):
             env.pop(key, None)
+    # Variable publique PyInstaller : force un nouveau processus racine, donc
+    # une nouvelle extraction _MEI pour l'application relancee par l'installeur.
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     return env
 
 
