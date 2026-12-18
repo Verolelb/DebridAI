@@ -438,6 +438,12 @@
   .dl-queue .wait{color:var(--dim)}
   .dl-queue .cur{color:#e7eaeb}
   .dl-err{font-size:11px;color:var(--err);margin-top:9px;line-height:1.4}
+  .wl-item{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+  .wl-item:last-child{border-bottom:0}
+  .wl-item .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:15px;
+    background:#132b22;border:1px solid #265b45;flex:0 0 30px}
+  .wl-item b{display:block;font-size:12.8px;font-weight:500;color:#e7eaeb;margin-bottom:2px}
+  .wl-item p{margin:0;font-size:11.5px;color:var(--muted);line-height:1.5}
 
   .followbar{
     position:fixed;left:50%;bottom:116px;transform:translateX(-50%);z-index:30;
@@ -911,6 +917,25 @@
   </div>
 </div>
 
+<div class="sheet" id="welcomeSheet" hidden>
+  <div class="sheet-box" style="width:min(620px,100%)" role="dialog" aria-modal="true" data-i18n-aria="welcome_title" aria-label="Welcome to DebridAI">
+    <div class="sheet-h">
+      <div><b data-i18n="welcome_title">Welcome to DebridAI</b><span data-i18n="welcome_sub">A quick guide to get started</span></div>
+      <button class="sheet-x" id="welcomeClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div class="wl-item"><div class="ic">⬇</div><div><b data-i18n="welcome_model_t">Download a model first</b><p data-i18n="welcome_model_d">…</p></div></div>
+      <div class="wl-item"><div class="ic">🎙</div><div><b data-i18n="welcome_mic_t">Dictate your message</b><p data-i18n="welcome_mic_d">…</p></div></div>
+      <div class="wl-item"><div class="ic">⏎</div><div><b data-i18n="welcome_auto_t">auto: send right after the dictation</b><p data-i18n="welcome_auto_d">…</p></div></div>
+      <div class="wl-item"><div class="ic">📎</div><div><b data-i18n="welcome_attach_t">Attach a document or an image</b><p data-i18n="welcome_attach_d">…</p></div></div>
+      <div class="wl-item"><div class="ic">🌐</div><div><b data-i18n="welcome_web_t">Web: search the internet</b><p data-i18n="welcome_web_d">…</p></div></div>
+    </div>
+    <div class="sheet-f">
+      <button class="mini pri" id="welcomeOk" style="margin-left:auto" data-i18n="welcome_ok">Got it</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const el = (id) => document.getElementById(id);
 
@@ -1143,6 +1168,19 @@ const I18N = {
     first_llama_body: "llama-server is the engine that runs the models: DebridAI cannot load a model without it. The app can download and install it for you. You need an internet connection (about 355 MB for NVIDIA, 29 MB for AMD/Intel, 21 MB without a graphics card).",
     first_llama_install: "Install now",
     first_llama_later: "Later",
+    welcome_title: "Welcome to DebridAI",
+    welcome_sub: "A quick guide to get started",
+    welcome_model_t: "Download a model first",
+    welcome_model_d: "DebridAI needs llama-server and at least one model. Install llama-server if the startup notice asks for it, then click Download a model in the Model card, paste a Hugging Face repository address with .gguf files (add an mmproj file for vision) and choose a variant. Then click Load.",
+    welcome_mic_t: "Dictate your message",
+    welcome_mic_d: "Click the microphone button 🎙 to dictate with your voice (local dictation). Click it again to stop.",
+    welcome_auto_t: "auto: send right after the dictation",
+    welcome_auto_d: "Turn on the ⏎ auto button and the message is sent by itself as soon as the dictation is transcribed.",
+    welcome_attach_t: "Attach a document or an image",
+    welcome_attach_d: "Click 📎 to add one or more files to your message: PDF, text, code or images. Images need a model with vision (an mmproj file next to the model).",
+    welcome_web_t: "Web: search the internet",
+    welcome_web_d: "Click 🌐 Web before sending: DebridAI searches the internet and cites its sources in the answer.",
+    welcome_ok: "Got it",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -1369,6 +1407,19 @@ const I18N = {
     first_llama_body: "llama-server est le moteur qui fait tourner les modèles : sans lui, DebridAI ne peut charger aucun modèle. L'application peut le télécharger et l'installer pour toi. Il faut une connexion Internet (environ 355 Mo pour NVIDIA, 29 Mo pour AMD/Intel, 21 Mo sans carte graphique).",
     first_llama_install: "Installer maintenant",
     first_llama_later: "Plus tard",
+    welcome_title: "Bienvenue dans DebridAI",
+    welcome_sub: "Un guide rapide pour commencer",
+    welcome_model_t: "Télécharge d'abord un modèle",
+    welcome_model_d: "DebridAI a besoin de llama-server et d'au moins un modèle. Installe llama-server si le message du démarrage te le demande, puis clique sur « Télécharger un modèle » dans la carte Modèle, colle l'adresse d'un dépôt Hugging Face avec des fichiers .gguf (ajoute un fichier mmproj pour la vision) et choisis une variante. Clique ensuite sur « Charger ».",
+    welcome_mic_t: "Dicte ton message",
+    welcome_mic_d: "Clique sur le bouton micro 🎙 pour dicter à la voix (dictée locale). Clique à nouveau pour arrêter.",
+    welcome_auto_t: "auto : envoie juste après la dictée",
+    welcome_auto_d: "Active le bouton ⏎ auto : le message est envoyé tout seul dès que la dictée est transcrite.",
+    welcome_attach_t: "Joins un document ou une image",
+    welcome_attach_d: "Clique sur 📎 pour ajouter un ou plusieurs fichiers à ton message : PDF, texte, code ou images. Les images demandent un modèle avec la vision (un fichier mmproj à côté du modèle).",
+    welcome_web_t: "Web : cherche sur Internet",
+    welcome_web_d: "Clique sur 🌐 Web avant d'envoyer : DebridAI fait une recherche sur Internet et cite ses sources dans la réponse.",
+    welcome_ok: "Compris",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -1595,6 +1646,19 @@ const I18N = {
     first_llama_body: "llama-server es el motor que ejecuta los modelos: sin él, DebridAI no puede cargar ningún modelo. La aplicación puede descargarlo e instalarlo por ti. Necesitas conexión a Internet (unos 355 MB para NVIDIA, 29 MB para AMD/Intel, 21 MB sin tarjeta gráfica).",
     first_llama_install: "Instalar ahora",
     first_llama_later: "Más tarde",
+    welcome_title: "Bienvenido a DebridAI",
+    welcome_sub: "Una guía rápida para empezar",
+    welcome_model_t: "Descarga primero un modelo",
+    welcome_model_d: "DebridAI necesita llama-server y al menos un modelo. Instala llama-server si el aviso de inicio lo pide, luego pulsa Descargar un modelo en la tarjeta Modelo, pega la dirección de un repositorio de Hugging Face con archivos .gguf (añade un archivo mmproj para la visión) y elige una variante. Después pulsa Cargar.",
+    welcome_mic_t: "Dicta tu mensaje",
+    welcome_mic_d: "Pulsa el botón del micrófono 🎙 para dictar con tu voz (dictado local). Púlsalo otra vez para parar.",
+    welcome_auto_t: "auto: enviar justo después del dictado",
+    welcome_auto_d: "Activa el botón ⏎ auto y el mensaje se envía solo en cuanto se transcribe el dictado.",
+    welcome_attach_t: "Adjunta un documento o una imagen",
+    welcome_attach_d: "Pulsa 📎 para añadir uno o varios archivos a tu mensaje: PDF, texto, código o imágenes. Las imágenes necesitan un modelo con visión (un archivo mmproj junto al modelo).",
+    welcome_web_t: "Web: buscar en Internet",
+    welcome_web_d: "Pulsa 🌐 Web antes de enviar: DebridAI busca en Internet y cita sus fuentes en la respuesta.",
+    welcome_ok: "Entendido",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -1821,6 +1885,19 @@ const I18N = {
     first_llama_body: "llama-server 是运行模型的引擎：没有它，DebridAI 无法加载任何模型。应用可以自动为你下载并安装。需要联网（NVIDIA 约 355 MB，AMD/Intel 约 29 MB，无显卡约 21 MB）。",
     first_llama_install: "立即安装",
     first_llama_later: "稍后",
+    welcome_title: "欢迎使用 DebridAI",
+    welcome_sub: "快速入门指南",
+    welcome_model_t: "先下载模型",
+    welcome_model_d: "DebridAI 需要 llama-server 和至少一个模型。如果启动提示要求，请先安装 llama-server，然后在“模型”卡片中点击“下载模型”，粘贴包含 .gguf 文件的 Hugging Face 仓库地址（如需视觉功能请加 mmproj 文件），选择版本，然后点击“加载”。",
+    welcome_mic_t: "语音输入消息",
+    welcome_mic_d: "点击麦克风按钮 🎙 用语音输入（本地语音识别）。再次点击停止。",
+    welcome_auto_t: "auto：语音结束后自动发送",
+    welcome_auto_d: "开启 ⏎ auto 按钮后，语音转写完成后消息会自动发送。",
+    welcome_attach_t: "添加文档或图片",
+    welcome_attach_d: "点击 📎 向消息添加一个或多个文件：PDF、文本、代码或图片。图片需要支持视觉的模型（模型旁有 mmproj 文件）。",
+    welcome_web_t: "Web：联网搜索",
+    welcome_web_d: "发送前点击 🌐 Web：DebridAI 会联网搜索并在回答中引用来源。",
+    welcome_ok: "知道了",
   },
 };
 let LANG = (() => {
@@ -3463,11 +3540,27 @@ async function loadLlama(){
   if (state.llama.open) paintLlamaSheet();
   const prog = state.llama.progress || {};
   if (!(state.llama.status || {}).installed && !prog.running && !state.llama.noticeShown
-      && !state.llama.open && !state.llama.firstOpen){
+      && !state.llama.open && !state.llama.firstOpen && el("welcomeSheet").hidden){
     state.llama.noticeShown = true;
     openFirstLlama();
   }
 }
+function welcomeSeen(){
+  try { return localStorage.getItem("debridai.welcome") === "1"; } catch (e) { return false; }
+}
+function openWelcome(){
+  el("welcomeSheet").hidden = false;
+}
+function closeWelcome(){
+  el("welcomeSheet").hidden = true;
+  try { localStorage.setItem("debridai.welcome", "1"); } catch (e) {}
+  loadLlama();
+}
+el("welcomeClose").onclick = closeWelcome;
+el("welcomeOk").onclick = closeWelcome;
+el("welcomeSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("welcomeSheet")) closeWelcome();
+});
 function openFirstLlama(){
   state.llama.firstOpen = true;
   el("firstLlamaSheet").hidden = false;
@@ -3771,6 +3864,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("updateSheet").hidden) closeUpdateSheet();
   if (event.key === "Escape" && !el("dlSheet").hidden) closeDlSheet();
   if (event.key === "Escape" && !el("firstLlamaSheet").hidden) closeFirstLlama();
+  if (event.key === "Escape" && !el("welcomeSheet").hidden) closeWelcome();
 });
 document.addEventListener("click", (event) => {
   const copy = event.target.closest("[data-copy]");
@@ -3794,6 +3888,7 @@ document.addEventListener("click", (event) => {
   autoGrow(); syncSend();
   checkUpdate(false);
   paintUpdate();
+  if (!welcomeSeen()) openWelcome();
   loadLlama();
   setInterval(() => { if (!state.streaming) loadStatus(); }, 6000);
   el("input").focus();
