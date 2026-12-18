@@ -92,7 +92,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.26"
+APP_VERSION = "1.0.27"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -315,6 +315,34 @@ def clean_child_env():
     # Variable publique PyInstaller : force un nouveau processus racine, donc
     # une nouvelle extraction _MEI pour l'application relancee par l'installeur.
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+def external_python_env():
+    """Environnement pour lancer un Python externe (venv ou runtime Qwen) depuis l'exe.
+    Retire aussi le PATH et les variables du lanceur PyInstaller : sinon le Python
+    externe (3.12) charge python311.dll du dossier _MEI et echoue avec
+    'ImportError: Module use of python311.dll conflicts with this version of Python'."""
+    env = clean_child_env()
+    for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP"):
+        env.pop(key, None)
+    drop = set()
+    if getattr(sys, "frozen", False):
+        drop.add(os.path.normcase(os.path.abspath(BUNDLE_DIR)))
+    for key, value in os.environ.items():
+        if key.upper().startswith("_MEI") and value and os.path.isdir(value):
+            drop.add(os.path.normcase(os.path.abspath(value)))
+    path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
+    parts = []
+    for entry in (env.get(path_key) or "").split(os.pathsep):
+        clean = entry.strip('"')
+        if not clean:
+            continue
+        norm = os.path.normcase(os.path.abspath(clean))
+        if any(norm == d or norm.startswith(d + os.sep) for d in drop):
+            continue
+        parts.append(entry)
+    env[path_key] = os.pathsep.join(parts)
     return env
 
 
@@ -3303,7 +3331,7 @@ def qwen_runtime_install():
             archive.unlink()
         except OSError:
             pass
-    env = dict(os.environ)
+    env = external_python_env()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
@@ -3457,7 +3485,7 @@ def qwen_worker_start(size):
     if _QWEN["proc"] and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
         return _QWEN["proc"], None
     qwen_worker_stop()
-    env = dict(os.environ)
+    env = external_python_env()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
@@ -3590,7 +3618,7 @@ def _transcribe_delegated(path):
     if not python or not script:
         raise RuntimeError("Dictee indisponible : lance une fois Start_DebridAI.bat "
                            "(installation de faster-whisper), puis rouvre DebridAI.")
-    env = dict(os.environ)
+    env = external_python_env()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
