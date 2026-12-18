@@ -70,7 +70,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.15"
+APP_VERSION = "1.0.16"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -658,8 +658,14 @@ def inspect_hf_repo(text):
         except (TypeError, ValueError):
             size = 0
         items.append({"path": path, "name": path.rsplit("/", 1)[-1], "size": size})
-    models = _hf_groups([i for i in items if "mmproj" not in i["name"].lower()])
-    mmproj = _hf_groups([i for i in items if "mmproj" in i["name"].lower()])
+    # Les fichiers a la racine du depot passent avant les sous-dossiers
+    # (lora/, v1/, v2/... : anciennes versions ou adaptateurs, pas des modeles
+    # complets). Sans fichier a la racine, on prend tout.
+    root_items = [i for i in items if "/" not in i["path"]]
+    model_items = [i for i in items if "mmproj" not in i["name"].lower()]
+    models = _hf_groups([i for i in model_items if "/" not in i["path"]] or model_items)
+    mm_items = [i for i in items if "mmproj" in i["name"].lower()]
+    mmproj = _hf_groups([i for i in mm_items if "/" not in i["path"]] or mm_items)
     if not models:
         return None, "aucun fichier .gguf dans ce depot"
     data = {"repo": repo, "models": models, "mmproj": mmproj}
@@ -676,6 +682,71 @@ def hf_catalog(data):
                 "parts": [part["name"] for part in group["parts"]]}
     return {"repo": data["repo"], "models": [view(g) for g in data["models"]],
             "mmproj": [view(g) for g in data["mmproj"]]}
+
+
+# Modeles conseilles pour un premier telechargement (depots publics OS-Software).
+SUGGESTED_REPOS = [
+    {"id": "bonsai", "repo": "OS-Software/Ternary-Bonsai-2.5-27B-Uncensored-Heretic-GGUF"},
+    {"id": "qwen4", "repo": "OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF"},
+]
+
+
+def hf_recommend(data, hardware=None):
+    """Choisit la variante .gguf qui tient le mieux sur le PC (VRAM et RAM).
+    Modele dense : tout sur la carte (poids + ~2 Go pour le contexte).
+    Modele MoE (ex. A3B) : experts sur le CPU, la carte ne garde qu'une part."""
+    models = data.get("models") or []
+    if not models:
+        return None
+    hw = hardware or detect_hardware()
+    vram = float(hw.get("vram_gb") or 0)
+    ram = float(hw.get("ram_gb") or 0)
+    repo = (data.get("repo") or "").lower()
+    is_moe = "a3b" in repo or "qwen4" in repo or "moe" in repo
+    gb = 1024 ** 3
+    # Les fichiers "mtp" (multi-token prediction) sont experimentaux : on prefere
+    # les variantes normales quand il y en a.
+    plain = [m for m in models if "mtp" not in m["name"].lower()]
+    candidates = plain or models
+
+    def fits(model):
+        size = model["size"] / gb
+        if not size:
+            return False
+        if is_moe:
+            if vram <= 0:
+                return size * 1.10 + 4.0 <= ram
+            return size * 0.40 + 2.0 <= vram and size * 1.10 + 4.0 <= ram
+        if vram > 0:
+            return size + 2.0 <= vram
+        return size + 2.0 <= ram * 0.6
+
+    fitting = [m for m in candidates if fits(m)]
+    if fitting:
+        pick = max(fitting, key=lambda m: m["size"])
+        return {"model": pick["name"], "size": pick["size"], "fits": True, "moe": is_moe}
+    pick = min(candidates, key=lambda m: m["size"])
+    return {"model": pick["name"], "size": pick["size"], "fits": False, "moe": is_moe}
+
+
+def suggested_models():
+    """Depots conseilles + variante adaptee au PC de l'utilisateur."""
+    hardware = detect_hardware()
+    items = []
+    for spec in SUGGESTED_REPOS:
+        data, error = inspect_hf_repo(spec["repo"])
+        if error or not data:
+            continue
+        view = hf_catalog(data)
+        rec = hf_recommend(data, hardware)
+        pick = next((m for m in view["models"] if rec and m["name"] == rec["model"]), None)
+        items.append({"id": spec["id"], "repo": spec["repo"],
+                      "url": f"https://huggingface.co/{spec['repo']}",
+                      "mmproj": bool(view["mmproj"]), "recommend": rec,
+                      "size": pick["size"] if pick else 0,
+                      "size_h": pick["size_h"] if pick else "",
+                      "variants": len(view["models"])})
+    return {"hardware": hardware, "items": items}
 
 
 def hf_snapshot():
@@ -3625,6 +3696,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(payload)
             return
 
+        if path == "/api/models/suggested":
+            self.send_json(suggested_models())
+            return
         if path == "/api/profile":
             params = up.parse_qs(up.urlsplit(self.path).query)
             if (params.get("refresh") or ["0"])[0] == "1":
@@ -3749,7 +3823,7 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self.send_json({"error": error}, 400)
                 return
-            self.send_json({"ok": True, **hf_catalog(data)})
+            self.send_json({"ok": True, **hf_catalog(data), "recommend": hf_recommend(data)})
             return
         if path == "/api/models/download":
             body = self.read_json()
