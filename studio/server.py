@@ -90,7 +90,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.18"
+APP_VERSION = "1.0.19"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -776,8 +776,19 @@ def hf_snapshot():
     return data
 
 
+def hf_model_folder(repo):
+    """Nom du sous-dossier de models\ pour un depot : un modele par dossier,
+    avec son mmproj, pour que deux modeles ne melangent jamais leurs fichiers."""
+    name = str(repo or "").strip().rstrip("/").split("/")[-1]
+    name = re.sub(r"-GGUF$", "", name, flags=re.I)
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", name)
+    name = re.sub(r"\s+", " ", name).strip(" .")
+    return (name[:80].rstrip(" .") or "model")
+
+
 def start_hf_download(repo_text, model_id, mmproj_id=""):
-    """Telecharge une variante GGUF (+ son mmproj si fourni) dans models\".
+    """Telecharge une variante GGUF (+ son mmproj si fourni) dans
+    models\<depot>\ (un sous-dossier par modele).
     Renvoie (etat, message d'erreur)."""
     data, error = inspect_hf_repo(repo_text)
     if error:
@@ -792,14 +803,15 @@ def start_hf_download(repo_text, model_id, mmproj_id=""):
         if mm is None:
             return None, "fichier mmproj introuvable dans ce depot"
         parts += list(mm["parts"])
-    dest = MODELS_DIR
+    folder = hf_model_folder(repo)
+    dest = MODELS_DIR / folder
     try:
         dest.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         return None, "dossier models inaccessible : " + str(exc)
     total = int(sum(part["size"] for part in parts))
     try:
-        free = shutil.disk_usage(str(dest)).free
+        free = shutil.disk_usage(str(MODELS_DIR)).free
     except OSError:
         free = None
     if free is not None and total and free < total * 1.03 + 200 * 1024 * 1024:
@@ -812,15 +824,15 @@ def start_hf_download(repo_text, model_id, mmproj_id=""):
         files = [{"path": part["path"], "name": part["name"], "size": part["size"],
                   "state": "wait"} for part in parts]
         _HF_STATE.update({"running": True, "stage": "download", "error": "", "repo": repo,
-                          "current": "", "done_bytes": 0, "total_bytes": total,
-                          "files": files, "started": time.time()})
-    threading.Thread(target=_hf_worker, args=(repo, list(files)), daemon=True,
+                          "current": "", "folder": folder, "done_bytes": 0,
+                          "total_bytes": total, "files": files, "started": time.time()})
+    threading.Thread(target=_hf_worker, args=(repo, folder, list(files)), daemon=True,
                      name="hf-download").start()
     return hf_snapshot(), ""
 
 
-def _hf_worker(repo, files):
-    dest = MODELS_DIR
+def _hf_worker(repo, folder, files):
+    dest = MODELS_DIR / folder
     try:
         dest.mkdir(parents=True, exist_ok=True)
         for index, item in enumerate(files):
@@ -1866,7 +1878,8 @@ def find_models():
     for folder in folders:
         if not folder.is_dir():
             continue
-        for pattern in ("*.gguf", "*.GGUF", "models/*.gguf", "models/*/*.gguf"):
+        for pattern in ("*.gguf", "*.GGUF", "models/*.gguf", "models/*/*.gguf",
+                        "*/*.gguf", "*/*/*.gguf"):
             for path in folder.glob(pattern):
                 key = str(path.resolve()).lower()
                 if key in seen or "mmproj" in path.name.lower():
@@ -1912,9 +1925,38 @@ def find_models():
     return models
 
 
+_MMPROJ_STOP = {"mmproj", "f16", "f32", "bf16", "q8", "q4", "q5", "q6", "k", "m", "s", "l",
+                "xl", "xxs", "xs", "0", "1", "model", "vision", "projector", "encoder"}
+
+
+def _name_tokens(text):
+    text = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    return [word for word in text.split() if word not in _MMPROJ_STOP]
+
+
 def find_mmproj(model_path):
-    for candidate in model_path.parent.glob("*mmproj*.gguf"):
-        return candidate
+    """Fichier de vision (mmproj) du modele : meme dossier, et meme nom autant
+    que possible. Si aucun candidat ne ressemble au nom du modele, on n'envoie
+    rien (un mauvais mmproj empeche llama-server de demarrer)."""
+    model_tokens = _name_tokens(model_path.stem)
+    candidates = sorted(model_path.parent.glob("*mmproj*.gguf"))
+    best, best_score = None, 0
+    for candidate in candidates:
+        cand_tokens = _name_tokens(candidate.stem)
+        score = 0
+        for left, right in zip(model_tokens, cand_tokens):
+            if left == right:
+                score += 1
+            else:
+                break
+        if score > best_score:
+            best, best_score = candidate, score
+    if best_score >= 2:
+        return best
+    # Dossier dedie au modele (sous-dossier de models\) : un seul mmproj = le sien.
+    if len(candidates) == 1 and model_path.parent.resolve() not in (
+            MODELS_DIR.resolve(), ROOT.resolve()):
+        return candidates[0]
     return None
 
 
