@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.36"
+APP_VERSION = "1.0.37"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -2407,6 +2407,7 @@ def _start_model(name, reason="demande"):
                                 "alias": alias, "started": time.time(), "error": None})
                 write_settings({"model": model["name"]})
                 log(f"modele pret : {model['name']}")
+                qwen_preload_soon()
                 return True
             time.sleep(1.0)
             with LLM_LOCK:
@@ -3584,6 +3585,8 @@ def _qwen_worker(size):
             log("qwen3-tts : moteur Python installe dans " + str(qwen_runtime_dir()))
         with _QWEN_LOCK:
             _QWEN_STATE.update({"running": False, "stage": "done", "detail": ""})
+        # Le moteur se charge tout de suite : la premiere lecture n'attend pas.
+        qwen_preload_soon()
     except _QwenCancelled:
         with _QWEN_LOCK:
             _QWEN_STATE.update({"running": False, "stage": "cancelled"})
@@ -3734,6 +3737,21 @@ def qwen_preload():
         log("qwen3-tts : prechargement impossible : " + str(error)[:200])
     else:
         log("qwen3-tts : moteur precharge en " + str(round(time.time() - started, 1)) + " s")
+
+
+def qwen_preload_soon():
+    """Charge le moteur de voix en tache de fond (apres le chargement du LLM)."""
+    if not TTS_ENABLED or TTS_ENGINE != "qwen3":
+        return
+    def run():
+        deadline = time.time() + 180
+        while time.time() < deadline and llm_state().get("state") == "loading":
+            time.sleep(0.5)
+        try:
+            qwen_preload()
+        except Exception as exc:
+            log("qwen3-tts : prechargement impossible : " + repr(exc))
+    threading.Thread(target=run, daemon=True, name="studio-voice").start()
 
 
 def qwen_synthesize(text, lang="en", size=None, voice=None):
