@@ -3,7 +3,7 @@
 ; Output: ..\dist_installer\DebridAI-Setup-<version>.exe
 
 #define MyAppName "DebridAI"
-#define MyAppVersion "1.0.40"
+#define MyAppVersion "1.0.41"
 #define MyAppPublisher "DebridAI"
 #define MyAppURL "https://github.com/Verolelb/DebridAI"
 #define MyAppExeName "DebridAI.exe"
@@ -41,10 +41,10 @@ MinVersion=10.0
 RedirectionGuard=no
 #endif
 LicenseFile=..\LICENSE
-VersionInfoVersion=1.0.40.0
+VersionInfoVersion=1.0.41.0
 VersionInfoDescription=DebridAI Setup
 VersionInfoProductName=DebridAI
-VersionInfoProductVersion=1.0.40
+VersionInfoProductVersion=1.0.41
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "before_en.txt"

@@ -26,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.parse as up
 import wave
 import webbrowser
@@ -93,7 +94,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.40"
+APP_VERSION = "1.0.41"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -2598,6 +2599,8 @@ def clean_text(value, limit=None):
 
 JUNK_URL = re.compile(r"(bing\.com/aclick|googleadservices|doubleclick\.net|/aclk\?|"
                       r"clickserve\.dartsearch|bing\.com/ck/a)", re.I)
+# Pages d'agregation ou d'accueil : jamais un article lisible sur le sujet.
+JUNK_HOSTS = ("news.google.", "news.yahoo.", "video.google.", "images.google.")
 
 
 def norm_url(url):
@@ -2614,6 +2617,20 @@ def norm_url(url):
     return up.urlunsplit(("https", host, path, up.urlencode(query), ""))
 
 
+def bad_result_url(url):
+    """Vrai pour une page d'accueil, un agregateur ou un lien inutilisable."""
+    try:
+        parts = up.urlsplit(url)
+    except ValueError:
+        return True
+    host = (parts.netloc or "").lower()
+    if not host or any(name in host for name in SKIP_HOSTS) or any(name in host for name in JUNK_HOSTS):
+        return True
+    if not (parts.path or "").strip("/"):
+        return True
+    return False
+
+
 def ddgs_search(backend, query, limit=6):
     try:
         from ddgs import DDGS
@@ -2626,7 +2643,7 @@ def ddgs_search(backend, query, limit=6):
     found = []
     for row in rows or []:
         url = (row.get("href") or row.get("url") or "").strip()
-        if not url.startswith("http") or JUNK_URL.search(url):
+        if not url.startswith("http") or JUNK_URL.search(url) or bad_result_url(url):
             continue
         found.append({"title": clean_text(row.get("title"), 200) or url, "url": url,
                       "snippet": clean_text(row.get("body"), 400), "engine": backend})
@@ -2707,6 +2724,7 @@ def engine_search(engine, query, limit=6):
 LEAD_IN = re.compile(r"^(?:(?:cherche(?:r)?\s+sur\s+(?:internet|le\s+web|le\s+net|google)|"
                      r"sur\s+(?:internet|le\s+web|le\s+net)|"
                      r"ok|okay|bon|alors|salut|hey|oui|non|merci|svp|stp|"
+                     r"r[ée]sume(?:[- ]moi)?|synth[èe]se|"
                      r"fait(?:s)?[- ]moi|fais|peux[- ]tu|pouvez[- ]vous|je voudrais|je veux|"
                      r"j'aimerais|donne[- ]moi|trouve[- ]moi|cherche(?:r)?|recherche|explique[- ]moi|"
                      r"montre[- ]moi|dis[- ]moi)\b[\s,.!?:;-]*)", re.I)
@@ -2746,9 +2764,9 @@ def keyword_query(text, limit=8):
     cleaned = clean_query(text)
     site = re.search(r"site:([a-z0-9.-]+)", cleaned, re.I)
     cleaned = re.sub(r"site:[a-z0-9.-]+", " ", cleaned, flags=re.I)
-    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)?", cleaned.lower())
+    words = re.findall(r"[a-zà-ÿ0-9]+(?:-[a-zà-ÿ0-9]+)?", cleaned.lower())
     kept = [word for word in words if word not in QUERY_STOPWORDS
-            and (len(word) > 2 or (word.isdigit() and word != "0"))]
+            and (len(word) > 2 or word in ("ia", "ai", "ui") or (word.isdigit() and word != "0"))]
     short = " ".join((kept or words)[:limit])
     return f"{short} site:{site.group(1).lower()}".strip() if site else short
 
@@ -2785,13 +2803,21 @@ def run_search(queries, engines):
             per_engine[engine] = per_engine.get(engine, 0) + len(found)
             for rank, row in enumerate(found):
                 rows.append({"row": row, "rank": rank, "query": query})
-    # Un moteur muet (Google renvoie souvent 0 via DDGS) : on complete avec DuckDuckGo.
+    # Un moteur muet (Google/Bing renvoient parfois des liens inutilisables) :
+    # on complete avec Yahoo puis DuckDuckGo.
     missing = [engine for engine in engines if not per_engine.get(engine)]
     if missing:
-        for query in queries[:2]:
-            for rank, row in enumerate(engine_search("duckduckgo", query)):
-                rows.append({"row": row, "rank": rank, "query": query})
-                per_engine["duckduckgo"] = per_engine.get("duckduckgo", 0) + 1
+        for filler in ("yahoo", "duckduckgo"):
+            if per_engine.get(filler):
+                continue
+            got = 0
+            for query in queries[:2]:
+                for rank, row in enumerate(engine_search(filler, query)):
+                    rows.append({"row": row, "rank": rank, "query": query})
+                    per_engine[filler] = per_engine.get(filler, 0) + 1
+                    got += 1
+            if got:
+                break
     # Rien du tout : reformulation en mots-cles et backends de secours.
     if not rows:
         for query in queries[:2]:
@@ -2802,6 +2828,8 @@ def run_search(queries, engines):
                     per_engine[backend] = per_engine.get(backend, 0) + 1
     merged = {}
     for item in rows:
+        if bad_result_url(item["row"]["url"]):
+            continue
         key = norm_url(item["row"]["url"])
         entry = merged.get(key)
         if entry is None:
@@ -2886,6 +2914,58 @@ def tidy_text(raw):
         seen.add(line.lower())
         lines.append(line)
     return "\n".join(lines)
+
+
+def _fold(text):
+    """Minuscules sans accents, pour comparer les mots d'une page a la demande."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(text or "").lower())
+                   if unicodedata.category(c) != "Mn")
+
+
+def search_terms(text):
+    """Mots porteurs de la demande, avec synonymes utiles pour l'IA."""
+    words = re.findall(r"[a-z0-9]{2,}", _fold(clean_query(text)))
+    terms = []
+    skip = {"resume", "resumer", "resumez", "synthese", "moi", "donne", "fais"}
+    for word in words:
+        if word in QUERY_STOPWORDS or word in skip:
+            continue
+        if word not in terms:
+            terms.append(word)
+        if word in ("ia", "ai"):
+            for extra in ("intelligence artificielle", "openai", "mistral", "llm"):
+                if extra not in terms:
+                    terms.append(extra)
+    return terms[:12]
+
+
+GENERIC_TERMS = {"actualite", "actualites", "news", "info", "infos", "jour", "monde",
+                 "france", "article", "articles", "derniere", "dernieres", "nouvelle",
+                 "nouvelles", "resume", "synthese", "aujourdhui"}
+
+
+def _term_found(term, blob):
+    if " " in term:
+        return term in blob
+    if len(term) <= 3:
+        return bool(re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", blob))
+    return bool(re.search(r"(?<![a-z0-9])" + re.escape(term) + r"[a-z0-9]{0,3}", blob))
+
+
+def page_relevant(title, body, terms):
+    """La page parle vraiment du sujet : mots porteurs dans le texte, et dans
+    le titre ou plusieurs fois dans la page."""
+    if not terms:
+        return True
+    topic = [t for t in terms if t not in GENERIC_TERMS and not t.isdigit()]
+    watching = topic or terms
+    title_blob = _fold(title or "")
+    body_blob = _fold(body or "")
+    title_hits = sum(1 for t in watching if _term_found(t, title_blob))
+    body_hits = sum(1 for t in watching if _term_found(t, body_blob))
+    total = title_hits + body_hits
+    need = 1 if len(watching) <= 1 else 2
+    return total >= need and (title_hits >= 1 or body_hits >= 4)
 
 
 FETCH_ERROR = ""
@@ -4460,7 +4540,16 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
             queries = [q for q in found if len(q) > 2][:3] or queries
         except Exception:
             pass
-        queries = scoped_queries(text, queries)
+        base_q = keyword_query(text, 6)
+        if len(base_q) > 2:
+            extras = [base_q]
+            if NEWS_HINT.search(text):
+                extras.insert(0, f"{base_q} {today_fr()}")
+            for extra in extras:
+                if not any(extra.lower() == q.lower() for q in queries):
+                    queries.append(extra)
+        queries = scoped_queries(text, queries)[:3]
+        terms = search_terms(text)
         end_step(emit, step, " | ".join(queries))
 
         step = emit_step(emit, "Recherche : " + " | ".join(queries), "search")
@@ -4469,31 +4558,58 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
         end_step(emit, step, f"{len(rows)} resultats" +
                  (" · " + ", ".join(f"{engine_label(k)} {v}" for k, v in per_engine.items())
                   if per_engine else ""))
-        wanted = [row for row in rows
-                  if not any(host in up.urlsplit(row["url"]).netloc.lower()
-                             for host in SKIP_HOSTS)] or rows
-        for index, row in enumerate(wanted[:MAX_SOURCES], 1):
-            sources.append({"id": index, "title": row["title"], "url": row["url"],
-                            "domain": up.urlsplit(row["url"]).netloc,
-                            "engines": row["engines"], "snippet": row["snippet"], "read": False})
+
+        queue_rows = list(rows)
+        seen_urls, read_count = set(), 0
+
+        def read_from_queue(max_read, target):
+            nonlocal read_count
+            while queue_rows and len(sources) < target and read_count < max_read:
+                if cancelled.is_set():
+                    emit("cancelled")
+                    return
+                row = queue_rows.pop(0)
+                key = norm_url(row["url"])
+                if key in seen_urls or bad_result_url(row["url"]):
+                    continue
+                seen_urls.add(key)
+                read_count += 1
+                domain = up.urlsplit(row["url"]).netloc
+                step = emit_step(emit, "Lecture : " + (domain or row["url"]), "read")
+                page = fetch_page(row["url"])
+                if page and page["chars"] >= MIN_PAGE_CHARS:
+                    if page_relevant(page.get("title") or row["title"], page["text"], terms):
+                        sources.append({"id": len(sources) + 1, "title": row["title"],
+                                        "url": row["url"], "domain": domain,
+                                        "engines": row["engines"], "snippet": row["snippet"],
+                                        "read": True, "text": page["text"]})
+                        end_step(emit, step, f"{page['chars']} caracteres extraits")
+                        emit("sources", sources=sources)
+                    else:
+                        end_step(emit, step, "page hors sujet, ignoree", "failed")
+                else:
+                    end_step(emit, step, FETCH_ERROR or
+                             ("page illisible" if not page else "page trop courte"), "failed")
+
+        read_from_queue(8, MAX_SOURCES)
+        if len(sources) < 2 and not cancelled.is_set():
+            # Deuxieme passe : autres formulations et autres moteurs.
+            extra = []
+            for q in ([base_q, f"{base_q} {today_fr()}"] if base_q else []) + list(queries):
+                if q and q not in extra:
+                    extra.append(q)
+            extra = extra[:2] or queries[:2]
+            step = emit_step(emit, "Nouvelle recherche : " + " | ".join(extra), "search")
+            try:
+                rows2, _ = run_search(extra, ["yahoo", "duckduckgo", "google", "bing"])
+            except Exception:
+                rows2 = []
+            end_step(emit, step, f"{len(rows2)} resultats")
+            queue_rows.extend(rows2)
+            read_from_queue(6, MAX_SOURCES)
         emit("sources", sources=sources)
         if not sources:
-            emit("notice", message="Aucun resultat web : reponse avec les connaissances du modele.")
-
-        for source in sources[:5]:
-            if cancelled.is_set():
-                emit("cancelled")
-                return
-            step = emit_step(emit, "Lecture : " + (source["domain"] or source["url"]), "read")
-            page = fetch_page(source["url"])
-            if page and page["chars"] >= MIN_PAGE_CHARS:
-                source["read"] = True
-                source["text"] = page["text"]
-                end_step(emit, step, f"{page['chars']} caracteres extraits")
-            else:
-                end_step(emit, step, FETCH_ERROR or
-                         ("page illisible" if not page else "page trop courte"), "failed")
-            emit("sources", sources=sources)
+            emit("notice", message="Aucun resultat web exploitable : reponse avec les connaissances du modele.")
 
     user_content = text
     if web and sources:
@@ -5560,6 +5676,21 @@ class Handler(BaseHTTPRequestHandler):
             "id": new_chat_id(), "title": clean_text(text, 70), "mode": mode,
             "created": time.time(), "messages": [],
         }
+        if body.get("regenerate") and conv["messages"]:
+            # Relance la derniere demande : la reponse precedente est remplacee.
+            msgs = conv["messages"]
+            if msgs and msgs[-1].get("role") == "assistant":
+                msgs.pop()
+            if msgs and msgs[-1].get("role") == "user":
+                prev = msgs.pop()
+                if not text:
+                    text = str(prev.get("content") or "")
+                if not stored:
+                    stored = prev.get("attachments") or []
+                    docs = [{"name": a.get("name") or "document", "kind": "document",
+                             "chars": a.get("chars") or len(a.get("text") or ""),
+                             "text": a.get("text") or ""}
+                            for a in stored if a.get("kind") == "document" and a.get("text")]
         conv["messages"].append({"role": "user", "content": text, "attachments": stored})
         conv["mode"] = mode
         if len(conv["messages"]) == 1:

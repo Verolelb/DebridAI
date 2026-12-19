@@ -2926,6 +2926,7 @@ function sourcesHtml(sources){
 function turnUser(text, attachments){
   const node = document.createElement("div");
   node.className = "turn user";
+  node.dataset.text = text || "";
   node.innerHTML = chipsHtml(attachments, false) + '<div class="bubble">' + esc(text) + "</div>";
   return node;
 }
@@ -3075,7 +3076,7 @@ function renderConversation(conv){
       stepHtml({...s, state: s.state === "run" ? "done" : s.state})).join("");
     node.querySelector(".body").innerHTML = md(message.content);
     node.querySelector(".sources").innerHTML = sourcesHtml(message.sources);
-    node.querySelector("[data-retry]").onclick = () => retry(message);
+    node.querySelector("[data-retry]").onclick = () => retry();
     el("stream").appendChild(node);
   }
   setFollow(true);
@@ -3292,31 +3293,37 @@ function syncSend(){
     (!el("input").value.trim() && !state.files.length);
 }
 
-async function send(){
-  const files = state.files.slice();
-  const typed = el("input").value.trim();
-  const text = typed || (files.length
+async function send(opts){
+  opts = opts || {};
+  const regen = !!opts.regenerate;
+  const files = regen ? [] : state.files.slice();
+  const typed = regen ? "" : el("input").value.trim();
+  const text = regen ? String(opts.text || "") : (typed || (files.length
     ? (files.some((f) => f.kind === "image") ? t("describe_image") : t("analyze_attachment"))
-    : "");
-  if (!text || state.streaming) return;
+    : ""));
+  if (!text.trim() || state.streaming) return;
   ttsStopSpeak();
   if (state.mode === "code" && !state.ws.path) {
     toast(t("need_folder_code"), true);
     return;
   }
-  if (!el("stream").querySelector(".turn") || el("stream").querySelector(".empty")) {
-    el("stream").innerHTML = "";
+  if (!regen){
+    if (!el("stream").querySelector(".turn") || el("stream").querySelector(".empty")) {
+      el("stream").innerHTML = "";
+    }
+    el("stream").appendChild(turnUser(text, files));
   }
-  el("stream").appendChild(turnUser(text, files));
   const turn = turnAssistant((state.models.find((m) => m.name === state.model) || {}).label || "");
   el("stream").appendChild(turn);
   setFollow(true);
   scrollDown();
 
-  el("input").value = "";
-  state.files = [];
-  paintFiles();
-  autoGrow(); syncSend();
+  if (!regen){
+    el("input").value = "";
+    state.files = [];
+    paintFiles();
+    autoGrow(); syncSend();
+  }
   state.streaming = true;
   el("stopBtn").disabled = false;
   state.ctrl = new AbortController();
@@ -3345,6 +3352,7 @@ async function send(){
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({chat_id: state.chatId, text, mode: state.mode, web: state.web,
+        regenerate: regen,
         attachments: files.map((f) => ({name: f.name, mime: f.mime, data: f.data}))}),
       signal: state.ctrl.signal
     });
@@ -3457,7 +3465,7 @@ async function send(){
       body.innerHTML = md(answer);
       if (keep === null) scrollDown(); else thread.scrollTop = keep;
       sourcesBox.innerHTML = sourcesHtml(data.sources);
-      turn.querySelector("[data-retry]").onclick = () => retry({content: answer});
+      turn.querySelector("[data-retry]").onclick = () => retry();
       beep();
       if (state.tts.on && ttsVoiceReady() && answer) ttsPlay(answer);
     } else if (event === "error") {
@@ -3476,12 +3484,21 @@ async function send(){
 }
 
 function retry(){
-  const input = el("input");
-  if (!input.value.trim()) {
-    const turns = el("stream").querySelectorAll(".turn.user .bubble");
-    if (turns.length) input.value = turns[turns.length - 1].textContent;
+  if (state.streaming) return;
+  const turns = el("stream").querySelectorAll(".turn.user");
+  if (!turns.length) return;
+  const last = turns[turns.length - 1];
+  const bubble = last.querySelector(".bubble");
+  const text = last.dataset.text || (bubble ? bubble.textContent : "");
+  if (!text.trim()) return;
+  // Relance la derniere demande : la reponse precedente est remplacee.
+  let node = last.nextElementSibling;
+  while (node){
+    const next = node.nextElementSibling;
+    node.remove();
+    node = next;
   }
-  send();
+  send({regenerate: true, text});
 }
 
 async function stopRun(){
