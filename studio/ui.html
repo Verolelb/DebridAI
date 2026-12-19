@@ -4705,7 +4705,7 @@ function reportTtsError(msg){
 function ttsSplitText(text){
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   if (!clean) return [];
-  const MAX = 200;
+  const MAX = 80;
   const raw = clean.match(/[^.!?…:;]+[.!?…:;]+|[^.!?…:;]+$/g) || [clean];
   const pieces = [];
   for (let s of raw){
