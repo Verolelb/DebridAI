@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.34"
+APP_VERSION = "1.0.35"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3491,8 +3491,11 @@ def qwen_runtime_install():
     _qwen_run([uv_exe, "pip", "install", "--python", py, "--index-url",
                "https://download.pytorch.org/whl/cu128", "torch", "torchaudio"], env, 3600)
     with _QWEN_LOCK:
-        _QWEN_STATE.update({"stage": "runtime", "detail": "qwen-tts"})
-    _qwen_run([uv_exe, "pip", "install", "--python", py, "qwen-tts", "soundfile"], env, 1800)
+        _QWEN_STATE.update({"stage": "runtime", "detail": "moteur de voix"})
+    # faster-qwen3-tts (graphes CUDA) remplace qwen-tts par qwen-tts-hf et demande
+    # transformers 5.x : on fixe 5.15.1, version verifiee avec ce moteur.
+    _qwen_run([uv_exe, "pip", "install", "--python", py, "faster-qwen3-tts",
+               "transformers==5.15.1", "soundfile"], env, 1800)
     if not py.is_file():
         raise RuntimeError("python du runtime introuvable apres installation")
     return py

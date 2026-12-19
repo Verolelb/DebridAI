@@ -4703,29 +4703,33 @@ function reportTtsError(msg){
   } catch (e) {}
 }
 function ttsSplitText(text){
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  if (!clean) return [];
+  if (!String(text || "").trim()) return [];
   const MAX = 80;
-  const raw = clean.match(/[^.!?…:;]+[.!?…:;]+|[^.!?…:;]+$/g) || [clean];
-  const pieces = [];
-  for (let s of raw){
-    s = s.trim();
-    while (s.length > MAX){
-      let cut = s.lastIndexOf(" ", MAX);
-      if (cut < 40) cut = MAX;
-      pieces.push(s.slice(0, cut).trim());
-      s = s.slice(cut).trim();
-    }
-    if (s) pieces.push(s);
-  }
   const chunks = [];
-  let cur = "";
-  for (const p of pieces){
-    if (!cur){ cur = p; continue; }
-    if (cur.length + 1 + p.length <= MAX){ cur += " " + p; continue; }
-    chunks.push(cur); cur = p;
+  // Chaque ligne (un vers, un point de liste, un paragraphe) est un morceau a part :
+  // le modele ne melange pas deux vers, et la voix ne coupe pas au milieu.
+  for (const line of String(text).replace(/\r/g, "").split(/\n+/)){
+    const clean = line.replace(/\s+/g, " ").trim();
+    if (!clean || !/[\p{L}\p{N}]/u.test(clean)) continue;
+    const raw = clean.match(/[^.!?…:;]+[.!?…:;]+|[^.!?…:;]+$/g) || [clean];
+    let cur = "";
+    for (let s of raw){
+      s = s.trim();
+      if (!s) continue;
+      while (s.length > MAX){
+        let cut = s.lastIndexOf(" ", MAX);
+        if (cut < 40) cut = MAX;
+        if (cur){ chunks.push(cur); cur = ""; }
+        chunks.push(s.slice(0, cut).trim());
+        s = s.slice(cut).trim();
+      }
+      if (!s) continue;
+      if (!cur) cur = s;
+      else if (cur.length + 1 + s.length <= MAX) cur += " " + s;
+      else { chunks.push(cur); cur = s; }
+    }
+    if (cur) chunks.push(cur);
   }
-  if (cur) chunks.push(cur);
   return chunks;
 }
 async function ttsPlay(text, opts){
@@ -4759,8 +4763,19 @@ async function ttsPlay(text, opts){
     try {
       url = await urlFor(i);
     } catch (err) {
-      if (state.tts.queue === queue){ state.tts.queue = null; paintTtsButtons(); }
-      if (opts.test || i === 0) fail(err.message);
+      reportTtsError("morceau " + i + " : " + ((err && err.message) || err));
+      if (opts.test){
+        if (state.tts.queue === queue){ state.tts.queue = null; paintTtsButtons(); }
+        fail(err.message);
+        return;
+      }
+      if (i === 0) fail(err.message);
+      // Un morceau en erreur ne doit pas arreter la lecture des suivants.
+      if (state.tts.queue === queue){
+        if (i + 1 < chunks.length){ play(i + 1); return; }
+        state.tts.queue = null;
+        paintTtsButtons();
+      }
       return;
     }
     queue.urls.push(url);

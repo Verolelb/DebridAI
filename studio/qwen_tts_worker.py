@@ -63,18 +63,35 @@ def main():
         import torch
         if not torch.cuda.is_available():
             raise RuntimeError("carte graphique NVIDIA (CUDA) non detectee")
-        from qwen_tts import Qwen3TTSModel
+        model = None
         try:
-            apply_speedups()
+            # Moteur rapide : graphes CUDA (plusieurs fois plus rapide que la lecture).
+            from faster_qwen3_tts import FasterQwen3TTS
+            model = FasterQwen3TTS.from_pretrained(model_dir)
+            try:
+                model.warmup(prefill_len=100)
+            except Exception as exc:
+                print("warmup du moteur rapide impossible : " + repr(exc), file=sys.stderr)
         except Exception as exc:
-            print("accelerations non appliquees : " + repr(exc), file=sys.stderr)
-        model = Qwen3TTSModel.from_pretrained(model_dir, device_map="cuda:0",
-                                              dtype=torch.bfloat16)
+            print("moteur rapide indisponible (" + repr(exc) + "), retour au moteur standard",
+                  file=sys.stderr)
+            model = None
+        if model is None:
+            from qwen_tts import Qwen3TTSModel
+            try:
+                apply_speedups()
+            except Exception as exc:
+                print("accelerations non appliquees : " + repr(exc), file=sys.stderr)
+            model = Qwen3TTSModel.from_pretrained(model_dir, device_map="cuda:0",
+                                                  dtype=torch.bfloat16)
     except Exception as exc:
         emit({"ready": False, "error": f"{type(exc).__name__}: {exc}"})
         return
     try:
-        speakers = list(model.get_supported_speakers() or [])
+        lister = getattr(model, "get_supported_speakers", None)
+        if lister is None:
+            lister = getattr(getattr(model, "model", None), "get_supported_speakers", None)
+        speakers = list(lister() or []) if lister else []
     except Exception:
         speakers = []
     emit({"ready": True, "speakers": speakers})
