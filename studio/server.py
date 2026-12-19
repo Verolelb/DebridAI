@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.35"
+APP_VERSION = "1.0.36"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -262,6 +262,8 @@ TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
 # Moteur de lecture vocale : "kokoro" (CPU) ou "qwen3" (voix naturelle, GPU NVIDIA).
 TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "kokoro")
 QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
+# Voix Qwen3-TTS : "auto" (une voix selon la langue) ou un identifiant de QWEN_VOICE_NAMES.
+QWEN_VOICE = os.environ.get("DEBRIDAI_QWEN_VOICE", "auto")
 STT_PROMPT = ("Discussion avec un assistant. Mots frequents : DebridAI, llama, modele, "
               "dossier, fichier, dossier de travail, Python, Windows.")
 AUDIO_SUFFIX = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav",
@@ -1190,6 +1192,7 @@ SETTING_DEFAULTS = {
     "tts_enabled": TTS_ENABLED,
     "tts_engine": TTS_ENGINE,
     "qwen_size": QWEN_SIZE,
+    "qwen_voice": QWEN_VOICE,
     "tts_voice": TTS_VOICE,
     "tts_speed": TTS_SPEED,
     "system_prompt": "",
@@ -1274,6 +1277,11 @@ def clean_settings(patch):
         if size not in ("0.6b", "1.7b"):
             return None, "Taille Qwen3-TTS inconnue."
         clean["qwen_size"] = size
+    if "qwen_voice" in patch:
+        qv = str(patch["qwen_voice"] or "auto").strip().lower()
+        if qv != "auto" and qv not in QWEN_VOICE_NAMES:
+            return None, "Voix Qwen inconnue."
+        clean["qwen_voice"] = qv
     if "tts_voice" in patch:
         voice = str(patch["tts_voice"] or "auto").strip()
         if voice != "auto" and voice not in TTS_VOICES:
@@ -1360,7 +1368,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
-    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE
+    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE, QWEN_VOICE
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1398,6 +1406,8 @@ def apply_settings(values=None):
     if size != QWEN_SIZE and globals().get("qwen_worker_stop"):
         qwen_worker_stop()
     QWEN_SIZE = size
+    qv = str(values.get("qwen_voice") or "auto").strip().lower()
+    QWEN_VOICE = qv if qv in (globals().get("QWEN_VOICE_NAMES") or {}) else "auto"
     SYSTEM_PROMPT = str(values.get("system_prompt") or "").strip()
     SYSTEM_PROMPT_MODE = "replace" if values.get("system_prompt_mode") == "replace" else "add"
     DEFAULT_ENGINES = list(values["engines"])
@@ -3385,6 +3395,10 @@ QWEN_REPOS = {"0.6b": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
 QWEN_MB = {"0.6b": 2500, "1.7b": 4600}
 QWEN_LANGUAGE = {"fr": "French", "es": "Spanish", "zh": "Chinese", "en": "English"}
 QWEN_SPEAKER = {"fr": "Serena", "es": "Serena", "zh": "Vivian", "en": "Aiden"}
+# Les 9 voix du modele Qwen3-TTS CustomVoice (cle = identifiant renvoye par le moteur).
+QWEN_VOICE_NAMES = {"aiden": "Aiden", "dylan": "Dylan", "eric": "Eric", "ono_anna": "Ono_Anna",
+                    "ryan": "Ryan", "serena": "Serena", "sohee": "Sohee",
+                    "uncle_fu": "Uncle_Fu", "vivian": "Vivian"}
 
 _QWEN = {"proc": None, "size": None, "gen_lock": threading.Lock()}
 _QWEN_START_LOCK = threading.Lock()
@@ -3722,14 +3736,19 @@ def qwen_preload():
         log("qwen3-tts : moteur precharge en " + str(round(time.time() - started, 1)) + " s")
 
 
-def qwen_synthesize(text, lang="en", size=None):
+def qwen_synthesize(text, lang="en", size=None, voice=None):
     size = size if size in QWEN_REPOS else (QWEN_SIZE if qwen_installed(QWEN_SIZE) else
                                              next((s for s in QWEN_REPOS if qwen_installed(s)), "0.6b"))
     spoken = tts_clean_text(text, lang)
     if not spoken:
         return None, "Rien a lire."
-    language = QWEN_LANGUAGE.get(str(lang or "en").lower()[:2], "English")
-    speaker = QWEN_SPEAKER.get(str(lang or "en").lower()[:2], "Aiden")
+    lang_code = str(lang or "en").lower()[:2]
+    language = QWEN_LANGUAGE.get(lang_code, "English")
+    # Voix demandee (essai dans les reglages), sinon le reglage, sinon la voix de la langue.
+    wanted = str(voice or "").strip().lower()
+    if wanted not in QWEN_VOICE_NAMES:
+        wanted = QWEN_VOICE if QWEN_VOICE in QWEN_VOICE_NAMES else ""
+    speaker = QWEN_VOICE_NAMES[wanted] if wanted else QWEN_SPEAKER.get(lang_code, "Aiden")
     fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-qwen-")
     os.close(fd)
     try:
@@ -4951,7 +4970,8 @@ class Handler(BaseHTTPRequestHandler):
                 "defaults": SETTING_DEFAULTS,
                 "choices": {"ctx": CTX_CHOICES, "stt_model": STT_CHOICES,
                             "stt_lang": STT_LANG_CHOICES, "engines": engine_choices(),
-                            "tts_voice": ["auto", *TTS_VOICES]},
+                            "tts_voice": ["auto", *TTS_VOICES],
+                            "qwen_voice": ["auto", *QWEN_VOICE_NAMES]},
                 "runtime": {
                     "version": VERSION,
                     "port": PORT,
@@ -5347,7 +5367,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 if TTS_ENGINE == "qwen3":
-                    audio, error = qwen_synthesize(text, lang=lang)
+                    audio, error = qwen_synthesize(text, lang=lang, voice=voice)
                 else:
                     audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)
             except Exception as exc:

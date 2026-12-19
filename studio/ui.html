@@ -901,6 +901,11 @@
             <small data-i18n="tts_voice_desc">Automatic picks the voice that matches the interface language.</small></div>
           <select id="setTtsVoice"></select>
         </div>
+        <div class="srow" id="ttsQwenVoiceRow" hidden>
+          <div><b data-i18n="tts_qwen_voice">Qwen3-TTS voice</b>
+            <small data-i18n="tts_qwen_voice_desc">Automatic picks one voice per language: Serena for French. Every voice can read French, with a different result.</small></div>
+          <select id="setQwenVoice"></select>
+        </div>
         <div class="srow">
           <div><b data-i18n="tts_speed">Reading speed</b>
             <small data-i18n="tts_speed_desc">1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).</small></div>
@@ -1350,6 +1355,9 @@ const I18N = {
     tts_enabled_desc: "DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.",
     tts_voice: "Voice", tts_voice_desc: "Automatic picks the voice that matches the interface language.",
     tts_voice_auto: "Automatic (interface language)",
+    tts_qwen_voice: "Qwen3-TTS voice",
+    tts_qwen_voice_desc: "Automatic picks one voice per language: Serena for French. Every voice can read French, with a different result.",
+    tts_qwen_voice_auto: "Automatic (Serena for French)",
     tts_speed: "Reading speed", tts_speed_desc: "1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).",
     tts_status_on: "Voice installed: Kokoro 82M ({mb} MB on disk).",
     tts_status_off: "Voice not downloaded yet ({mb} MB). Download it once to read answers.",
@@ -1703,6 +1711,9 @@ const I18N = {
     tts_enabled_desc: "DebridAI lit la réponse finale à voix haute après chaque réponse. Les étapes de l'agent et les blocs de code ne sont pas lus.",
     tts_voice: "Voix", tts_voice_desc: "Automatique choisit la voix selon la langue de l'interface.",
     tts_voice_auto: "Automatique (langue de l'interface)",
+    tts_qwen_voice: "Voix Qwen3-TTS",
+    tts_qwen_voice_desc: "Automatique choisit une voix par langue : Serena pour le français. Toutes les voix lisent le français, avec un rendu différent.",
+    tts_qwen_voice_auto: "Automatique (Serena en français)",
     tts_speed: "Vitesse de lecture", tts_speed_desc: "1,0 = vitesse normale. De 0,7 (lent) à 1,5 (rapide).",
     tts_status_on: "Voix installée : Kokoro 82M ({mb} Mo sur le disque).",
     tts_status_off: "Voix pas encore téléchargée ({mb} Mo). Télécharge-la une fois pour lire les réponses.",
@@ -2056,6 +2067,9 @@ const I18N = {
     tts_enabled_desc: "DebridAI lee en voz alta la respuesta final después de cada respuesta. Los pasos del agente y el código no se leen.",
     tts_voice: "Voz", tts_voice_desc: "Automática elige la voz según el idioma de la interfaz.",
     tts_voice_auto: "Automática (idioma de la interfaz)",
+    tts_qwen_voice: "Voz Qwen3-TTS",
+    tts_qwen_voice_desc: "Automática elige una voz por idioma: Serena para el francés. Todas las voces leen francés, con un resultado distinto.",
+    tts_qwen_voice_auto: "Automática (Serena en francés)",
     tts_speed: "Velocidad de lectura", tts_speed_desc: "1,0 es velocidad normal. De 0,7 (lento) a 1,5 (rápido).",
     tts_status_on: "Voz instalada: Kokoro 82M ({mb} MB en disco).",
     tts_status_off: "Voz aún no descargada ({mb} MB). Descárgala una vez para leer las respuestas.",
@@ -2409,6 +2423,9 @@ const I18N = {
     tts_enabled_desc: "每次回答后，DebridAI 会朗读最终回答。代理步骤和代码块不会朗读。",
     tts_voice: "声音", tts_voice_desc: "自动会选择与界面语言匹配的声音。",
     tts_voice_auto: "自动（界面语言）",
+    tts_qwen_voice: "Qwen3-TTS 声音",
+    tts_qwen_voice_desc: "自动会按语言选择声音：法语使用 Serena。所有声音都能朗读法语，效果各不相同。",
+    tts_qwen_voice_auto: "自动（法语使用 Serena）",
     tts_speed: "朗读速度", tts_speed_desc: "1.0 为正常速度，范围从 0.7（慢）到 1.5（快）。",
     tts_status_on: "已安装声音：Kokoro 82M（磁盘占用 {mb} MB）。",
     tts_status_off: "声音尚未下载（{mb} MB）。下载一次即可朗读回答。",
@@ -3695,6 +3712,13 @@ async function openSettings(){
     ttsVoice.innerHTML = '<option value="auto">' + esc(t("tts_voice_auto")) + "</option>" +
       (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>").join("");
     ttsVoice.value = values.tts_voice || "auto";
+    const qvNames = {aiden: "Aiden", dylan: "Dylan", eric: "Eric", ono_anna: "Ono Anna",
+      ryan: "Ryan", serena: "Serena", sohee: "Sohee", uncle_fu: "Uncle Fu", vivian: "Vivian"};
+    const qwenVoice = el("setQwenVoice");
+    qwenVoice.innerHTML = '<option value="auto">' + esc(t("tts_qwen_voice_auto")) + "</option>" +
+      ((data.choices && data.choices.qwen_voice) || []).filter((id) => id !== "auto")
+        .map((id) => '<option value="' + esc(id) + '">' + esc(qvNames[id] || id) + "</option>").join("");
+    qwenVoice.value = values.qwen_voice || "auto";
     el("setTtsSpeed").value = values.tts_speed || 1;
     paintTtsSettings();
     loadTts();
@@ -3765,6 +3789,7 @@ async function saveSettings(){
     tts_engine: el("setTtsEngine").value,
     qwen_size: el("setQwenSize").value,
     tts_voice: el("setTtsVoice").value,
+    qwen_voice: el("setQwenVoice").value,
     tts_speed: Number(el("setTtsSpeed").value || 1),
     system_prompt: el("setSysPrompt").value.trim(),
     system_prompt_mode: state.spMode === "replace" ? "replace" : "add",
@@ -4877,6 +4902,8 @@ function paintTtsSettings(){
   const isQ = state.tts.engine === "qwen3";
   const qbox = el("ttsQwenBox");
   if (qbox) qbox.hidden = !isQ;
+  const qrow = el("ttsQwenVoiceRow");
+  if (qrow) qrow.hidden = !isQ;
   const kind = state.tts.dlKind === "qwen" ? "qwen" : "kokoro";
   const p = kind === "qwen" ? (state.tts.qwenProgress || {}) : (state.tts.progress || {});
   const running = !!p.running && ((kind === "qwen") === isQ);
@@ -5077,7 +5104,14 @@ el("ttsSetDl").onclick = () => { state.tts.dlKind = "kokoro"; state.tts.toasted 
 el("ttsQwenDl").onclick = () => { state.tts.dlKind = "qwen"; state.tts.toasted = false; startVoiceDownload(); };
 el("ttsSetTest").onclick = () => {
   if (!ttsVoiceReady()){ toast(t("tts_not_ready"), true); return; }
-  ttsPlay(t("tts_test_text"), {test: true, voice: state.tts.engine === "qwen3" ? "" : (el("setTtsVoice").value === "auto" ? "" : el("setTtsVoice").value)});
+  let voice = "";
+  if (state.tts.engine === "qwen3"){
+    const qv = el("setQwenVoice").value;
+    if (qv && qv !== "auto") voice = qv;
+  } else if (el("setTtsVoice").value !== "auto"){
+    voice = el("setTtsVoice").value;
+  }
+  ttsPlay(t("tts_test_text"), {test: true, voice});
 };
 el("setTtsEngine").addEventListener("change", () => {
   state.tts.engine = el("setTtsEngine").value === "qwen3" ? "qwen3" : "kokoro";
