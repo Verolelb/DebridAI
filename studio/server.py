@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.37"
+APP_VERSION = "1.0.38"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3361,7 +3361,8 @@ def qwen_status():
             "runtime": runtime, "runtime_installed": runtime_py.is_file(),
             "vram_gb": vram, "vendor": hw.get("vendor") or "",
             "can": vram >= 8, "recommended": "1.7b" if vram >= 12 else "0.6b",
-            "loaded": _QWEN["proc"] is not None, "progress": qwen_snapshot()}
+            "loaded": _QWEN["proc"] is not None, "loading": bool(_QWEN.get("starting")),
+            "progress": qwen_snapshot()}
 
 
 def tts_synthesize(text, lang="en", voice=None, speed=None):
@@ -3401,7 +3402,8 @@ QWEN_VOICE_NAMES = {"aiden": "Aiden", "dylan": "Dylan", "eric": "Eric", "ono_ann
                     "ryan": "Ryan", "serena": "Serena", "sohee": "Sohee",
                     "uncle_fu": "Uncle_Fu", "vivian": "Vivian"}
 
-_QWEN = {"proc": None, "size": None, "gen_lock": threading.Lock()}
+_QWEN = {"proc": None, "size": None, "gen_lock": threading.Lock(),
+         "starting": False, "manual_off": False}
 _QWEN_START_LOCK = threading.Lock()
 QWEN_TIMEOUT = 75
 _QWEN_LOCK = threading.Lock()
@@ -3660,6 +3662,8 @@ def _qwen_worker_start(size):
     if _QWEN["proc"] and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
         return _QWEN["proc"], None
     qwen_worker_stop()
+    _QWEN["manual_off"] = False
+    _QWEN["starting"] = True
     env = external_python_env()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
@@ -3682,6 +3686,7 @@ def _qwen_worker_start(size):
                                 errors="replace", env=env, creationflags=flags,
                                 cwd=str(qwen_model_dir(size)))
     except Exception as exc:
+        _QWEN["starting"] = False
         return None, "Lancement du moteur Qwen3-TTS impossible : " + str(exc)
     finally:
         if err_handle is not subprocess.DEVNULL:
@@ -3691,6 +3696,7 @@ def _qwen_worker_start(size):
                 pass
     first = _qwen_read(proc, 240)
     if not first or not first.get("ready"):
+        _QWEN["starting"] = False
         try:
             proc.kill()
         except Exception:
@@ -3706,6 +3712,7 @@ def _qwen_worker_start(size):
     with _QWEN["gen_lock"]:
         _QWEN["proc"] = proc
         _QWEN["size"] = size
+        _QWEN["starting"] = False
     return proc, None
 
 
@@ -3723,7 +3730,7 @@ def _qwen_kill(proc):
 
 def qwen_preload():
     """Charge le moteur de voix en avance pour que la premiere lecture soit rapide."""
-    if not TTS_ENABLED or TTS_ENGINE != "qwen3":
+    if not TTS_ENABLED or TTS_ENGINE != "qwen3" or _QWEN.get("manual_off"):
         return
     size = (QWEN_SIZE if qwen_installed(QWEN_SIZE)
             else next((s for s in QWEN_REPOS if qwen_installed(s)), None))
@@ -5348,6 +5355,39 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "telechargement deja en cours"}, 409)
                 return
             self.send_json({"ok": True, "progress": snapshot})
+            return
+        if path == "/api/tts/qwen/load":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if not TTS_ENABLED or TTS_ENGINE != "qwen3":
+                self.send_json({"error": "La lecture vocale naturelle (Qwen3-TTS) n'est pas activee."}, 409)
+                return
+            if not any(qwen_installed(s) for s in QWEN_REPOS):
+                self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
+                return
+            if not qwen_python():
+                self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
+                                         "et installe le moteur (ou telecharge Qwen3-TTS), puis reessaie."}, 409)
+                return
+            proc = _QWEN["proc"]
+            already = bool(_QWEN.get("starting") or (proc is not None and proc.poll() is None))
+            if not already:
+                _QWEN["manual_off"] = False
+                qwen_preload_soon()
+            self.send_json({"ok": True, "already": already})
+            return
+        if path == "/api/tts/qwen/unload":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            already = _QWEN["proc"] is None and not _QWEN.get("starting")
+            # Le choix est garde : le moteur ne se rechargera pas seul avec le modele de chat.
+            _QWEN["manual_off"] = True
+            qwen_worker_stop()
+            self.send_json({"ok": True, "already": already, "qwen": qwen_status()})
             return
         if path == "/api/tts/qwen/download":
             body = self.read_json()

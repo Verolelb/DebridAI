@@ -598,6 +598,14 @@
         </div>
         <div class="hint" id="modelNoEngine" hidden style="margin-top:6px;color:var(--warn)"></div>
       </div>
+      <div class="side-card" id="voiceCard" hidden>
+        <div class="lbl" data-i18n="voice_model">Voice model</div>
+        <div class="wspath" id="voiceInfo">—</div>
+        <div class="wsrow">
+          <button class="mini pri" id="voiceLoad" data-i18n="load">Load</button>
+          <button class="mini" id="voiceUnload" style="flex:1" data-i18n="unload_voice">Unload</button>
+        </div>
+      </div>
       <div class="side-card">
         <div class="lbl" data-i18n="folders">Folders</div>
         <div class="wsrow">
@@ -1292,6 +1300,10 @@ const I18N = {
     no_folder: "no folder open", ws_ph: "C:\\Users\\me\\project", open: "Open",
     allow_commands: "Allow commands", model: "Model", load: "Load", reload: "Reload",
     unload_model: "Unload model", unload_tip: "Stop llama-server and free GPU memory",
+    voice_model: "Voice model", unload_voice: "Unload", voice_loaded: "Loaded", voice_unloaded: "Unloaded",
+    voice_loading: "Loading…", voice_unloaded_note: "Voice unloaded: memory freed. It will reload when you read an answer.",
+    voice_loaded_note: "Voice loaded.", voice_load_error: "The voice could not load. Details in studio\\data\\studio.log.",
+    voice_error: "Voice action failed: {msg}",
     unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
     chat: "Chat", code: "Code", export_tip: "Export conversation as PDF",
     terminal: "Terminal", terminal_tip: "Terminal: what the program does (Ctrl + `)", stop: "Stop",
@@ -1648,6 +1660,10 @@ const I18N = {
     no_folder: "aucun dossier ouvert", ws_ph: "C:\\Users\\moi\\projet", open: "Ouvrir",
     allow_commands: "Autoriser les commandes", model: "Modèle", load: "Charger", reload: "Recharger",
     unload_model: "Décharger le modèle", unload_tip: "Arrêter llama-server et libérer la mémoire graphique",
+    voice_model: "Modèle de voix", unload_voice: "Décharger", voice_loaded: "Chargée", voice_unloaded: "Déchargée",
+    voice_loading: "Chargement…", voice_unloaded_note: "Voix déchargée : mémoire libérée. Elle se rechargera quand tu liras une réponse.",
+    voice_loaded_note: "Voix chargée.", voice_load_error: "La voix n'a pas pu se charger. Détail dans studio\\data\\studio.log.",
+    voice_error: "Action sur la voix impossible : {msg}",
     unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
     chat: "Chat", code: "Code", export_tip: "Exporter la conversation en PDF",
     terminal: "Terminal", terminal_tip: "Terminal : ce que fait le programme (Ctrl + `)", stop: "Arrêter",
@@ -2004,6 +2020,10 @@ const I18N = {
     no_folder: "ninguna carpeta abierta", ws_ph: "C:\\Users\\yo\\proyecto", open: "Abrir",
     allow_commands: "Permitir comandos", model: "Modelo", load: "Cargar", reload: "Recargar",
     unload_model: "Descargar modelo", unload_tip: "Detener llama-server y liberar la memoria de la GPU",
+    voice_model: "Modelo de voz", unload_voice: "Descargar", voice_loaded: "Cargada", voice_unloaded: "Descargada",
+    voice_loading: "Cargando…", voice_unloaded_note: "Voz descargada: memoria liberada. Se recargará cuando leas una respuesta.",
+    voice_loaded_note: "Voz cargada.", voice_load_error: "No se pudo cargar la voz. Detalles en studio\\data\\studio.log.",
+    voice_error: "No se pudo actuar sobre la voz: {msg}",
     unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
     chat: "Chat", code: "Código", export_tip: "Exportar la conversación a PDF",
     terminal: "Terminal", terminal_tip: "Terminal: lo que hace el programa (Ctrl + `)", stop: "Detener",
@@ -2360,6 +2380,10 @@ const I18N = {
     no_folder: "未打开文件夹", ws_ph: "C:\\Users\\me\\project", open: "打开",
     allow_commands: "允许运行命令", model: "模型", load: "加载", reload: "重新加载",
     unload_model: "卸载模型", unload_tip: "停止 llama-server 并释放显存",
+    voice_model: "语音模型", unload_voice: "卸载", voice_loaded: "已加载", voice_unloaded: "已卸载",
+    voice_loading: "加载中…", voice_unloaded_note: "语音已卸载：显存已释放。朗读回答时会重新加载。",
+    voice_loaded_note: "语音已加载。", voice_load_error: "语音无法加载。详情见 studio\\data\\studio.log。",
+    voice_error: "语音操作失败：{msg}",
     unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
     chat: "对话", code: "代码", export_tip: "将对话导出为 PDF",
     terminal: "终端", terminal_tip: "终端：查看程序运行情况 (Ctrl + `)", stop: "停止",
@@ -2744,7 +2768,7 @@ function setLang(lang){
   if (!el("firstModelSheet").hidden) paintFirstModel();
   if (state.dl.open) paintDlSheet();
   paintDlSuggest();
-  paintTtsButtons();
+  paintTtsButtons(); paintVoice();
   if (!el("stream").querySelector(".turn")) renderEmpty();
   if (!el("settings").hidden) openSettings();
   try { paintTermTabs(); } catch (e) {}
@@ -2753,7 +2777,7 @@ const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
-    engine:"kokoro", qwen:null, qwenProgress:{}, dlKind:"kokoro", sheetMode:"choose", qwenPick:""},
+    engine:"kokoro", qwen:null, qwenProgress:{}, dlKind:"kokoro", sheetMode:"choose", qwenPick:"", voiceTimer:null},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
@@ -4721,6 +4745,53 @@ function paintTtsButtons(){
   const stop = el("ttsStop");
   if (stop) stop.disabled = !state.tts.audio;
 }
+function paintVoice(){
+  const card = el("voiceCard");
+  if (!card) return;
+  const isQ = state.tts.engine === "qwen3";
+  const q = state.tts.qwen || {};
+  const ready = !!(q.installed && q.installed[ttsQwenSize()] && q.runtime);
+  card.hidden = !isQ || !ready;
+  if (card.hidden) return;
+  const loaded = !!q.loaded, loading = !!q.loading;
+  const info = el("voiceInfo");
+  info.textContent = loading ? t("voice_loading") : loaded ? t("voice_loaded") : t("voice_unloaded");
+  info.style.color = loaded ? "#cfe6da" : "var(--dim)";
+  el("voiceLoad").disabled = loading || loaded;
+  el("voiceUnload").disabled = loading || !loaded;
+}
+function pollVoice(n){
+  const tries = n || 0;
+  clearTimeout(state.tts.voiceTimer);
+  state.tts.voiceTimer = setTimeout(async () => {
+    state.tts.voiceTimer = null;
+    await loadTts();
+    const q = state.tts.qwen || {};
+    if (q.loading || (!q.loaded && tries < 60)){ pollVoice(tries + 1); return; }
+    if (q.loaded) toast(t("voice_loaded_note"));
+    else toast(t("voice_load_error"), true);
+  }, 1000);
+}
+async function voiceLoad(){
+  el("voiceLoad").disabled = true;
+  try {
+    const data = await api("/api/tts/qwen/load", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    if (data.error){ toast(data.error, true); await loadTts(); return; }
+    state.tts.qwen = Object.assign({}, state.tts.qwen || {}, {loading: true});
+    paintVoice();
+    if (!data.already) pollVoice();
+  } catch (err) { toast(t("voice_error", {msg: err.message}), true); await loadTts(); }
+}
+async function voiceUnload(){
+  el("voiceUnload").disabled = true;
+  ttsStopSpeak();
+  try {
+    const data = await api("/api/tts/qwen/unload", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    if (data.error){ toast(data.error, true); await loadTts(); return; }
+    await loadTts();
+    toast(t(data.already ? "voice_unloaded" : "voice_unloaded_note"));
+  } catch (err) { toast(t("voice_error", {msg: err.message}), true); await loadTts(); }
+}
 function reportTtsError(msg){
   try {
     fetch("/api/client-log", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -4874,6 +4945,7 @@ function applyTts(data){
   if (kp.running && state.tts.dlKind !== "qwen"){ state.tts.progress = kp; if (!state.tts.timer) pollTts(); }
   if (qp.running && state.tts.dlKind !== "kokoro"){ state.tts.qwenProgress = qp; if (!state.tts.timer) pollTts(); }
   paintTtsButtons();
+  paintVoice();
   if (!el("settings").hidden) paintTtsSettings();
   if (!el("ttsSheet").hidden) paintTtsSheet();
 }
@@ -5079,6 +5151,8 @@ el("ttsDlClose").onclick = () => {
   onboardNext();
 };
 el("ttsStop").onclick = ttsStopSpeak;
+el("voiceLoad").onclick = voiceLoad;
+el("voiceUnload").onclick = voiceUnload;
 el("ttsToggle").onclick = async () => {
   const next = !state.tts.on;
   try {
