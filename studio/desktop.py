@@ -273,6 +273,7 @@ def main():
 
     state = {"stop": False, "httpd": None}
     if httpd is not None:
+        server.cleanup_orphans()
         autoload_model()
     else:
         threading.Thread(target=watch_existing, args=(window, url, state),

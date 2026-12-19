@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.30"
+APP_VERSION = "1.0.31"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -2220,6 +2220,61 @@ def stop_llm():
         if not port_open(LLM_PORT):
             break
         time.sleep(0.25)
+
+
+def cleanup_orphans():
+    """Arrete les processus restes d'une session precedente (application fermee
+    en force, plantage) : un llama-server orphelin garde toute la memoire
+    graphique et le moteur Qwen3-TTS n'a plus assez de VRAM pour lire.
+    Ne touche qu'aux executables de DebridAI ; a appeler au demarrage, avant
+    de lancer le moindre processus (quand on possede le serveur)."""
+    if os.name != "nt":
+        return
+    llama_roots = set()
+    for folder in (ROOT, BUNDLED_BIN, QWEN4_BIN, qwen_runtime_dir()):
+        try:
+            llama_roots.add(os.path.normcase(os.path.abspath(str(folder))))
+        except OSError:
+            pass
+    binary = find_llama_bin()
+    if binary:
+        llama_roots.add(os.path.normcase(os.path.abspath(str(binary.parent))))
+    qwen_root = os.path.normcase(os.path.abspath(str(qwen_runtime_dir())))
+    ps = ("Get-Process -Name 'llama-server','python' -ErrorAction SilentlyContinue | "
+          "ForEach-Object { try { \"$($_.Id)|$($_.Path)\" } catch {} }")
+    powershell = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if not powershell.is_file():
+        return
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run([str(powershell), "-NoProfile", "-Command", ps],
+                              capture_output=True, text=True, timeout=20,
+                              creationflags=flags, env=clean_child_env())
+    except Exception:
+        return
+    me = str(os.getpid())
+    for line in (proc.stdout or "").splitlines():
+        pid, _, path = line.strip().partition("|")
+        if not pid or pid == me or not path:
+            continue
+        try:
+            norm = os.path.normcase(os.path.abspath(path))
+        except OSError:
+            continue
+        name = os.path.basename(norm)
+        orphan = False
+        if name == "llama-server.exe":
+            orphan = any(norm.startswith(root + os.sep) for root in llama_roots)
+        elif name.startswith("python"):
+            orphan = norm.startswith(qwen_root + os.sep)
+        if not orphan:
+            continue
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", pid], capture_output=True,
+                           timeout=15, creationflags=flags)
+            log("processus restant arrete : " + name + " (PID " + pid + ")")
+        except Exception:
+            pass
 
 
 def build_command(binary, model, minimal=False):
@@ -5433,6 +5488,7 @@ def main():
     url = f"http://127.0.0.1:{PORT}"
     try:
         httpd = StudioServer((BIND_HOST, PORT), Handler)
+        cleanup_orphans()
     except OSError:
         if existing_app(url):
             print("DebridAI tourne deja : " + url)
