@@ -1358,6 +1358,7 @@ const I18N = {
     tts_test: "Listen to a sample",
     tts_test_text: "Hello, I am DebridAI. I read your answers out loud, right here on your computer.",
     tts_test_err: "Cannot read: {msg}", tts_not_ready: "Download the voice first.",
+    tts_click_play: "Click once in the window to start the reading.",
     tts_first_title: "Read answers out loud?",
     tts_first_sub: "Optional. DebridAI can speak its answers with a small voice model on your PC. You can change this later in Settings.",
     tts_no_t: "No thanks", tts_no_d: "Answers stay written. Nothing to download.",
@@ -1710,6 +1711,7 @@ const I18N = {
     tts_test: "Écouter un exemple",
     tts_test_text: "Bonjour, je suis DebridAI. Je lis vos réponses à voix haute, directement sur votre ordinateur.",
     tts_test_err: "Lecture impossible : {msg}", tts_not_ready: "Télécharge d'abord la voix.",
+    tts_click_play: "Clique une fois dans la fenêtre pour lancer la lecture.",
     tts_first_title: "Lire les réponses à voix haute ?",
     tts_first_sub: "Optionnel. DebridAI peut lire ses réponses avec un petit modèle de voix sur votre PC. Modifiable plus tard dans Réglages.",
     tts_no_t: "Non merci", tts_no_d: "Les réponses restent écrites. Rien à télécharger.",
@@ -2062,6 +2064,7 @@ const I18N = {
     tts_test: "Escuchar un ejemplo",
     tts_test_text: "Hola, soy DebridAI. Leo tus respuestas en voz alta, aquí mismo, en tu ordenador.",
     tts_test_err: "No se puede leer: {msg}", tts_not_ready: "Descarga primero la voz.",
+    tts_click_play: "Haz clic una vez en la ventana para iniciar la lectura.",
     tts_first_title: "¿Leer las respuestas en voz alta?",
     tts_first_sub: "Opcional. DebridAI puede leer sus respuestas con un pequeño modelo de voz en tu PC. Puedes cambiarlo más tarde en Ajustes.",
     tts_no_t: "No, gracias", tts_no_d: "Las respuestas se quedan escritas. Nada que descargar.",
@@ -2414,6 +2417,7 @@ const I18N = {
     tts_test: "试听",
     tts_test_text: "你好，我是 DebridAI。我会在这台电脑上朗读你的回答。",
     tts_test_err: "无法朗读：{msg}", tts_not_ready: "请先下载声音。",
+    tts_click_play: "在窗口中点击一次即可开始朗读。",
     tts_first_title: "朗读回答吗？",
     tts_first_sub: "可选。DebridAI 可以在你的电脑上用小型语音模型朗读回答。以后可在设置中更改。",
     tts_no_t: "不用了", tts_no_d: "回答保持文字显示，无需下载。",
@@ -4692,6 +4696,12 @@ function paintTtsButtons(){
   const stop = el("ttsStop");
   if (stop) stop.disabled = !state.tts.audio;
 }
+function reportTtsError(msg){
+  try {
+    fetch("/api/client-log", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message: "lecture vocale : " + msg})});
+  } catch (e) {}
+}
 function ttsSplitText(text){
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   if (!clean) return [];
@@ -4766,6 +4776,7 @@ async function ttsPlay(text, opts){
       else { if (state.tts.queue === queue) state.tts.queue = null; paintTtsButtons(); }
     };
     audio.onerror = () => {
+      reportTtsError("audio en erreur (" + (audio.error ? audio.error.code : "?") + ")");
       try { URL.revokeObjectURL(url); } catch (e) {}
       if (state.tts.audio === audio) state.tts.audio = null;
       if (state.tts.queue === queue) state.tts.queue = null;
@@ -4779,10 +4790,26 @@ async function ttsPlay(text, opts){
       }
     }
     audio.play().catch((err) => {
+      const name = (err && err.name) || "";
+      const msg = (err && err.message) || "lecture refusee";
+      reportTtsError(name ? name + " : " + msg : msg);
+      if (name === "NotAllowedError"){
+        toast(t("tts_click_play"));
+        const retry = () => {
+          document.removeEventListener("pointerdown", retry, true);
+          if (queue.stop || state.tts.queue !== queue) return;
+          audio.play().catch((e2) => {
+            reportTtsError((e2 && e2.message) || "lecture refusee");
+            if (opts.test) fail(e2.message);
+          });
+        };
+        document.addEventListener("pointerdown", retry, true);
+        return;
+      }
       if (state.tts.audio === audio) state.tts.audio = null;
       if (state.tts.queue === queue) state.tts.queue = null;
       paintTtsButtons();
-      if (opts.test) fail(err.message);
+      if (opts.test) fail(msg);
     });
   };
   play(0);

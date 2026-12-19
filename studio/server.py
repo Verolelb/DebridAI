@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.32"
+APP_VERSION = "1.0.33"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -5012,6 +5012,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = up.urlsplit(self.path).path
         if self.lan_guard(path, public=(path == "/api/lan/login")):
+            return
+        if path == "/api/client-log":
+            body = self.read_json()
+            message = str(body.get("message") or "").strip()[:300]
+            if message:
+                log("[ui] " + message)
+            self.send_json({"ok": True})
             return
         if path == "/api/lan/login":
             body = self.read_json()

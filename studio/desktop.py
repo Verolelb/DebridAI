@@ -241,6 +241,30 @@ def run_selftest(window):
     threading.Thread(target=check, daemon=True, name="studio-selftest").start()
 
 
+def allow_audio_autoplay():
+    """WebView2 bloque la lecture audio sans clic (NotAllowedError).
+    On ajoute l'option Chromium qui autorise la lecture automatique."""
+    try:
+        from webview.platforms import edgechromium as ec
+        real = ec.CoreWebView2CreationProperties
+        if getattr(real, "_debridai_autoplay", False):
+            return
+
+        class _Props(real):
+            _debridai_autoplay = True
+
+            def __setattr__(self, name, value):
+                if name == "AdditionalBrowserArguments":
+                    extra = "--autoplay-policy=no-user-gesture-required"
+                    if extra not in (value or ""):
+                        value = ((value or "") + " " + extra).strip()
+                super().__setattr__(name, value)
+
+        ec.CoreWebView2CreationProperties = _Props
+    except Exception as exc:
+        server.log("autoplay audio non regle : " + repr(exc))
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -258,6 +282,7 @@ def main():
                     f"Detail : {exc}")
         return 1
 
+    allow_audio_autoplay()
     width, height = load_window_size()
     window = webview.create_window(
         TITLE, url,
