@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.28"
+APP_VERSION = "1.0.29"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3581,19 +3581,42 @@ def qwen_worker_start(size):
     env["PYTHONIOENCODING"] = "utf-8"
     env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # Les journaux du worker (bibliotheques, erreurs Python) vont dans un fichier :
+    # stderr en pipe pourrait se bloquer, et DEVNULL cache la cause des echecs.
+    err_path = DATA / "qwen_tts.log"
     try:
-        proc = subprocess.Popen([str(py), str(script), str(qwen_model_dir(size))],
+        err_handle = open(err_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    try:
+        # -P : retire le dossier du script (_MEI du lanceur PyInstaller) de sys.path,
+        # sinon Python 3.12 importe le _ctypes.pyd de Python 3.11 du _MEI et echoue
+        # avec 'Module use of python311.dll conflicts with this version of Python'.
+        proc = subprocess.Popen([str(py), "-P", str(script), str(qwen_model_dir(size))],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                stderr=err_handle, text=True, encoding="utf-8",
                                 errors="replace", env=env, creationflags=flags,
                                 cwd=str(qwen_model_dir(size)))
     except Exception as exc:
         return None, "Lancement du moteur Qwen3-TTS impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
     first = _qwen_read(proc, 240)
     if not first or not first.get("ready"):
         try:
             proc.kill()
         except Exception:
+            pass
+        try:
+            lines = [line.strip() for line in err_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                     if line.strip()]
+            if lines:
+                log("qwen3-tts : echec du moteur : " + " | ".join(lines[-4:])[:1200])
+        except OSError:
             pass
         return None, "Qwen3-TTS n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
     with _QWEN["gen_lock"]:

@@ -3,7 +3,7 @@
 ; Output: ..\dist_installer\DebridAI-Setup-<version>.exe
 
 #define MyAppName "DebridAI"
-#define MyAppVersion "1.0.28"
+#define MyAppVersion "1.0.29"
 #define MyAppPublisher "DebridAI"
 #define MyAppURL "https://github.com/Verolelb/DebridAI"
 #define MyAppExeName "DebridAI.exe"
@@ -33,11 +33,18 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+; Inno Setup 6.7+ active RedirectionGuard par defaut et le transmet a
+; l'application lancee a la fin de l'installation. Ce blocage des jonctions
+; NTFS (error 448) empeche uv d'installer le moteur Qwen3-TTS et le Python
+; du moteur de demarrer.
+#if Ver >= EncodeVer(6, 7, 0)
+RedirectionGuard=no
+#endif
 LicenseFile=..\LICENSE
-VersionInfoVersion=1.0.28.0
+VersionInfoVersion=1.0.29.0
 VersionInfoDescription=DebridAI Setup
 VersionInfoProductName=DebridAI
-VersionInfoProductVersion=1.0.28
+VersionInfoProductVersion=1.0.29
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "before_en.txt"
@@ -67,7 +74,7 @@ Name: "{autoprograms}\DebridAI - llama-server folder"; Filename: "{app}\llama-pr
 Name: "{autodesktop}\DebridAI"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "DebridAI - local LLM chat and coding agent"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,DebridAI}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,DebridAI}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
