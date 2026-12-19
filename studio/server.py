@@ -94,7 +94,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.44"
+APP_VERSION = "1.0.45"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -2229,7 +2229,8 @@ def stop_llm():
         try:
             if os.name == "nt":
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                               capture_output=True, timeout=20)
+                               capture_output=True, timeout=20,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             else:
                 proc.terminate()
         except Exception:
@@ -3075,7 +3076,8 @@ def reddit_embed_read(url, max_chars=None):
     try:
         proc = subprocess.run(["curl", "-sS", "-L", "--max-time", "25",
                                "-A", REDDIT_UA, embed],
-                              capture_output=True, timeout=40)
+                              capture_output=True, timeout=40,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         return None, "curl indisponible"
     if proc.returncode != 0:
