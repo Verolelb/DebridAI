@@ -49,10 +49,15 @@ def main():
         path = req.get("out")
         try:
             import soundfile as sf
+            text = req.get("text") or ""
+            # Limite de securite : evite une generation qui boucle sans fin
+            # (environ 2,5 fois la duree normale de lecture).
+            max_new = min(2048, max(64, int(len(text) * 2) + 64))
             wavs, sr = model.generate_custom_voice(
-                text=req.get("text") or "",
+                text=text,
                 language=req.get("language") or "English",
                 speaker=req.get("speaker") or "Aiden",
+                max_new_tokens=max_new,
             )
             sf.write(path, wavs[0], sr)
             emit({"ok": True, "path": path, "sr": int(sr)})

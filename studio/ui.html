@@ -2731,7 +2731,7 @@ function setLang(lang){
 const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
-  tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, timer:null, toasted:false,
+  tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
     engine:"kokoro", qwen:null, qwenProgress:{}, dlKind:"kokoro", sheetMode:"choose", qwenPick:""},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
@@ -4668,6 +4668,12 @@ function onboardNext(){
 }
 /* ------------------------------ lecture vocale ---------------------------- */
 function ttsStopSpeak(){
+  const q = state.tts.queue;
+  if (q){
+    q.stop = true;
+    state.tts.queue = null;
+    (q.urls || []).forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) {} });
+  }
   const audio = state.tts.audio;
   if (audio){
     try { audio.pause(); } catch (e) {}
@@ -4686,32 +4692,100 @@ function paintTtsButtons(){
   const stop = el("ttsStop");
   if (stop) stop.disabled = !state.tts.audio;
 }
+function ttsSplitText(text){
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const MAX = 200;
+  const raw = clean.match(/[^.!?…:;]+[.!?…:;]+|[^.!?…:;]+$/g) || [clean];
+  const pieces = [];
+  for (let s of raw){
+    s = s.trim();
+    while (s.length > MAX){
+      let cut = s.lastIndexOf(" ", MAX);
+      if (cut < 40) cut = MAX;
+      pieces.push(s.slice(0, cut).trim());
+      s = s.slice(cut).trim();
+    }
+    if (s) pieces.push(s);
+  }
+  const chunks = [];
+  let cur = "";
+  for (const p of pieces){
+    if (!cur){ cur = p; continue; }
+    if (cur.length + 1 + p.length <= MAX){ cur += " " + p; continue; }
+    chunks.push(cur); cur = p;
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
 async function ttsPlay(text, opts){
   opts = opts || {};
   if (!text || !text.trim()) return;
   ttsStopSpeak();
-  try {
+  const chunks = ttsSplitText(text);
+  if (!chunks.length) return;
+  const voice = opts.voice || "";
+  const queue = {stop: false, urls: []};
+  state.tts.queue = queue;
+  const fail = (msg) => toast(t("tts_test_err", {msg}), true);
+  const blobFor = async (i) => {
     const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text, lang: LANG, voice: opts.voice || ""})});
+      body: JSON.stringify({text: chunks[i], lang: LANG, voice})});
     if (!res.ok){
       let msg = String(res.status);
       try { const data = await res.json(); msg = data.error || msg; } catch (e) {}
-      toast(t("tts_test_err", {msg}), true);
+      throw new Error(msg);
+    }
+    return URL.createObjectURL(await res.blob());
+  };
+  let prefetched = null;
+  const urlFor = (i) => {
+    if (prefetched && prefetched.i === i) return prefetched.promise;
+    return blobFor(i);
+  };
+  const play = async (i) => {
+    if (queue.stop || state.tts.queue !== queue) return;
+    let url;
+    try {
+      url = await urlFor(i);
+    } catch (err) {
+      if (state.tts.queue === queue){ state.tts.queue = null; paintTtsButtons(); }
+      if (opts.test || i === 0) fail(err.message);
       return;
     }
-    const url = URL.createObjectURL(await res.blob());
+    queue.urls.push(url);
+    if (queue.stop || state.tts.queue !== queue){ try { URL.revokeObjectURL(url); } catch (e) {} return; }
     const audio = new Audio(url);
+    queue.audio = audio;
     state.tts.audio = audio;
     paintTtsButtons();
-    audio.onended = () => { if (state.tts.audio === audio) ttsStopSpeak(); };
-    audio.onerror = () => { if (state.tts.audio === audio) ttsStopSpeak(); };
+    audio.onended = () => {
+      try { URL.revokeObjectURL(url); } catch (e) {}
+      if (state.tts.audio === audio) state.tts.audio = null;
+      if (i + 1 < chunks.length) play(i + 1);
+      else { if (state.tts.queue === queue) state.tts.queue = null; paintTtsButtons(); }
+    };
+    audio.onerror = () => {
+      try { URL.revokeObjectURL(url); } catch (e) {}
+      if (state.tts.audio === audio) state.tts.audio = null;
+      if (state.tts.queue === queue) state.tts.queue = null;
+      paintTtsButtons();
+      if (opts.test) fail("audio");
+    };
+    if (i + 1 < chunks.length && !queue.stop && state.tts.queue === queue){
+      if (!prefetched || prefetched.i !== i + 1){
+        prefetched = {i: i + 1, promise: blobFor(i + 1)};
+        prefetched.promise.catch(() => {});
+      }
+    }
     audio.play().catch((err) => {
-      if (state.tts.audio === audio) ttsStopSpeak();
-      if (opts.test) toast(t("tts_test_err", {msg: err.message}), true);
+      if (state.tts.audio === audio) state.tts.audio = null;
+      if (state.tts.queue === queue) state.tts.queue = null;
+      paintTtsButtons();
+      if (opts.test) fail(err.message);
     });
-  } catch (err) {
-    if (opts.test) toast(t("tts_test_err", {msg: err.message}), true);
-  }
+  };
+  play(0);
 }
 async function loadTts(){
   try {

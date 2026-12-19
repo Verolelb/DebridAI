@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.31"
+APP_VERSION = "1.0.32"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -3387,6 +3387,8 @@ QWEN_LANGUAGE = {"fr": "French", "es": "Spanish", "zh": "Chinese", "en": "Englis
 QWEN_SPEAKER = {"fr": "Serena", "es": "Serena", "zh": "Vivian", "en": "Aiden"}
 
 _QWEN = {"proc": None, "size": None, "gen_lock": threading.Lock()}
+_QWEN_START_LOCK = threading.Lock()
+QWEN_TIMEOUT = 75
 _QWEN_LOCK = threading.Lock()
 _QWEN_CANCEL = threading.Event()
 _QWEN_STATE = {"running": False, "stage": "idle", "size": "", "error": "", "detail": "",
@@ -3619,6 +3621,13 @@ def _qwen_read(proc, timeout):
 
 
 def qwen_worker_start(size):
+    # Un seul demarrage a la fois : deux demandes simultanees ne doivent pas
+    # lancer deux workers (le second garderait la VRAM sans etre utilise).
+    with _QWEN_START_LOCK:
+        return _qwen_worker_start(size)
+
+
+def _qwen_worker_start(size):
     py = qwen_python()
     script = qwen_worker_script()
     if not script:
@@ -3680,12 +3689,21 @@ def qwen_worker_start(size):
     return proc, None
 
 
+def _qwen_kill(proc):
+    """Arrete un worker bloque ou mort et l'oublie (hors gen_lock)."""
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    with _QWEN["gen_lock"]:
+        if _QWEN["proc"] is proc:
+            _QWEN["proc"] = None
+            _QWEN["size"] = None
+
+
 def qwen_synthesize(text, lang="en", size=None):
     size = size if size in QWEN_REPOS else (QWEN_SIZE if qwen_installed(QWEN_SIZE) else
                                              next((s for s in QWEN_REPOS if qwen_installed(s)), "0.6b"))
-    proc, error = qwen_worker_start(size)
-    if error:
-        return None, error
     spoken = tts_clean_text(text, lang)
     if not spoken:
         return None, "Rien a lire."
@@ -3694,14 +3712,36 @@ def qwen_synthesize(text, lang="en", size=None):
     fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-qwen-")
     os.close(fd)
     try:
-        with _QWEN["gen_lock"]:
-            proc.stdin.write(json.dumps({"text": spoken, "language": language,
-                                         "speaker": speaker, "out": path},
-                                        ensure_ascii=False) + "\n")
-            proc.stdin.flush()
-            reply = _qwen_read(proc, 600)
-        if not reply or not reply.get("ok"):
-            return None, "Qwen3-TTS : " + ((reply or {}).get("error") or "pas de reponse")
+        reply = None
+        for attempt in (0, 1):
+            proc, error = qwen_worker_start(size)
+            if error:
+                return None, error
+            timed_out = False
+            with _QWEN["gen_lock"]:
+                if _QWEN["proc"] is not proc or proc.poll() is not None:
+                    reply = None
+                else:
+                    try:
+                        proc.stdin.write(json.dumps({"text": spoken, "language": language,
+                                                     "speaker": speaker, "out": path},
+                                                    ensure_ascii=False) + "\n")
+                        proc.stdin.flush()
+                        reply = _qwen_read(proc, QWEN_TIMEOUT)
+                        timed_out = reply is None
+                    except (OSError, ValueError):
+                        reply = None
+            if reply is not None:
+                break
+            if timed_out:
+                _qwen_kill(proc)
+                log("qwen3-tts : delai depasse (" + str(len(spoken)) + " caracteres), moteur relance")
+                return None, "Qwen3-TTS : le moteur n'a pas repondu a temps. Il a ete relance, reessaie."
+            _qwen_kill(proc)
+            if attempt == 1:
+                return None, "Qwen3-TTS : le moteur s'est arrete."
+        if not reply.get("ok"):
+            return None, "Qwen3-TTS : " + (reply.get("error") or "pas de reponse")
         payload = Path(path).read_bytes()
         return payload, ""
     finally:
