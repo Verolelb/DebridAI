@@ -72,6 +72,7 @@
   .side-foot{border-top:1px solid var(--line);padding:10px 10px 12px;display:flex;flex-direction:column;gap:8px}
   .side-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
   .side-card .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:6px;font-weight:600}
+  .side-card select{width:100%;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:11px;padding:4px 6px;margin-bottom:5px}
   .wsrow{display:flex;gap:5px}
   .wsrow input{
     flex:1;min-width:0;background:#0e1011;border:1px solid var(--line2);border-radius:7px;
@@ -598,10 +599,15 @@
         </div>
         <div class="hint" id="modelNoEngine" hidden style="margin-top:6px;color:var(--warn)"></div>
       </div>
-      <div class="side-card" id="voiceCard" hidden>
+      <div class="side-card" id="voiceCard">
         <div class="lbl" data-i18n="voice_model">Voice model</div>
+        <select id="voiceEngine" data-i18n-title="tts_engine">
+          <option value="kokoro" data-i18n="tts_engine_kokoro_s">Kokoro (CPU)</option>
+          <option value="qwen3" data-i18n="tts_engine_qwen_s">Qwen3-TTS (GPU)</option>
+        </select>
+        <select id="voicePick" data-i18n-title="tts_voice"></select>
         <div class="wspath" id="voiceInfo">—</div>
-        <div class="wsrow">
+        <div class="wsrow" id="voiceBtns">
           <button class="mini pri" id="voiceLoad" data-i18n="load">Load</button>
           <button class="mini" id="voiceUnload" style="flex:1" data-i18n="unload_voice">Unload</button>
         </div>
@@ -1304,6 +1310,9 @@ const I18N = {
     voice_loading: "Loading…", voice_unloaded_note: "Voice unloaded: memory freed. It will reload when you read an answer.",
     voice_loaded_note: "Voice loaded.", voice_load_error: "The voice could not load. Details in studio\\data\\studio.log.",
     voice_error: "Voice action failed: {msg}",
+    voice_not_installed: "Voice not downloaded: open Settings > Voice reading to download it.",
+    tts_kokoro_ready: "Kokoro 82M - ready on CPU (loads on the first reading).",
+    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
     unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
     chat: "Chat", code: "Code", export_tip: "Export conversation as PDF",
     terminal: "Terminal", terminal_tip: "Terminal: what the program does (Ctrl + `)", stop: "Stop",
@@ -1664,6 +1673,9 @@ const I18N = {
     voice_loading: "Chargement…", voice_unloaded_note: "Voix déchargée : mémoire libérée. Elle se rechargera quand tu liras une réponse.",
     voice_loaded_note: "Voix chargée.", voice_load_error: "La voix n'a pas pu se charger. Détail dans studio\\data\\studio.log.",
     voice_error: "Action sur la voix impossible : {msg}",
+    voice_not_installed: "Voix pas encore téléchargée : ouvre Réglages > Lecture vocale pour la télécharger.",
+    tts_kokoro_ready: "Kokoro 82M - prête sur le processeur (se charge à la première lecture).",
+    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
     unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
     chat: "Chat", code: "Code", export_tip: "Exporter la conversation en PDF",
     terminal: "Terminal", terminal_tip: "Terminal : ce que fait le programme (Ctrl + `)", stop: "Arrêter",
@@ -2024,6 +2036,9 @@ const I18N = {
     voice_loading: "Cargando…", voice_unloaded_note: "Voz descargada: memoria liberada. Se recargará cuando leas una respuesta.",
     voice_loaded_note: "Voz cargada.", voice_load_error: "No se pudo cargar la voz. Detalles en studio\\data\\studio.log.",
     voice_error: "No se pudo actuar sobre la voz: {msg}",
+    voice_not_installed: "Voz aún no descargada: abre Ajustes > Lectura en voz alta para descargarla.",
+    tts_kokoro_ready: "Kokoro 82M - lista en el procesador (se carga en la primera lectura).",
+    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
     unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
     chat: "Chat", code: "Código", export_tip: "Exportar la conversación a PDF",
     terminal: "Terminal", terminal_tip: "Terminal: lo que hace el programa (Ctrl + `)", stop: "Detener",
@@ -2384,6 +2399,9 @@ const I18N = {
     voice_loading: "加载中…", voice_unloaded_note: "语音已卸载：显存已释放。朗读回答时会重新加载。",
     voice_loaded_note: "语音已加载。", voice_load_error: "语音无法加载。详情见 studio\\data\\studio.log。",
     voice_error: "语音操作失败：{msg}",
+    voice_not_installed: "声音尚未下载：请打开 设置 > 语音朗读 进行下载。",
+    tts_kokoro_ready: "Kokoro 82M - 处理器就绪（首次朗读时加载）。",
+    tts_engine_kokoro_s: "Kokoro（CPU）", tts_engine_qwen_s: "Qwen3-TTS（GPU）",
     unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
     chat: "对话", code: "代码", export_tip: "将对话导出为 PDF",
     terminal: "终端", terminal_tip: "终端：查看程序运行情况 (Ctrl + `)", stop: "停止",
@@ -4745,20 +4763,63 @@ function paintTtsButtons(){
   const stop = el("ttsStop");
   if (stop) stop.disabled = !state.tts.audio;
 }
+function qwenVoiceNames(){
+  return {aiden: "Aiden", dylan: "Dylan", eric: "Eric", ono_anna: "Ono Anna",
+    ryan: "Ryan", serena: "Serena", sohee: "Sohee", uncle_fu: "Uncle Fu", vivian: "Vivian"};
+}
 function paintVoice(){
   const card = el("voiceCard");
   if (!card) return;
   const isQ = state.tts.engine === "qwen3";
   const q = state.tts.qwen || {};
-  const ready = !!(q.installed && q.installed[ttsQwenSize()] && q.runtime);
-  card.hidden = !isQ || !ready;
-  if (card.hidden) return;
-  const loaded = !!q.loaded, loading = !!q.loading;
+  el("voiceEngine").value = isQ ? "qwen3" : "kokoro";
+  const pick = el("voicePick");
+  const names = qwenVoiceNames();
+  const cur = isQ ? (state.tts.qwenVoice || "auto") : (state.tts.voice || "auto");
+  const opts = isQ
+    ? ['<option value="auto">' + esc(t("tts_qwen_voice_auto")) + "</option>"].concat(
+        Object.keys(names).map((id) => '<option value="' + esc(id) + '">' + esc(names[id]) + "</option>"))
+    : ['<option value="auto">' + esc(t("tts_voice_auto")) + "</option>"].concat(
+        (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>"));
+  const sig = (isQ ? "q|" : "k|") + LANG + "|" + opts.join("");
+  if (pick.dataset.sig !== sig){ pick.innerHTML = opts.join(""); pick.dataset.sig = sig; }
+  pick.value = cur;
   const info = el("voiceInfo");
-  info.textContent = loading ? t("voice_loading") : loaded ? t("voice_loaded") : t("voice_unloaded");
-  info.style.color = loaded ? "#cfe6da" : "var(--dim)";
-  el("voiceLoad").disabled = loading || loaded;
-  el("voiceUnload").disabled = loading || !loaded;
+  if (isQ){
+    const ready = !!(q.installed && q.installed[ttsQwenSize()] && q.runtime);
+    const loaded = !!q.loaded, loading = !!q.loading;
+    el("voiceBtns").hidden = false;
+    if (!ready){ info.textContent = t("voice_not_installed"); info.style.color = "var(--warn)"; }
+    else {
+      info.textContent = loading ? t("voice_loading") : loaded ? t("voice_loaded") : t("voice_unloaded");
+      info.style.color = loaded ? "#cfe6da" : "var(--dim)";
+    }
+    el("voiceLoad").disabled = !ready || loading || loaded;
+    el("voiceUnload").disabled = loading || !loaded;
+  } else {
+    el("voiceBtns").hidden = true;
+    const installed = !!state.tts.installed;
+    info.textContent = !installed ? t("voice_not_installed")
+      : (state.tts.kokoroLoaded ? t("voice_loaded") : t("tts_kokoro_ready"));
+    info.style.color = installed ? "var(--dim)" : "var(--warn)";
+  }
+}
+async function voiceSave(patch){
+  try {
+    const data = await api("/api/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(patch)});
+    if (data.error){ toast(data.error, true); await loadTts(); return; }
+    if (patch.tts_engine) state.tts.engine = data.values.tts_engine === "qwen3" ? "qwen3" : "kokoro";
+    if (patch.tts_voice) state.tts.voice = data.values.tts_voice || "auto";
+    if (patch.qwen_voice) state.tts.qwenVoice = data.values.qwen_voice || "auto";
+    paintVoice();
+    await loadTts();
+    if (!el("settings").hidden){
+      el("setTtsEngine").value = state.tts.engine;
+      el("setTtsVoice").value = state.tts.voice || "auto";
+      el("setQwenVoice").value = state.tts.qwenVoice || "auto";
+      paintTtsSettings();
+    }
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); await loadTts(); }
 }
 function pollVoice(n){
   const tries = n || 0;
@@ -4767,7 +4828,7 @@ function pollVoice(n){
     state.tts.voiceTimer = null;
     await loadTts();
     const q = state.tts.qwen || {};
-    if (q.loading || (!q.loaded && tries < 60)){ pollVoice(tries + 1); return; }
+    if (q.loading || (!q.loaded && tries < 240)){ pollVoice(tries + 1); return; }
     if (q.loaded) toast(t("voice_loaded_note"));
     else toast(t("voice_load_error"), true);
   }, 1000);
@@ -4938,6 +4999,9 @@ function applyTts(data){
   state.tts.fit = data.fit || null;
   state.tts.size = data.size_mb || 354;
   state.tts.engine = data.engine === "qwen3" ? "qwen3" : "kokoro";
+  state.tts.voice = data.voice || "auto";
+  state.tts.qwenVoice = data.qwen_voice || "auto";
+  state.tts.kokoroLoaded = !!data.loaded;
   state.tts.qwen = data.qwen || state.tts.qwen || null;
   if (!state.tts.qwenPick && state.tts.qwen) state.tts.qwenPick = state.tts.qwen.recommended || "0.6b";
   const kp = data.progress || {};
@@ -5153,6 +5217,26 @@ el("ttsDlClose").onclick = () => {
 el("ttsStop").onclick = ttsStopSpeak;
 el("voiceLoad").onclick = voiceLoad;
 el("voiceUnload").onclick = voiceUnload;
+el("voiceEngine").addEventListener("change", async () => {
+  const engine = el("voiceEngine").value === "qwen3" ? "qwen3" : "kokoro";
+  if (engine === state.tts.engine){ paintVoice(); return; }
+  ttsStopSpeak();
+  clearTimeout(state.tts.voiceTimer);
+  state.tts.voiceTimer = null;
+  state.tts.engine = engine;
+  paintVoice();
+  await voiceSave({tts_engine: engine});
+});
+el("voicePick").addEventListener("change", async () => {
+  const value = el("voicePick").value || "auto";
+  if (state.tts.engine === "qwen3"){
+    state.tts.qwenVoice = value;
+    await voiceSave({qwen_voice: value});
+  } else {
+    state.tts.voice = value;
+    await voiceSave({tts_voice: value});
+  }
+});
 el("ttsToggle").onclick = async () => {
   const next = !state.tts.on;
   try {

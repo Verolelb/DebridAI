@@ -93,7 +93,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.38"
+APP_VERSION = "1.0.39"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -1398,8 +1398,16 @@ def apply_settings(values=None):
     known_voices = globals().get("TTS_VOICES") or {}
     TTS_VOICE = voice if voice == "auto" or voice in known_voices else "auto"
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
+    prev_engine = TTS_ENGINE
     engine = str(values.get("tts_engine") or "kokoro")
     TTS_ENGINE = engine if engine in ("kokoro", "qwen3") else "kokoro"
+    if prev_engine == "qwen3" and TTS_ENGINE != "qwen3" and globals().get("qwen_worker_stop"):
+        # Retour a Kokoro : on libere la memoire graphique du moteur Qwen.
+        qwen_worker_stop()
+        qw = globals().get("_QWEN")
+        if qw is not None:
+            qw["manual_off"] = True
+            qw["starting"] = False
     size = str(values.get("qwen_size") or "0.6b")
     if size not in ("0.6b", "1.7b"):
         size = "0.6b"
@@ -2407,7 +2415,6 @@ def _start_model(name, reason="demande"):
                                 "alias": alias, "started": time.time(), "error": None})
                 write_settings({"model": model["name"]})
                 log(f"modele pret : {model['name']}")
-                qwen_preload_soon()
                 return True
             time.sleep(1.0)
             with LLM_LOCK:
@@ -3294,7 +3301,7 @@ def tts_status():
             "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
             "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
-            "engine": TTS_ENGINE, "qwen": qwen_status()}
+            "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status()}
 
 
 def tts_clean_text(text, lang="en"):
@@ -3587,8 +3594,6 @@ def _qwen_worker(size):
             log("qwen3-tts : moteur Python installe dans " + str(qwen_runtime_dir()))
         with _QWEN_LOCK:
             _QWEN_STATE.update({"running": False, "stage": "done", "detail": ""})
-        # Le moteur se charge tout de suite : la premiere lecture n'attend pas.
-        qwen_preload_soon()
     except _QwenCancelled:
         with _QWEN_LOCK:
             _QWEN_STATE.update({"running": False, "stage": "cancelled"})
@@ -3710,6 +3715,14 @@ def _qwen_worker_start(size):
             pass
         return None, "Qwen3-TTS n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
     with _QWEN["gen_lock"]:
+        if TTS_ENGINE != "qwen3":
+            # Retour a Kokoro pendant le chargement : on arrete le worker tout de suite.
+            _QWEN["starting"] = False
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            return None, "Moteur Qwen3-TTS arrete (moteur de voix change)."
         _QWEN["proc"] = proc
         _QWEN["size"] = size
         _QWEN["starting"] = False
@@ -3729,27 +3742,35 @@ def _qwen_kill(proc):
 
 
 def qwen_preload():
-    """Charge le moteur de voix en avance pour que la premiere lecture soit rapide."""
+    """Charge le moteur de voix (appel manuel ou premiere lecture)."""
     if not TTS_ENABLED or TTS_ENGINE != "qwen3" or _QWEN.get("manual_off"):
+        _QWEN["starting"] = False
         return
     size = (QWEN_SIZE if qwen_installed(QWEN_SIZE)
             else next((s for s in QWEN_REPOS if qwen_installed(s)), None))
     if not size or not qwen_python():
+        _QWEN["starting"] = False
         return
     if _QWEN["proc"] is not None and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
+        _QWEN["starting"] = False
         return
     started = time.time()
     proc, error = qwen_worker_start(size)
     if error:
-        log("qwen3-tts : prechargement impossible : " + str(error)[:200])
+        _QWEN["starting"] = False
+        log("qwen3-tts : chargement impossible : " + str(error)[:200])
     else:
-        log("qwen3-tts : moteur precharge en " + str(round(time.time() - started, 1)) + " s")
+        log("qwen3-tts : moteur charge en " + str(round(time.time() - started, 1)) + " s")
 
 
-def qwen_preload_soon():
-    """Charge le moteur de voix en tache de fond (apres le chargement du LLM)."""
+def qwen_load_async():
+    """Demarre le moteur de voix en tache de fond (bouton Charger)."""
     if not TTS_ENABLED or TTS_ENGINE != "qwen3":
+        _QWEN["starting"] = False
         return
+    _QWEN["manual_off"] = False
+    _QWEN["starting"] = True
+
     def run():
         deadline = time.time() + 180
         while time.time() < deadline and llm_state().get("state") == "loading":
@@ -3757,7 +3778,11 @@ def qwen_preload_soon():
         try:
             qwen_preload()
         except Exception as exc:
-            log("qwen3-tts : prechargement impossible : " + repr(exc))
+            _QWEN["starting"] = False
+            log("qwen3-tts : chargement impossible : " + repr(exc))
+        finally:
+            if _QWEN["proc"] is None or _QWEN["proc"].poll() is not None:
+                _QWEN["starting"] = False
     threading.Thread(target=run, daemon=True, name="studio-voice").start()
 
 
@@ -5374,8 +5399,7 @@ class Handler(BaseHTTPRequestHandler):
             proc = _QWEN["proc"]
             already = bool(_QWEN.get("starting") or (proc is not None and proc.poll() is None))
             if not already:
-                _QWEN["manual_off"] = False
-                qwen_preload_soon()
+                qwen_load_async()
             self.send_json({"ok": True, "already": already})
             return
         if path == "/api/tts/qwen/unload":

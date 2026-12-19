@@ -141,18 +141,6 @@ def autoload_model():
                      daemon=True, name="studio-model").start()
 
 
-def preload_voice():
-    """Charge le moteur de voix (Qwen3-TTS) en tache de fond au demarrage.
-    Attend la fin du chargement du modele de chat pour ne pas le ralentir."""
-    deadline = time.time() + 180
-    while time.time() < deadline and server.llm_state().get("state") == "loading":
-        time.sleep(0.5)
-    try:
-        server.qwen_preload()
-    except Exception as exc:
-        server.log("qwen3-tts : prechargement impossible : " + repr(exc))
-
-
 def allow_microphone(window):
     """Autorise le micro pour l'interface locale (WebView2 demande sinon)."""
 
@@ -312,7 +300,6 @@ def main():
     if httpd is not None:
         server.cleanup_orphans()
         autoload_model()
-        threading.Thread(target=preload_voice, daemon=True, name="studio-voice").start()
     else:
         threading.Thread(target=watch_existing, args=(window, url, state),
                          daemon=True, name="studio-watch").start()
