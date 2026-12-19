@@ -601,6 +601,8 @@
         <div class="hint" id="modelNoEngine" hidden style="margin-top:6px;color:var(--warn)"></div>
       </div>
       <div class="side-card" id="voiceCard">
+        <button class="mini" id="voiceToggle" style="width:100%;margin-bottom:7px"
+          aria-pressed="false" data-i18n-title="tts_toggle_off">🔇 Activer la voix</button>
         <div class="lbl" data-i18n="voice_model">Voice model</div>
         <select id="voiceEngine" data-i18n-title="tts_engine">
           <option value="kokoro" data-i18n="tts_engine_kokoro_s">Kokoro (CPU)</option>
@@ -1312,6 +1314,7 @@ const I18N = {
     voice_loaded_note: "Voice loaded.", voice_load_error: "The voice could not load. Details in studio\\data\\studio.log.",
     voice_error: "Voice action failed: {msg}",
     voice_not_installed: "Voice not downloaded: open Settings > Voice reading to download it.",
+    voice_enable: "Enable voice", voice_disable: "Disable voice",
     tts_kokoro_ready: "Kokoro 82M - ready on CPU (loads on the first reading).",
     tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
     unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
@@ -1675,6 +1678,7 @@ const I18N = {
     voice_loaded_note: "Voix chargée.", voice_load_error: "La voix n'a pas pu se charger. Détail dans studio\\data\\studio.log.",
     voice_error: "Action sur la voix impossible : {msg}",
     voice_not_installed: "Voix pas encore téléchargée : ouvre Réglages > Lecture vocale pour la télécharger.",
+    voice_enable: "Activer la voix", voice_disable: "Désactiver la voix",
     tts_kokoro_ready: "Kokoro 82M - prête sur le processeur (se charge à la première lecture).",
     tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
     unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
@@ -2038,6 +2042,7 @@ const I18N = {
     voice_loaded_note: "Voz cargada.", voice_load_error: "No se pudo cargar la voz. Detalles en studio\\data\\studio.log.",
     voice_error: "No se pudo actuar sobre la voz: {msg}",
     voice_not_installed: "Voz aún no descargada: abre Ajustes > Lectura en voz alta para descargarla.",
+    voice_enable: "Activar la voz", voice_disable: "Desactivar la voz",
     tts_kokoro_ready: "Kokoro 82M - lista en el procesador (se carga en la primera lectura).",
     tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
     unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
@@ -2401,6 +2406,7 @@ const I18N = {
     voice_loaded_note: "语音已加载。", voice_load_error: "语音无法加载。详情见 studio\\data\\studio.log。",
     voice_error: "语音操作失败：{msg}",
     voice_not_installed: "声音尚未下载：请打开 设置 > 语音朗读 进行下载。",
+    voice_enable: "开启语音", voice_disable: "关闭语音",
     tts_kokoro_ready: "Kokoro 82M - 处理器就绪（首次朗读时加载）。",
     tts_engine_kokoro_s: "Kokoro（CPU）", tts_engine_qwen_s: "Qwen3-TTS（GPU）",
     unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
@@ -4778,6 +4784,13 @@ function paintTtsButtons(){
   btn.classList.toggle("on", !!state.tts.on);
   btn.setAttribute("aria-pressed", state.tts.on ? "true" : "false");
   btn.title = t(state.tts.on ? "tts_toggle_on" : "tts_toggle_off");
+  const side = el("voiceToggle");
+  if (side){
+    side.textContent = (state.tts.on ? "🔊 " : "🔇 ") + t(state.tts.on ? "voice_disable" : "voice_enable");
+    side.title = t(state.tts.on ? "tts_toggle_on" : "tts_toggle_off");
+    side.setAttribute("aria-pressed", state.tts.on ? "true" : "false");
+    side.classList.toggle("pri", !!state.tts.on);
+  }
   const stop = el("ttsStop");
   if (stop) stop.disabled = !state.tts.audio;
 }
@@ -5257,7 +5270,7 @@ el("voicePick").addEventListener("change", async () => {
     await voiceSave({tts_voice: value});
   }
 });
-el("ttsToggle").onclick = async () => {
+async function toggleTts(){
   const next = !state.tts.on;
   try {
     const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -5277,7 +5290,9 @@ el("ttsToggle").onclick = async () => {
       paintTtsSettings();
     }
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
-};
+}
+el("ttsToggle").onclick = toggleTts;
+el("voiceToggle").onclick = toggleTts;
 el("ttsSetDl").onclick = () => { state.tts.dlKind = "kokoro"; state.tts.toasted = false; startVoiceDownload(); };
 el("ttsQwenDl").onclick = () => { state.tts.dlKind = "qwen"; state.tts.toasted = false; startVoiceDownload(); };
 el("ttsSetTest").onclick = () => {
