@@ -1387,7 +1387,7 @@ const I18N = {
     tts_status_on: "Voice installed: Kokoro 82M ({mb} MB on disk).",
     tts_status_off: "Voice not downloaded yet ({mb} MB). Download it once to read answers.",
     tts_download: "Download the voice ({mb} MB)", tts_downloading: "Downloading the voice… {pct}%",
-    tts_download_done: "The voice is ready.", tts_download_fail: "Download failed: {msg}",
+    tts_download_done: "The voice is ready. Use the Enable voice button to turn reading on.", tts_download_fail: "Download failed: {msg}",
     tts_test: "Listen to a sample",
     tts_test_text: "Hello, I am DebridAI. I read your answers out loud, right here on your computer.",
     tts_test_err: "Cannot read: {msg}", tts_not_ready: "Download the voice first.",
@@ -1751,7 +1751,7 @@ const I18N = {
     tts_status_on: "Voix installée : Kokoro 82M ({mb} Mo sur le disque).",
     tts_status_off: "Voix pas encore téléchargée ({mb} Mo). Télécharge-la une fois pour lire les réponses.",
     tts_download: "Télécharger la voix ({mb} Mo)", tts_downloading: "Téléchargement de la voix… {pct} %",
-    tts_download_done: "La voix est prête.", tts_download_fail: "Téléchargement échoué : {msg}",
+    tts_download_done: "La voix est prête. Utilise le bouton Activer la voix pour activer la lecture.", tts_download_fail: "Téléchargement échoué : {msg}",
     tts_test: "Écouter un exemple",
     tts_test_text: "Bonjour, je suis DebridAI. Je lis vos réponses à voix haute, directement sur votre ordinateur.",
     tts_test_err: "Lecture impossible : {msg}", tts_not_ready: "Télécharge d'abord la voix.",
@@ -2115,7 +2115,7 @@ const I18N = {
     tts_status_on: "Voz instalada: Kokoro 82M ({mb} MB en disco).",
     tts_status_off: "Voz aún no descargada ({mb} MB). Descárgala una vez para leer las respuestas.",
     tts_download: "Descargar la voz ({mb} MB)", tts_downloading: "Descargando la voz… {pct} %",
-    tts_download_done: "La voz está lista.", tts_download_fail: "Error de descarga: {msg}",
+    tts_download_done: "La voz está lista. Usa el botón Activar la voz para activar la lectura.", tts_download_fail: "Error de descarga: {msg}",
     tts_test: "Escuchar un ejemplo",
     tts_test_text: "Hola, soy DebridAI. Leo tus respuestas en voz alta, aquí mismo, en tu ordenador.",
     tts_test_err: "No se puede leer: {msg}", tts_not_ready: "Descarga primero la voz.",
@@ -2479,7 +2479,7 @@ const I18N = {
     tts_status_on: "已安装声音：Kokoro 82M（磁盘占用 {mb} MB）。",
     tts_status_off: "声音尚未下载（{mb} MB）。下载一次即可朗读回答。",
     tts_download: "下载声音（{mb} MB）", tts_downloading: "正在下载声音… {pct}%",
-    tts_download_done: "声音已就绪。", tts_download_fail: "下载失败：{msg}",
+    tts_download_done: "声音已就绪。点击“开启语音”按钮即可开始朗读。", tts_download_fail: "下载失败：{msg}",
     tts_test: "试听",
     tts_test_text: "你好，我是 DebridAI。我会在这台电脑上朗读你的回答。",
     tts_test_err: "无法朗读：{msg}", tts_not_ready: "请先下载声音。",
@@ -5224,10 +5224,11 @@ async function finishTtsChoice(enable, engine, size){
   if (engine === "qwen3") state.tts.qwenProgress = {}; else state.tts.progress = {};
   paintTtsSheet();
   try {
-    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({tts_enabled: true, tts_engine: engine, qwen_size: chosenSize})});
-    if (!data.error) state.tts.on = true;
+    // La voix reste desactivee par defaut : l'utilisateur l'active avec le bouton.
+    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({tts_engine: engine, qwen_size: chosenSize})});
   } catch (err) {}
+  paintTtsButtons();
   await startVoiceDownload();
   paintTtsSheet();
 }
