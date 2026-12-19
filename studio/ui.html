@@ -4925,6 +4925,8 @@ async function ttsPlay(text, opts){
       try { const data = await res.json(); msg = data.error || msg; } catch (e) {}
       throw new Error(msg);
     }
+    // La voix Qwen a pu etre chargee pour cette lecture : on met l'encart a jour.
+    loadTts();
     return URL.createObjectURL(await res.blob());
   };
   let prefetched = null;
