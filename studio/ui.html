@@ -3395,7 +3395,7 @@ async function send(){
       sourcesBox.innerHTML = sourcesHtml(data.sources);
       turn.querySelector("[data-retry]").onclick = () => retry({content: answer});
       beep();
-      if (state.tts.on && state.tts.installed && answer) ttsPlay(answer);
+      if (state.tts.on && ttsVoiceReady() && answer) ttsPlay(answer);
     } else if (event === "error") {
       const box = document.createElement("div");
       box.className = "errbox";
