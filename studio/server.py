@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.54"
+APP_VERSION = "1.0.55"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -8113,9 +8113,16 @@ class Handler(BaseHTTPRequestHandler):
         # Parakeet tourne sur CPU : la dictee reste disponible meme quand
         # MOSS-TTS occupe le GPU. Canary-Qwen, lui, a besoin du GPU.
         if (_MOSS["active"] or _PLEX["active"]) and STT_MODEL == CANARY_ENGINE:
-            self.send_json({"error": "Un studio audio est actif : la dictee Canary-Qwen utilise le GPU. "
-                                     "Quittez l'onglet MOSS-TTS ou PersonaPlex ou choisissez Parakeet dans les reglages."}, 409)
-            return
+            if _MOSS["active"] and not _PLEX["active"]:
+                # Dans l'onglet MOSS-TTS, on libere le GPU le temps de la dictee Canary ;
+                # MOSS-TTS se recharge tout seul au prochain clic sur Generer.
+                if _MOSS["proc"] is not None or _MOSS["loaded"]:
+                    log("dictee : moteur MOSS-TTS decharge pour laisser le GPU a Canary")
+                    moss_worker_stop()
+            else:
+                self.send_json({"error": "Un studio audio est actif : la dictee Canary-Qwen utilise le GPU. "
+                                         "Quittez l'onglet PersonaPlex ou choisissez Parakeet dans les reglages."}, 409)
+                return
         if STT_MODEL != CANARY_ENGINE and not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)
