@@ -841,6 +841,32 @@
           </div>
         </div>
 
+        <div class="side-card moss-card" id="dlgCard">
+          <div class="lbl"><span data-i18n="dlg_title">Dialogue (two voices)</span></div>
+          <div class="hint" style="line-height:1.5;margin-bottom:6px" data-i18n="dlg_hint">One line per reply, starting with A: or B:. Each voice is cloned from its reference audio. Language: the one chosen in the text-to-speech card above.</div>
+          <textarea id="dlgText" rows="6" maxlength="5000" data-i18n-placeholder="dlg_ph" placeholder="A: Hello!&#10;B: Hi, how are you?"></textarea>
+          <div class="moss-refrow">
+            <input type="file" id="dlgRefAFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+            <button class="mini" id="dlgRefAPick" data-i18n="dlg_ref_a">Voice A (reference audio)</button>
+            <span class="hint" id="dlgRefAName"></span>
+            <button class="mini" id="dlgRefAClear" hidden>×</button>
+          </div>
+          <div class="moss-refrow">
+            <input type="file" id="dlgRefBFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+            <button class="mini" id="dlgRefBPick" data-i18n="dlg_ref_b">Voice B (reference audio)</button>
+            <span class="hint" id="dlgRefBName"></span>
+            <button class="mini" id="dlgRefBClear" hidden>×</button>
+          </div>
+          <div class="moss-actions">
+            <button class="mini pri" id="dlgGo" data-i18n="dlg_go">Generate dialogue</button>
+            <span class="hint" id="dlgHint"></span>
+          </div>
+          <div id="dlgPlayerWrap" hidden>
+            <audio id="dlgPlayer" controls></audio>
+            <a class="mini" id="dlgDownload" download data-i18n="moss_export">Save</a>
+          </div>
+        </div>
+
         <div class="side-card moss-card" id="seCard">
           <div class="lbl"><span data-i18n="se_title">Sound effects</span>
             <span class="pill" id="sePill"><i class="dot"></i><span id="sePillText">—</span></span></div>
@@ -874,8 +900,8 @@
               </select></label>
             <label><span data-i18n="se_steps">Steps</span>
               <select id="seSteps">
-                <option value="25">25</option><option value="50">50</option>
-                <option value="100" selected>100</option><option value="150">150</option>
+                <option value="25">25</option><option value="50" selected>50</option>
+                <option value="100">100</option><option value="150">150</option>
               </select></label>
           </div>
           <div class="moss-actions">
@@ -981,8 +1007,22 @@
             <span class="moss-tools"><select id="voiceSttModel" class="voice-sel" data-i18n-title="whisper_model" title="Dictation model"></select><b id="voiceStt">—</b></span></div>
           <div class="moss-row voice-pick"><span data-i18n="voice_brain">Brain · chat model</span>
             <span class="moss-tools"><select id="voiceModel" class="voice-sel" data-i18n-title="model_select_tip" title="Local model in use"></select><b id="voiceBrain">—</b></span></div>
-          <div class="moss-row voice-pick"><span data-i18n="voice_voice">Voice · MagpieTTS</span>
-            <span class="moss-tools"><select id="voiceVoice" class="voice-sel" data-i18n-title="tts_magpie_voice" title="MagpieTTS voice"></select><b id="voiceTts">—</b></span></div>
+          <div class="moss-row voice-pick"><span data-i18n="voice_engine">Voice · engine</span>
+            <span class="moss-tools"><select id="voiceTtsEngine" class="voice-sel">
+              <option value="magpie">MagpieTTS (GPU)</option>
+              <option value="nano">MOSS-TTS-Nano (CPU)</option>
+            </select></span></div>
+          <div class="moss-row voice-pick"><span data-i18n="voice_voice">Voice</span>
+            <span class="moss-tools"><select id="voiceVoice" class="voice-sel" data-i18n-title="tts_magpie_voice" title="Voice"></select><b id="voiceTts">—</b></span></div>
+          <div id="voiceNanoBox" hidden>
+            <div class="moss-row"><span data-i18n="voice_nano_label">MOSS-TTS-Nano (ONNX, CPU): engine (~1 GB) + model (0.76 GB)</span><b id="voiceNanoState">—</b></div>
+            <div class="moss-bar"><i id="voiceNanoBar"></i></div>
+            <div class="wsrow" style="margin-top:6px">
+              <button class="mini" id="voiceNanoInst" data-i18n="moss_install_rt">Install the engine</button>
+              <button class="mini" id="voiceNanoDl" data-i18n="moss_download_model">Download the model</button>
+            </div>
+            <div class="hint" id="voiceNanoHint" style="margin-top:4px;line-height:1.5"></div>
+          </div>
           <div class="moss-actions">
             <button class="mini pri" id="voiceOn" data-i18n="voice_start">Start conversation</button>
             <div class="voice-level" id="voiceLevel" data-i18n-title="voice_sens" title="Microphone sensitivity"><i></i></div>
@@ -2039,7 +2079,7 @@ const I18N = {
     plex_sub: "English voice-to-voice conversation test, separate from the chat.",
     voice_tab: "Voice", voice_title: "Voice conversation",
     voice_sub: "Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.",
-    voice_ears: "Ears · dictation", voice_brain: "Brain · chat model", voice_voice: "Voice · MagpieTTS",
+    voice_ears: "Ears · dictation", voice_brain: "Brain · chat model", voice_voice: "Voice",
     voice_ready: "Ready", voice_missing: "Missing", voice_not_loaded: "Not loaded", voice_loading: "Loading…",
     voice_start: "Start conversation", voice_stop: "Stop conversation",
     voice_idle: "Stopped", voice_listening: "Listening…", voice_recording: "Recording…",
@@ -2053,6 +2093,16 @@ const I18N = {
     voice_stt_error: "Transcription failed: {msg}",
     voice_brain_error: "Chat model error: {msg}", voice_brain_wait: "Loading the chat model…", voice_brain_timeout: "The chat model did not load in time.",
     voice_no_model: "No chat model selected.", voice_tts_error: "Voice error: {msg}",
+    voice_engine: "Voice · engine",
+    voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU): engine (~1 GB) + model (0.76 GB)",
+    voice_nano_hint: "Runs on the processor: keeps the graphics card free for the chat model.",
+    voice_nano_missing: "MOSS-TTS-Nano is not installed yet: install the engine and the model above.",
+    dlg_title: "Dialogue (two voices)",
+    dlg_hint: "One line per reply, starting with A: or B:. Each voice is cloned from its reference audio. Language: the one chosen in the text-to-speech card above.",
+    dlg_ph: "A: Hello!\nB: Hi, how are you?",
+    dlg_ref_a: "Voice A (reference audio)", dlg_ref_b: "Voice B (reference audio)",
+    dlg_go: "Generate dialogue", dlg_tag: "dialogue",
+    stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ languages, speakers, GPU)",
     plex_exclusive: "Exclusive space: entering this tab stops the chat model, the chat voice, MOSS-TTS and dictation. GPU memory is kept for PersonaPlex. Leaving the tab unloads PersonaPlex; the chat model stays unloaded until you load it again.",
     plex_setup: "Setup", plex_runtime_label: "Engine (Python, PyTorch CUDA, ~4 GB)",
     plex_model_label: "Model PersonaPlex 7B v1 INT8 + audio codec + voices (~10.6 GB)",
@@ -2494,7 +2544,7 @@ const I18N = {
     plex_sub: "Test de conversation vocale en anglais, séparé du chat.",
     voice_tab: "Voix", voice_title: "Conversation vocale",
     voice_sub: "Oreilles : Parakeet. Cerveau : modèle de chat. Voix : Magpie. Le micro reste ouvert.",
-    voice_ears: "Oreilles · dictée", voice_brain: "Cerveau · modèle de chat", voice_voice: "Voix · MagpieTTS",
+    voice_ears: "Oreilles · dictée", voice_brain: "Cerveau · modèle de chat", voice_voice: "Voix",
     voice_ready: "Prêt", voice_missing: "Absent", voice_not_loaded: "Non chargé", voice_loading: "Chargement…",
     voice_start: "Démarrer la conversation", voice_stop: "Arrêter la conversation",
     voice_idle: "Arrêté", voice_listening: "Écoute…", voice_recording: "Enregistrement…",
@@ -2508,6 +2558,16 @@ const I18N = {
     voice_stt_error: "Transcription impossible : {msg}",
     voice_brain_error: "Erreur du modèle de chat : {msg}", voice_brain_wait: "Chargement du modèle de chat…", voice_brain_timeout: "Le modèle de chat ne s'est pas chargé à temps.",
     voice_no_model: "Aucun modèle de chat sélectionné.", voice_tts_error: "Erreur de voix : {msg}",
+    voice_engine: "Voix · moteur",
+    voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU) : moteur (~1 Go) + modèle (0,76 Go)",
+    voice_nano_hint: "Tourne sur le processeur : laisse la carte graphique libre pour le modèle de chat.",
+    voice_nano_missing: "MOSS-TTS-Nano n'est pas encore installé : installe le moteur et le modèle ci-dessus.",
+    dlg_title: "Dialogue (deux voix)",
+    dlg_hint: "Une ligne par réplique, commençant par A: ou B:. Chaque voix est clonée depuis son audio de référence. Langue : celle choisie dans la carte synthèse vocale ci-dessus.",
+    dlg_ph: "A: Bonjour !\nB: Salut, ça va ?",
+    dlg_ref_a: "Voix A (audio de référence)", dlg_ref_b: "Voix B (audio de référence)",
+    dlg_go: "Générer le dialogue", dlg_tag: "dialogue",
+    stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ langues, locuteurs, GPU)",
     plex_exclusive: "Espace exclusif : entrer dans cet onglet arrête le modèle du chat, la voix du chat, MOSS-TTS et la dictée. La mémoire du GPU est réservée à PersonaPlex. Quitter l'onglet décharge PersonaPlex ; le modèle du chat reste déchargé jusqu'à ce que tu le recharges.",
     plex_setup: "Installation", plex_runtime_label: "Moteur (Python, PyTorch CUDA, ~4 Go)",
     plex_model_label: "Modèle PersonaPlex 7B v1 INT8 + codec audio + voix (~10,6 Go)",
@@ -2949,7 +3009,7 @@ const I18N = {
     plex_sub: "Prueba de conversación por voz en inglés, separada del chat.",
     voice_tab: "Voz", voice_title: "Conversación por voz",
     voice_sub: "Oídos: Parakeet. Cerebro: modelo de chat. Voz: Magpie. El micrófono queda abierto.",
-    voice_ears: "Oídos · dictado", voice_brain: "Cerebro · modelo de chat", voice_voice: "Voz · MagpieTTS",
+    voice_ears: "Oídos · dictado", voice_brain: "Cerebro · modelo de chat", voice_voice: "Voz",
     voice_ready: "Listo", voice_missing: "Ausente", voice_not_loaded: "No cargado", voice_loading: "Cargando…",
     voice_start: "Iniciar conversación", voice_stop: "Detener conversación",
     voice_idle: "Detenido", voice_listening: "Escuchando…", voice_recording: "Grabando…",
@@ -2963,6 +3023,16 @@ const I18N = {
     voice_stt_error: "Error de transcripción: {msg}",
     voice_brain_error: "Error del modelo de chat: {msg}", voice_brain_wait: "Cargando el modelo de chat…", voice_brain_timeout: "El modelo de chat no se cargó a tiempo.",
     voice_no_model: "Ningún modelo de chat seleccionado.", voice_tts_error: "Error de voz: {msg}",
+    voice_engine: "Voz · motor",
+    voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU): motor (~1 GB) + modelo (0,76 GB)",
+    voice_nano_hint: "Funciona en el procesador: deja la tarjeta gráfica libre para el modelo de chat.",
+    voice_nano_missing: "MOSS-TTS-Nano aún no está instalado: instala el motor y el modelo arriba.",
+    dlg_title: "Diálogo (dos voces)",
+    dlg_hint: "Una línea por réplica, empezando por A: o B:. Cada voz se clona desde su audio de referencia. Idioma: el elegido en la tarjeta de síntesis de voz de arriba.",
+    dlg_ph: "A: ¡Hola!\nB: Hola, ¿qué tal?",
+    dlg_ref_a: "Voz A (audio de referencia)", dlg_ref_b: "Voz B (audio de referencia)",
+    dlg_go: "Generar diálogo", dlg_tag: "diálogo",
+    stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ idiomas, GPU)",
     plex_exclusive: "Espacio exclusivo: entrar en esta pestaña detiene el modelo del chat, la voz del chat, MOSS-TTS y el dictado. La memoria de la GPU queda para PersonaPlex. Al salir de la pestaña se descarga PersonaPlex; el modelo del chat sigue descargado hasta que lo vuelvas a cargar.",
     plex_setup: "Instalación", plex_runtime_label: "Motor (Python, PyTorch CUDA, ~4 GB)",
     plex_model_label: "Modelo PersonaPlex 7B v1 INT8 + códec de audio + voces (~10,6 GB)",
@@ -3404,7 +3474,7 @@ const I18N = {
     plex_sub: "英语语音对话测试，与聊天分开。",
     voice_tab: "语音", voice_title: "语音对话",
     voice_sub: "耳朵：Parakeet。大脑：聊天模型。声音：Magpie。麦克风保持开启。",
-    voice_ears: "耳朵 · 听写", voice_brain: "大脑 · 聊天模型", voice_voice: "声音 · MagpieTTS",
+    voice_ears: "耳朵 · 听写", voice_brain: "大脑 · 聊天模型", voice_voice: "声音",
     voice_ready: "就绪", voice_missing: "缺少", voice_not_loaded: "未加载", voice_loading: "加载中…",
     voice_start: "开始对话", voice_stop: "停止对话",
     voice_idle: "已停止", voice_listening: "正在聆听…", voice_recording: "正在录音…",
@@ -3418,6 +3488,16 @@ const I18N = {
     voice_stt_error: "转写失败：{msg}",
     voice_brain_error: "聊天模型错误：{msg}", voice_brain_wait: "正在加载聊天模型…", voice_brain_timeout: "聊天模型未及时加载。",
     voice_no_model: "未选择聊天模型。", voice_tts_error: "声音错误：{msg}",
+    voice_engine: "声音 · 引擎",
+    voice_nano_label: "MOSS-TTS-Nano（ONNX，CPU）：引擎（约 1 GB）+ 模型（0.76 GB）",
+    voice_nano_hint: "在处理器上运行：显卡留给聊天模型。",
+    voice_nano_missing: "尚未安装 MOSS-TTS-Nano：请先安装上面的引擎和模型。",
+    dlg_title: "对话（两个声音）",
+    dlg_hint: "每行一句台词，以 A: 或 B: 开头。每个声音都从其参考音频克隆。语言：使用上方文本转语音卡片中选择的语言。",
+    dlg_ph: "A: 你好！\nB: 嗨，你好吗？",
+    dlg_ref_a: "声音 A（参考音频）", dlg_ref_b: "声音 B（参考音频）",
+    dlg_go: "生成对话", dlg_tag: "对话",
+    stt_diar: "MOSS-Transcribe-Diarize 0.9B（50+ 种语言，显卡）",
     plex_exclusive: "独立空间：进入此标签页会停止聊天模型、聊天语音、MOSS-TTS 和语音输入。显存留给 PersonaPlex。离开标签页时会卸载 PersonaPlex；聊天模型保持卸载状态，直到你再次加载。",
     plex_setup: "安装", plex_runtime_label: "引擎（Python、PyTorch CUDA，约 4 GB）",
     plex_model_label: "PersonaPlex 7B v1 INT8 模型 + 音频编解码器 + 声音（约 10.6 GB）",
@@ -3492,7 +3572,7 @@ const state = {
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
   updateJob: null,
   tab: "chat",
-  moss: {status: null, history: [], ref: null, timer: null, busy: false},
+  moss: {status: null, history: [], ref: null, timer: null, busy: false, dlgA: null, dlgB: null, dlgBusy: false},
   se: {status: null, timer: null, busy: false, translate: false, mic: null, micBusy: false, drop: false, micHint: ""},
   plex: {status: null, history: [], timer: null, busy: false, audioData: null, audioName: "",
          audioSecs: 0, mediaRec: null, recStream: null, recChunks: [], recTimer: null, recStart: 0},
@@ -4379,6 +4459,7 @@ function sttLabels(){
   return {
     "parakeet-tdt-0.6b-v3-int8": t("stt_parakeet"),
     "canary-qwen-2.5b": t("stt_canary"),
+    "moss-transcribe-diarize": t("stt_diar"),
   };
 }
 
@@ -4742,6 +4823,38 @@ function paintMoss(){
   else if (prog.stage === "done" && prog.scope) ptext = t("moss_done");
   else if (st.error) ptext = t("moss_error", {msg: st.error});
   el("mossProgressText").textContent = ptext;
+  paintDlg();
+}
+function paintDlg(){
+  const st = state.moss.status || {};
+  const ready = !!(st.runtime && st.model);
+  el("dlgRefAName").textContent = state.moss.dlgA ? state.moss.dlgA.name : "";
+  el("dlgRefBName").textContent = state.moss.dlgB ? state.moss.dlgB.name : "";
+  el("dlgRefAClear").hidden = !state.moss.dlgA;
+  el("dlgRefBClear").hidden = !state.moss.dlgB;
+  el("dlgGo").disabled = !ready || state.moss.dlgBusy || state.moss.busy;
+  el("dlgRefAPick").disabled = !ready || state.moss.dlgBusy || state.moss.busy;
+  el("dlgRefBPick").disabled = !ready || state.moss.dlgBusy || state.moss.busy;
+  el("dlgHint").textContent = state.moss.dlgBusy ? t("moss_speaking") : "";
+}
+function dlgUpload(event, who){
+  const file = (event.target.files || [])[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: file.name, data: String(reader.result || "")})});
+      if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
+      state.moss["dlg" + who] = {id: data.ref, name: data.name || file.name};
+      paintDlg();
+      toast(t("moss_ref_ok", {name: state.moss["dlg" + who].name}));
+    } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
+  };
+  reader.onerror = () => toast(t("moss_ref_error"), true);
+  reader.readAsDataURL(file);
 }
 function paintMossHistory(){
   const box = el("mossHistory");
@@ -4760,6 +4873,7 @@ function paintMossHistory(){
       esc(mossDate(item.created)) + " · " + esc(secs) + " s" +
       (item.clone ? " · " + esc(t("moss_clone_tag")) + (item.ref_name ? " (" + esc(item.ref_name) + ")" : "") : "") +
       (item.kind === "se" ? " · " + esc(t("se_tag")) + (item.steps ? " (" + Number(item.steps) + ")" : "") : "") +
+      (item.kind === "dialogue" ? " · " + esc(t("dlg_tag")) + (item.lines ? " (" + Number(item.lines) + ")" : "") : "") +
       '</span></div>' +
       '<a class="mini" href="/api/moss/audio/' + encodeURIComponent(item.id || "") + '" download="' + id + '.wav" title="' + esc(t("moss_export")) + '">⤓</a>' +
       '<button class="mini" data-moss-del="' + id + '" title="' + esc(t("delete")) + '">×</button>' +
@@ -4878,6 +4992,38 @@ el("mossSpeak").onclick = async () => {
     }
   } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
   finally { state.moss.busy = false; paintMoss(); loadMoss(); if (state.tab === "moss") loadSe(); }
+};
+el("dlgRefAPick").onclick = () => el("dlgRefAFile").click();
+el("dlgRefBPick").onclick = () => el("dlgRefBFile").click();
+el("dlgRefAClear").onclick = () => { state.moss.dlgA = null; paintDlg(); };
+el("dlgRefBClear").onclick = () => { state.moss.dlgB = null; paintDlg(); };
+el("dlgRefAFile").onchange = (event) => dlgUpload(event, "A");
+el("dlgRefBFile").onchange = (event) => dlgUpload(event, "B");
+el("dlgGo").onclick = async () => {
+  const script = (el("dlgText").value || "").trim();
+  if (!script) { toast(t("moss_no_text"), true); return; }
+  if (state.moss.dlgBusy) return;
+  state.moss.dlgBusy = true;
+  paintDlg();
+  try {
+    const data = await api("/api/moss/dialogue", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({script, language: el("mossLang").value,
+        refA: state.moss.dlgA ? state.moss.dlgA.id : null,
+        refB: state.moss.dlgB ? state.moss.dlgB.id : null})});
+    if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
+    if (data.entry) {
+      const url = "/api/moss/audio/" + encodeURIComponent(data.entry.id) + "?t=" + Date.now();
+      el("dlgPlayer").src = url;
+      el("dlgDownload").href = url;
+      el("dlgDownload").download = data.entry.id + ".wav";
+      el("dlgPlayerWrap").hidden = false;
+      try { el("dlgPlayer").play(); } catch (e) {}
+      state.moss.history.unshift(data.entry);
+      paintMossHistory();
+      toast(t("moss_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
+    }
+  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
+  finally { state.moss.dlgBusy = false; paintDlg(); loadMoss(); }
 };
 el("mossHistory").addEventListener("click", async (event) => {
   const play = event.target.closest("[data-moss-play]");
@@ -5159,7 +5305,9 @@ function paintVoiceTab(){
   el("voiceBrain").textContent = brain ? t("voice_ready")
     : llm.state === "loading" ? t("voice_loading") : t("voice_not_loaded");
   el("voiceBrain").style.color = brain ? "#cfe6da" : llm.state === "loading" ? "#e8d9a8" : "#ffb4b4";
-  const ttsOk = !!magpie.installed;
+  const nano = (state.tts || {}).nano || {};
+  const engine = voiceEngine();
+  const ttsOk = engine === "nano" ? !!nano.installed : !!magpie.installed;
   el("voiceTts").textContent = t(ttsOk ? "voice_ready" : "voice_missing");
   el("voiceTts").style.color = ttsOk ? "#cfe6da" : "#ffb4b4";
   // Choix des modeles : cerveau (chat), oreilles (dictee), voix (Magpie).
@@ -5167,18 +5315,41 @@ function paintVoiceTab(){
   const sttChoices = [["parakeet-tdt-0.6b-v3-int8", "Parakeet TDT 0.6B v3 (CPU)"]];
   const canary = (stt.models || {})["canary-qwen-2.5b"] || {};
   if (canary.installed) sttChoices.push(["canary-qwen-2.5b", "Canary-Qwen-2.5B (English, GPU)"]);
+  const diar = (stt.models || {})["moss-transcribe-diarize"] || {};
+  if (diar.installed) sttChoices.push(["moss-transcribe-diarize", "MOSS-Transcribe-Diarize 0.9B (GPU)"]);
   fillVocabSelect(el("voiceSttModel"), sttChoices, stt.model);
-  const voices = [["auto", t("tts_magpie_auto")]].concat((magpie.voices || []).map((v) => [String(v).toLowerCase(), String(v)]));
-  fillVocabSelect(el("voiceVoice"), voices, state.tts.magpieVoice || "auto");
+  el("voiceNanoBox").hidden = engine !== "nano";
+  if (engine === "nano"){
+    const info = nano.voice_info || [];
+    const voices = info.length ? info.map((it) => [it.voice, it.voice + (it.group ? " · " + it.group : "")])
+                               : [["Ava", "Ava"]];
+    fillVocabSelect(el("voiceVoice"), voices, state.voice.nanoVoice || "Ava");
+    const prog = nano.progress || {};
+    el("voiceNanoState").textContent = t(nano.installed ? "voice_ready" : "voice_missing");
+    el("voiceNanoState").style.color = nano.installed ? "#cfe6da" : "#ffb4b4";
+    const pct = prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
+    el("voiceNanoBar").style.width = nano.installed ? "100%" : (prog.scope === "model" && prog.running ? pct + "%" : "0%");
+    const busyNano = !!prog.running;
+    el("voiceNanoInst").disabled = !!nano.runtime || busyNano;
+    el("voiceNanoDl").disabled = !!nano.model || busyNano;
+    el("voiceNanoHint").textContent = busyNano ? t("moss_progress_runtime", {detail: prog.detail || "…"})
+      : !nano.installed ? t("voice_nano_missing") : t("voice_nano_hint");
+  } else {
+    const voices = [["auto", t("tts_magpie_auto")]].concat((magpie.voices || []).map((v) => [String(v).toLowerCase(), String(v)]));
+    fillVocabSelect(el("voiceVoice"), voices, state.tts.magpieVoice || "auto");
+  }
   el("voiceOn").textContent = t(state.voice.on ? "voice_stop" : "voice_start");
   el("voiceOn").classList.toggle("rec", !!state.voice.on);
 }
+
+function voiceEngine(){ const s = el("voiceTtsEngine"); return s && s.value === "nano" ? "nano" : "magpie"; }
 
 // A l'entree dans l'onglet Voix : charge le modele de chat et Magpie s'ils ne le sont pas.
 function voiceAutoLoad(){
   const llm = state.llm || {};
   const ready = llm.ready || llm.state === "ready";
   if (!ready && llm.state !== "loading" && llm.state !== "error" && state.model) switchModel(state.model);
+  if (voiceEngine() === "nano") return; // Nano (CPU) se charge au premier usage.
   const magpie = state.tts.magpie || {};
   if (magpie.installed && !magpie.loaded && !magpie.loading){
     api("/api/tts/magpie/load", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -5253,6 +5424,7 @@ function voiceCancelAnswer(){
   if (v.ttsCtrl){ const c = v.ttsCtrl; v.ttsCtrl = null; try { c.abort(); } catch (e) {} stopped = true; }
   if (v.audio){
     try { v.audio.pause(); } catch (e) {}
+    try { if (v.audio.onended) v.audio.onended(); } catch (e) {}
     try { URL.revokeObjectURL(v.url); } catch (e) {}
     v.audio = null;
     stopped = true;
@@ -5387,12 +5559,103 @@ function voiceWaitBrain(gen){
   });
 }
 
+// Decoupe la reponse en phrases : la voix commence a parler pendant que le modele ecrit.
+function voiceNextSentence(buf){
+  const m = /^(.*?[.!?…。！？])(\s+|$)/s.exec(buf);
+  if (m && m[1].trim().length >= 2) return [m[1].trim(), buf.slice(m[0].length)];
+  const nl = buf.indexOf("\n");
+  if (nl > 0) return [buf.slice(0, nl).trim(), buf.slice(nl + 1)];
+  return null;
+}
+
+// File d'attente vocale : chaque phrase est preparee puis jouee dans l'ordre.
+function voiceSpeaker(gen){
+  const v = state.voice;
+  const queue = [];
+  let ended = false, active = false, prefetched = null;
+  const live = () => v.gen === gen && v.on && (v.phase === "speaking" || v.phase === "thinking");
+  const fetchChunk = async (text) => {
+    const ctrl = new AbortController();
+    v.ttsCtrl = ctrl;
+    const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text, lang: LANG, voice: voicePick(), engine: voiceEngine()}), signal: ctrl.signal});
+    if (!res.ok){
+      let msg = String(res.status);
+      try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (v.ttsCtrl === ctrl) v.ttsCtrl = null;
+    return URL.createObjectURL(await res.blob());
+  };
+  const finish = () => {
+    if (v.gen !== gen || !v.on) return;
+    if (v.phase !== "speaking" && v.phase !== "thinking") return;
+    v.lastSound = performance.now();
+    v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
+    voicePhase("listening");
+  };
+  const pump = async () => {
+    if (active) return;
+    active = true;
+    while (live() && (queue.length || !ended)){
+      if (!queue.length){ await new Promise((r) => setTimeout(r, 25)); continue; }
+      const text = queue.shift();
+      let url;
+      try {
+        if (prefetched && prefetched.text === text){
+          url = await prefetched.promise;
+          prefetched = null;
+        } else {
+          prefetched = null;
+          url = await fetchChunk(text);
+        }
+      } catch (err){
+        prefetched = null;
+        if (!live() || (err && err.name === "AbortError")){ active = false; return; }
+        voiceLog("sys", t("voice_tts_error", {msg: (err && err.message) || "?"}));
+        active = false;
+        finish();
+        return;
+      }
+      // Prepare le morceau suivant pendant que celui-ci se joue.
+      if (!prefetched && queue.length && live()){
+        prefetched = {text: queue[0], promise: fetchChunk(queue[0])};
+        prefetched.promise.catch(() => {});
+      }
+      if (!live()){ try { URL.revokeObjectURL(url); } catch (e) {} active = false; return; }
+      const audio = new Audio(url);
+      v.audio = audio;
+      v.url = url;
+      await new Promise((resolve) => {
+        const doneOnce = () => { try { URL.revokeObjectURL(url); } catch (e) {} if (v.audio === audio) v.audio = null; resolve(); };
+        audio.onended = doneOnce;
+        audio.onerror = doneOnce;
+        audio.play().catch(doneOnce);
+      });
+    }
+    active = false;
+    if (ended && !queue.length && live()) finish();
+  };
+  return {
+    push(text){
+      const clean = String(text || "").replace(/\s+/g, " ").trim();
+      if (!clean) return;
+      for (const piece of ttsSplitText(clean)) queue.push(piece);
+      if (live() && v.phase !== "speaking") voicePhase("speaking");
+      pump();
+    },
+    end(){ ended = true; if (!active) pump(); else if (live() && !queue.length) finish(); },
+  };
+}
+
 async function voiceAsk(text, gen){
   const v = state.voice;
   voiceLog("user", text);
   voicePhase("thinking");
   v.ctrl = new AbortController();
   let answer = "";
+  let speakBuf = "";
+  const speaker = voiceSpeaker(gen);
   try {
     if (!(state.llm.ready || state.llm.state === "ready")){
       if (!state.model) throw new Error(t("voice_no_model"));
@@ -5434,7 +5697,28 @@ async function voiceAsk(text, gen){
         let data = {};
         try { data = lines.length ? JSON.parse(lines.join("\n")) : {}; } catch (e) { continue; }
         if (event === "chat" && data.id) v.chatId = data.id;
-        else if (event === "delta") answer += data.text || "";
+        else if (event === "delta"){
+          answer += data.text || "";
+          speakBuf += data.text || "";
+          if (v.phase === "thinking" && /[\p{L}\p{N}]/u.test(speakBuf)){
+            // On parle des la premiere phrase pour masquer la suite de la generation.
+            const first = voiceNextSentence(speakBuf);
+            if (first){ speakBuf = first[1]; speaker.push(first[0]); }
+          }
+          while (v.phase === "speaking"){
+            const piece = voiceNextSentence(speakBuf);
+            if (!piece && speakBuf.length > 220){
+              const cut = speakBuf.lastIndexOf(" ", 200);
+              const take = cut > 80 ? cut : 200;
+              speaker.push(speakBuf.slice(0, take));
+              speakBuf = speakBuf.slice(take);
+              continue;
+            }
+            if (!piece) break;
+            speakBuf = piece[1];
+            speaker.push(piece[0]);
+          }
+        }
         else if (event === "done" && typeof data.answer === "string" && !answer) answer = data.answer;
         else if (event === "error") throw new Error(data.message || t("unknown_error"));
       }
@@ -5446,7 +5730,9 @@ async function voiceAsk(text, gen){
     if (!answer){ v.lastSound = performance.now(); voicePhase("listening"); return; }
     voiceLog("bot", voicePlain(answer));
     loadChats();
-    voiceSpeak(answer, gen);
+    const rest = (speakBuf || answer).trim();
+    if (rest) speaker.push(rest);
+    speaker.end();
   } catch (err){
     if (v.gen !== gen || !v.on) return;
     if (err && err.name === "AbortError") return;
@@ -5455,69 +5741,6 @@ async function voiceAsk(text, gen){
     v.lastSound = performance.now();
     voicePhase("listening");
   }
-}
-
-// Lit la reponse avec MagpieTTS (morceau par morceau, le suivant est prepare d'avance).
-function voiceSpeak(text, gen){
-  const v = state.voice;
-  const chunks = ttsSplitText(text);
-  if (!chunks.length){ v.lastSound = performance.now(); voicePhase("listening"); return; }
-  voicePhase("speaking");
-  const fetchChunk = async (i) => {
-    const ctrl = new AbortController();
-    v.ttsCtrl = ctrl;
-    const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text: chunks[i], lang: LANG, voice: voicePick(), engine: "magpie"}), signal: ctrl.signal});
-    if (!res.ok){
-      let msg = String(res.status);
-      try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
-      throw new Error(msg);
-    }
-    if (v.ttsCtrl === ctrl) v.ttsCtrl = null;
-    return URL.createObjectURL(await res.blob());
-  };
-  let prefetched = null;
-  const done = () => {
-    if (v.gen !== gen || !v.on || v.phase !== "speaking") return;
-    v.lastSound = performance.now();
-    v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
-    voicePhase("listening");
-  };
-  const play = async (i) => {
-    if (v.gen !== gen || !v.on || v.phase !== "speaking") return;
-    let url;
-    try {
-      url = prefetched && prefetched.i === i ? await prefetched.promise : await fetchChunk(i);
-    } catch (err){
-      if (v.gen !== gen || !v.on || (err && err.name === "AbortError")) return;
-      voiceLog("sys", t("voice_tts_error", {msg: (err && err.message) || "?"}));
-      done();
-      return;
-    }
-    prefetched = null;
-    if (v.gen !== gen || !v.on || v.phase !== "speaking"){ try { URL.revokeObjectURL(url); } catch (e) {} return; }
-    if (i + 1 < chunks.length){
-      prefetched = {i: i + 1, promise: fetchChunk(i + 1)};
-      prefetched.promise.catch(() => {});
-    }
-    const audio = new Audio(url);
-    v.audio = audio;
-    v.url = url;
-    audio.onended = () => {
-      try { URL.revokeObjectURL(url); } catch (e) {}
-      if (v.audio === audio) v.audio = null;
-      if (v.gen !== gen || !v.on || v.phase !== "speaking") return;
-      if (i + 1 < chunks.length) play(i + 1);
-      else done();
-    };
-    audio.onerror = () => {
-      try { URL.revokeObjectURL(url); } catch (e) {}
-      if (v.audio === audio) v.audio = null;
-      done();
-    };
-    audio.play().catch(() => { done(); });
-  };
-  play(0);
 }
 
 function enterVoice(){
@@ -5854,8 +6077,32 @@ el("voiceSttModel").onchange = async (event) => {
     paintVoiceTab();
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
 };
+el("voiceTtsEngine").onchange = () => {
+  paintVoiceTab();
+  if (voiceEngine() === "nano") loadTts().then(paintVoiceTab); else voiceAutoLoad();
+};
+function pollNano(){
+  clearTimeout(state.voice.nanoTimer);
+  state.voice.nanoTimer = setTimeout(async () => {
+    if (state.tab !== "voice") return;
+    await loadTts();
+    paintVoiceTab();
+    const p = ((state.tts.nano || {}).progress || {});
+    if (p.running || (state.tts.nano || {}).loading) pollNano();
+  }, 1200);
+}
+async function nanoAction(path){
+  try {
+    const data = await api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.error){ toast(t("moss_error", {msg: data.error}), true); return; }
+    await loadTts(); paintVoiceTab(); pollNano();
+  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
+}
+el("voiceNanoInst").onclick = () => nanoAction("/api/nano/install");
+el("voiceNanoDl").onclick = () => nanoAction("/api/nano/download");
 el("voiceVoice").onchange = async (event) => {
   const value = event.target.value || "auto";
+  if (voiceEngine() === "nano"){ state.voice.nanoVoice = value; return; }
   state.tts.magpieVoice = value;
   try {
     const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -6514,7 +6761,7 @@ el("welcomeSheet").addEventListener("mousedown", (event) => {
 });
 /* ------------------------- profil conseille (VRAM/RAM) ------------------- */
 const PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources", "page_chars", "run_timeout"];
-const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB", "canary-qwen-2.5b": "4.4 GB"};
+const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB", "canary-qwen-2.5b": "4.4 GB", "moss-transcribe-diarize": "1.8 GB"};
 async function loadProfile(refresh){
   try {
     const data = await api("/api/profile" + (refresh ? "?refresh=1" : ""), {cache: "no-store"});
@@ -6974,6 +7221,7 @@ function applyTts(data){
   state.tts.qwenVoice = data.qwen_voice || "auto";
   state.tts.magpieVoice = data.magpie_voice || "auto";
   state.tts.magpie = data.magpie || state.tts.magpie || null;
+  state.tts.nano = data.nano || state.tts.nano || null;
   state.tts.kokoroLoaded = !!data.loaded;
   state.tts.qwen = data.qwen || state.tts.qwen || null;
   if (!state.tts.qwenPick && state.tts.qwen) state.tts.qwenPick = state.tts.qwen.recommended || "0.6b";

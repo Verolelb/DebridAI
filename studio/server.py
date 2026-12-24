@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.59"
+APP_VERSION = "1.0.60"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -252,6 +252,7 @@ MAX_SOURCES = 8
 # ou Canary-Qwen-2.5B (CrispASR CUDA, GPU, anglais seulement).
 STT_ENGINE = "parakeet-tdt-0.6b-v3-int8"
 CANARY_ENGINE = "canary-qwen-2.5b"
+DIAR_ENGINE = "moss-transcribe-diarize"
 STT_MODEL = STT_ENGINE
 STT_REPO = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 STT_FILES = [("encoder.int8.onnx", 653312901), ("decoder.int8.onnx", 11845274),
@@ -1229,7 +1230,7 @@ SETTING_DEFAULTS = {
     "reddit_password": "",
 }
 CTX_CHOICES = [8192, 16384, 32768, 49152, 65536, 98304, 131072]
-STT_CHOICES = [STT_ENGINE, CANARY_ENGINE]
+STT_CHOICES = [STT_ENGINE, CANARY_ENGINE, DIAR_ENGINE]
 STT_LANG_CHOICES = ["fr", "en", "auto"]
 
 
@@ -1418,6 +1419,9 @@ def apply_settings(values=None):
     if stt_prev == CANARY_ENGINE and STT_MODEL != CANARY_ENGINE and globals().get("canary_worker_stop"):
         # Retour a Parakeet : on libere la memoire graphique de Canary-Qwen.
         canary_worker_stop()
+    if stt_prev == DIAR_ENGINE and STT_MODEL != DIAR_ENGINE and globals().get("diar_worker_stop"):
+        # Retour a un autre moteur : on libere la memoire graphique de la dictee MOSS.
+        diar_worker_stop()
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
     STT_AUTOSEND = bool(values["stt_autosend"])
@@ -3442,7 +3446,8 @@ def tts_status():
             "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
             "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status(),
-            "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status()}
+            "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status(),
+            "nano": nano_status()}
 
 
 def tts_clean_text(text, lang="en"):
@@ -4435,6 +4440,7 @@ def moss_add_history(payload, meta, seconds):
              "language": str(meta.get("language") or ""), "clone": bool(meta.get("clone")),
              "ref_name": str(meta.get("ref_name") or "")[:120],
              "steps": int(meta.get("steps") or 0),
+             "lines": int(meta.get("lines") or 0),
              "seconds": round(float(seconds or 0), 2), "created": time.time()}
     with _MOSS_HIST_LOCK:
         items = moss_history_read()
@@ -4545,6 +4551,10 @@ def moss_enter():
         pass
     try:
         canary_worker_stop()
+    except Exception:
+        pass
+    try:
+        diar_worker_stop()
     except Exception:
         pass
     try:
@@ -4697,7 +4707,8 @@ def moss_load_async():
     return True, ""
 
 
-def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=12):
+def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=12,
+                    lines=None, refs=None, timeout=None):
     proc, error = moss_worker_start()
     if error:
         return None, error
@@ -4705,17 +4716,22 @@ def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=12):
     os.close(fd)
     try:
         reply = None
+        wait_s = float(timeout) if timeout else float(MOSS_TIMEOUT)
         with _MOSS["gen_lock"]:
             if not moss_worker_alive() or _MOSS["proc"] is not proc:
                 return None, "MOSS-TTS : le moteur s'est arrete."
             try:
-                proc.stdin.write(json.dumps({
-                    "op": "speak", "text": text, "out": path,
-                    "language": MOSS_LANGS.get(language, "") or None,
-                    "ref": str(ref_path) if ref_path else None,
-                    "tokens": tokens, "n_vq": n_vq}, ensure_ascii=False) + "\n")
+                if lines:
+                    payload = {"op": "dialogue", "lines": lines, "refs": refs or {}, "out": path,
+                               "language": MOSS_LANGS.get(language, "") or None}
+                else:
+                    payload = {"op": "speak", "text": text, "out": path,
+                               "language": MOSS_LANGS.get(language, "") or None,
+                               "ref": str(ref_path) if ref_path else None,
+                               "tokens": tokens, "n_vq": n_vq}
+                proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
                 proc.stdin.flush()
-                reply = _qwen_read(proc, MOSS_TIMEOUT)
+                reply = _qwen_read(proc, wait_s)
             except (OSError, ValueError):
                 reply = None
         if reply is None:
@@ -4725,7 +4741,8 @@ def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=12):
             return None, "MOSS-TTS : " + (reply.get("error") or "pas de reponse")
         payload = Path(path).read_bytes()
         return {"wav": payload, "seconds": float(reply.get("seconds") or 0),
-                "sr": int(reply.get("sr") or 24000)}, ""
+                "sr": int(reply.get("sr") or 24000),
+                "lines": int(reply.get("lines") or 0)}, ""
     finally:
         try:
             os.unlink(path)
@@ -4880,6 +4897,437 @@ def _moss_download_worker():
         log("moss-tts : echec du telechargement " + repr(exc))
 
 
+# MOSS-TTS-Nano (ONNX, CPU) : voix legere pour l'onglet Voix
+# --------------------------------------------------------------------------- #
+
+NANO_SHA = "dc75ef90620157bc73cd2950614c79b4eba3ee01"
+NANO_SRC_URL = "https://codeload.github.com/OpenMOSS/MOSS-TTS-Nano/tar.gz/" + NANO_SHA
+NANO_TTS_REPO = "OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX"
+NANO_CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
+NANO_TTS_FILES = [
+    ("README.md", 6277), ("browser_poc_manifest.json", 503354),
+    ("moss_tts_decode_step.onnx", 291483), ("moss_tts_global_shared.data", 440813568),
+    ("moss_tts_local_cached_step.onnx", 53685), ("moss_tts_local_decoder.onnx", 49231),
+    ("moss_tts_local_fixed_sampled_frame.onnx", 471262),
+    ("moss_tts_local_shared.data", 229678080), ("moss_tts_prefill.onnx", 283305),
+    ("tokenizer.model", 470897), ("tts_browser_onnx_meta.json", 4487),
+]
+NANO_CODEC_FILES = [
+    ("README.md", 4892), ("codec_browser_onnx_meta.json", 17036),
+    ("moss_audio_tokenizer_decode_full.onnx", 681902),
+    ("moss_audio_tokenizer_decode_shared.data", 44198912),
+    ("moss_audio_tokenizer_decode_step.onnx", 351400),
+    ("moss_audio_tokenizer_encode.data", 44507136),
+    ("moss_audio_tokenizer_encode.onnx", 815775),
+]
+NANO_TIMEOUT = 300
+
+
+def nano_root():
+    return MODELS_DIR / "moss" / "nano"
+
+
+def nano_runtime_dir():
+    return nano_root() / "runtime"
+
+
+def nano_code_dir():
+    return nano_root() / "code"
+
+
+def nano_tts_dir():
+    return MODELS_DIR / "moss" / "models" / "nano" / "MOSS-TTS-Nano-100M-ONNX"
+
+
+def nano_codec_dir():
+    return MODELS_DIR / "moss" / "models" / "nano" / "MOSS-Audio-Tokenizer-Nano-ONNX"
+
+
+def nano_python():
+    py = nano_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    return py if py.is_file() else None
+
+
+def nano_total_bytes():
+    return sum(size for _, size in NANO_TTS_FILES) + sum(size for _, size in NANO_CODEC_FILES)
+
+
+def nano_runtime_installed():
+    return ((nano_runtime_dir() / "venv" / "Scripts" / "python.exe").is_file()
+            and (nano_runtime_dir() / "ready.txt").is_file()
+            and (nano_code_dir() / "ort_cpu_runtime.py").is_file())
+
+
+def nano_model_installed():
+    return (all((nano_tts_dir() / name).is_file() for name, _ in NANO_TTS_FILES)
+            and all((nano_codec_dir() / name).is_file() for name, _ in NANO_CODEC_FILES))
+
+
+_NANO = {"proc": None, "loaded": False, "starting": False, "error": "", "voices": [],
+         "gen_lock": threading.Lock()}
+_NANO_LOCK = threading.Lock()
+_NANO_START_LOCK = threading.Lock()
+_NANO_CANCEL = threading.Event()
+_NANO_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
+               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
+
+
+class _NanoCancelled(Exception):
+    pass
+
+
+def nano_snapshot():
+    with _NANO_LOCK:
+        return dict(_NANO_STATE)
+
+
+def nano_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "nano_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def nano_worker_alive():
+    proc = _NANO["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+_NANO_VOICES = []
+
+
+def nano_manifest_voices():
+    """Voix integrees lues dans le manifeste du modele (sans charger le worker)."""
+    if _NANO_VOICES:
+        return list(_NANO_VOICES)
+    try:
+        manifest = json.loads((nano_tts_dir() / "browser_poc_manifest.json").read_text(encoding="utf-8"))
+        for item in manifest.get("builtin_voices") or []:
+            name = str(item.get("voice") or "").strip()
+            if name:
+                _NANO_VOICES.append({"voice": name, "group": str(item.get("group") or ""),
+                                     "display": str(item.get("display_name") or name)})
+    except Exception:
+        pass
+    return list(_NANO_VOICES)
+
+
+def nano_status():
+    voices = list(_NANO["voices"]) or nano_manifest_voices()
+    return {"runtime": nano_runtime_installed(), "model": nano_model_installed(),
+            "installed": nano_runtime_installed() and nano_model_installed(),
+            "loaded": bool(_NANO["loaded"] and nano_worker_alive()),
+            "loading": bool(_NANO["starting"]), "error": _NANO["error"],
+            "voices": [v["voice"] for v in voices],
+            "voice_info": voices,
+            "mb": round(nano_total_bytes() / 1e6), "progress": nano_snapshot()}
+
+
+def nano_worker_stop():
+    proc = _NANO["proc"]
+    _NANO["proc"] = None
+    _NANO["loaded"] = False
+    if not proc:
+        return
+    try:
+        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _nano_worker_start():
+    py = nano_python()
+    script = nano_worker_script()
+    if not script:
+        return None, "Fichier du moteur MOSS-TTS-Nano absent de cette version : reinstalle DebridAI."
+    if not nano_runtime_installed() or not nano_model_installed():
+        return None, "Le moteur MOSS-TTS-Nano n'est pas installe."
+    if nano_worker_alive() and _NANO["loaded"]:
+        return _NANO["proc"], None
+    nano_worker_stop()
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log_path = DATA / "nano_tts.log"
+    try:
+        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    threads = max(2, min(8, (os.cpu_count() or 4) - 2))
+    try:
+        proc = subprocess.Popen([str(py), "-P", str(script), str(nano_code_dir()), str(nano_tts_dir()), str(threads)],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=err_handle, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(nano_root()))
+    except Exception as exc:
+        return None, "Lancement du moteur MOSS-TTS-Nano impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
+    first = _qwen_read(proc, 240)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return None, "MOSS-TTS-Nano n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
+    _NANO["proc"] = proc
+    _NANO["loaded"] = True
+    _NANO["voices"] = list(first.get("voices") or [])
+    _NANO["error"] = ""
+    return proc, None
+
+
+def nano_worker_start():
+    with _NANO_START_LOCK:
+        return _nano_worker_start()
+
+
+def nano_load_async():
+    if _NANO["starting"] or nano_worker_alive():
+        return False, ""
+    _NANO["starting"] = True
+
+    def run():
+        try:
+            proc, error = nano_worker_start()
+            if error:
+                _NANO["error"] = error
+                log("moss-tts-nano : chargement impossible : " + str(error)[:300])
+            else:
+                log("moss-tts-nano : moteur charge (CPU)")
+        except Exception as exc:
+            _NANO["error"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            _NANO["starting"] = False
+
+    threading.Thread(target=run, daemon=True, name="nano-load").start()
+    return True, ""
+
+
+def nano_synthesize(text, voice=None, ref_path=None):
+    proc, error = nano_worker_start()
+    if error:
+        return None, error
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-nano-")
+    os.close(fd)
+    try:
+        reply = None
+        with _NANO["gen_lock"]:
+            if not nano_worker_alive() or _NANO["proc"] is not proc:
+                return None, "MOSS-TTS-Nano : le moteur s'est arrete."
+            try:
+                proc.stdin.write(json.dumps({
+                    "op": "speak", "text": text, "out": path,
+                    "voice": voice or "Ava",
+                    "ref": str(ref_path) if ref_path else None}, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+                reply = _qwen_read(proc, NANO_TIMEOUT)
+            except (OSError, ValueError):
+                reply = None
+        if reply is None:
+            nano_worker_stop()
+            return None, "MOSS-TTS-Nano n'a pas repondu a temps : le moteur a ete decharge, reessaie."
+        if not reply.get("ok"):
+            return None, "MOSS-TTS-Nano : " + (reply.get("error") or "pas de reponse")
+        return {"wav": Path(path).read_bytes(), "seconds": float(reply.get("seconds") or 0),
+                "sr": int(reply.get("sr") or 48000)}, ""
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def start_nano_install():
+    with _NANO_LOCK:
+        if _NANO_STATE["running"]:
+            return None, "Une installation ou un telechargement est deja en cours."
+        if nano_runtime_installed():
+            return dict(_NANO_STATE), ""
+        _NANO_CANCEL.clear()
+        _NANO_STATE.update({"running": True, "stage": "runtime", "error": "",
+                            "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
+                            "file": "", "scope": "runtime", "started": time.time()})
+    threading.Thread(target=_nano_install_worker, daemon=True, name="nano-install").start()
+    return nano_snapshot(), ""
+
+
+def _nano_install_worker():
+    runtime = nano_runtime_dir()
+    code = nano_code_dir()
+    try:
+        runtime.mkdir(parents=True, exist_ok=True)
+        code.mkdir(parents=True, exist_ok=True)
+        uv = runtime / "uv.exe"
+        moss_uv = moss_runtime_dir() / "uv.exe"
+        if not uv.is_file() and moss_uv.is_file():
+            shutil.copyfile(moss_uv, uv)
+        if not uv.is_file():
+            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+            archive = runtime / "uv.zip"
+            with requests.get(url, stream=True, timeout=(10, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(archive, "wb") as handle:
+                    for chunk in resp.iter_content(262144):
+                        if _NANO_CANCEL.is_set():
+                            raise _NanoCancelled()
+                        if chunk:
+                            handle.write(chunk)
+            with zipfile.ZipFile(archive) as zf:
+                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
+                if not member:
+                    raise RuntimeError("uv.exe absent de l'archive")
+                uv.write_bytes(zf.read(member))
+            try:
+                archive.unlink()
+            except OSError:
+                pass
+        env = external_python_env()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        moss_py_dir = moss_runtime_dir() / "python"
+        env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
+        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
+        py = runtime / "venv" / "Scripts" / "python.exe"
+        if not py.is_file():
+            with _NANO_LOCK:
+                _NANO_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
+            _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
+        with _NANO_LOCK:
+            _NANO_STATE.update({"stage": "runtime", "detail": "PyTorch CPU et onnxruntime"})
+        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
+                   "https://download.pytorch.org/whl/cpu", "torch==2.9.0", "torchaudio==2.9.0"], env, 3600)
+        _qwen_run([uv, "pip", "install", "--python", py, "onnxruntime>=1.20.0", "numpy>=1.24,<2.3",
+                   "sentencepiece==0.2.3", "soundfile==0.13.1"], env, 1800)
+        with _NANO_LOCK:
+            _NANO_STATE.update({"stage": "runtime", "detail": "code du modele MOSS-TTS-Nano"})
+        archive = runtime / "moss-tts-nano.tar.gz"
+        with requests.get(NANO_SRC_URL, stream=True, timeout=(15, 120),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(archive, "wb") as handle:
+                for chunk in resp.iter_content(262144):
+                    if _NANO_CANCEL.is_set():
+                        raise _NanoCancelled()
+                    if chunk:
+                        handle.write(chunk)
+        prefix = "MOSS-TTS-Nano-" + NANO_SHA + "/"
+        extracted = False
+        with tarfile.open(archive, "r:gz") as tf:
+            for member in tf.getmembers():
+                if not member.isfile() or not member.name.startswith(prefix):
+                    continue
+                rel = member.name[len(prefix):]
+                target = code / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                data = tf.extractfile(member)
+                if data is not None:
+                    target.write_bytes(data.read())
+                    extracted = True
+        try:
+            archive.unlink()
+        except OSError:
+            pass
+        if not extracted or not (code / "ort_cpu_runtime.py").is_file():
+            raise RuntimeError("code MOSS-TTS-Nano absent de l'archive")
+        if not py.is_file():
+            raise RuntimeError("python du runtime MOSS-TTS-Nano introuvable apres installation")
+        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
+        with _NANO_LOCK:
+            _NANO_STATE.update({"running": False, "stage": "done", "detail": ""})
+        log("moss-tts-nano : moteur installe dans " + str(runtime))
+    except _NanoCancelled:
+        with _NANO_LOCK:
+            _NANO_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
+        log("moss-tts-nano : installation du moteur annulee")
+    except Exception as exc:
+        with _NANO_LOCK:
+            _NANO_STATE.update({"running": False, "stage": "error", "detail": "",
+                                "error": str(exc) or exc.__class__.__name__})
+        log("moss-tts-nano : echec de l'installation du moteur " + repr(exc))
+
+
+def start_nano_download():
+    with _NANO_LOCK:
+        if _NANO_STATE["running"]:
+            return None, "Une installation ou un telechargement est deja en cours."
+        if nano_model_installed():
+            return dict(_NANO_STATE), ""
+        _NANO_CANCEL.clear()
+        _NANO_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
+                            "done_bytes": 0, "total_bytes": nano_total_bytes(), "file": "",
+                            "scope": "model", "started": time.time()})
+    threading.Thread(target=_nano_download_worker, daemon=True, name="nano-download").start()
+    return nano_snapshot(), ""
+
+
+def _nano_download_worker():
+    jobs = ([(NANO_TTS_REPO, nano_tts_dir(), name, size) for name, size in NANO_TTS_FILES]
+            + [(NANO_CODEC_REPO, nano_codec_dir(), name, size) for name, size in NANO_CODEC_FILES])
+    try:
+        for repo, folder, name, size in jobs:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / name
+            if target.is_file() and (not size or target.stat().st_size == size):
+                with _NANO_LOCK:
+                    _NANO_STATE["done_bytes"] += target.stat().st_size
+                continue
+            with _NANO_LOCK:
+                _NANO_STATE["file"] = name
+                _NANO_STATE["detail"] = name
+            part = target.with_name(target.name + ".part")
+            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
+            with requests.get(url, stream=True, timeout=(15, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(part, "wb") as handle:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        if _NANO_CANCEL.is_set():
+                            raise _NanoCancelled()
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        with _NANO_LOCK:
+                            _NANO_STATE["done_bytes"] += len(chunk)
+            part.replace(target)
+        if not nano_model_installed():
+            raise RuntimeError("fichiers MOSS-TTS-Nano absents apres telechargement")
+        with _NANO_LOCK:
+            _NANO_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
+        log("moss-tts-nano : modele telecharge (0,76 Go)")
+    except _NanoCancelled:
+        for _repo, folder, name, _size in jobs:
+            try:
+                (folder / (name + ".part")).unlink()
+            except OSError:
+                pass
+        with _NANO_LOCK:
+            _NANO_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
+    except Exception as exc:
+        with _NANO_LOCK:
+            _NANO_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
+                                "error": str(exc) or exc.__class__.__name__})
+        log("moss-tts-nano : echec du telechargement " + repr(exc))
+
+
 # MOSS-SoundEffect v2.0 : generateur d'effets sonores (prompt -> audio 48 kHz)
 # --------------------------------------------------------------------------- #
 
@@ -4909,7 +5357,7 @@ MT_TIMEOUT = 60
 SE_MAX_PROMPT = 500
 SE_MAX_SECONDS = 30.0
 SE_DEFAULT_SECONDS = 10.0
-SE_DEFAULT_STEPS = 100
+SE_DEFAULT_STEPS = 50
 SE_DEFAULT_CFG = 4.0
 SE_TIMEOUT = 1800
 
@@ -6316,11 +6764,12 @@ def stt_snapshot():
 def stt_status():
     parakeet_avail = importlib.util.find_spec("sherpa_onnx") is not None
     selected = STT_MODEL
-    return {"available": True if selected == CANARY_ENGINE else parakeet_avail,
+    return {"available": True if selected in (CANARY_ENGINE, DIAR_ENGINE) else parakeet_avail,
             "engine": selected, "model": selected,
             "lang": STT_LANG, "silence": STT_SILENCE, "autosend": STT_AUTOSEND,
-            "installed": (canary_installed() if selected == CANARY_ENGINE else stt_installed()),
-            "loaded": (_stt["recognizer"] is not None) or canary_worker_alive(),
+            "installed": (canary_installed() if selected == CANARY_ENGINE else
+                          diar_installed() if selected == DIAR_ENGINE else stt_installed()),
+            "loaded": (_stt["recognizer"] is not None) or canary_worker_alive() or diar_worker_alive(),
             "progress": stt_snapshot(),
             "models": {
                 STT_ENGINE: {"label": "Parakeet TDT 0.6B v3 (int8, CPU)", "installed": stt_installed(),
@@ -6328,6 +6777,10 @@ def stt_status():
                 CANARY_ENGINE: {"label": "Canary-Qwen-2.5B (English, GPU)", "installed": canary_installed(),
                                "mb": 4377, "languages": "en", "runtime": canary_python().is_file(),
                                "loaded": canary_worker_alive(), "progress": canary_snapshot()},
+                DIAR_ENGINE: {"label": "MOSS-Transcribe-Diarize 0.9B (50+ langues, GPU)",
+                              "installed": diar_installed(), "mb": 1836, "languages": "50+",
+                              "runtime": diar_runtime_ok(), "loaded": diar_worker_alive(),
+                              "progress": diar_snapshot()},
             }}
 
 
@@ -6461,6 +6914,8 @@ def transcribe_audio(data, content_type):
     duration = len(audio) / 16000.0
     if STT_MODEL == CANARY_ENGINE:
         return transcribe_canary(audio), duration
+    if STT_MODEL == DIAR_ENGINE:
+        return transcribe_diar(audio), duration
     recognizer = get_stt_model()
     parts = []
     for chunk in _split_at_silences(audio):
@@ -6761,6 +7216,317 @@ def transcribe_canary(audio):
     if not resp.get("ok"):
         raise RuntimeError("Canary-Qwen : " + str(resp.get("error") or "echec"))
     return str(resp.get("text") or "").strip()
+
+
+# --------------------------------------------------------------------------- #
+# Dictee MOSS-Transcribe-Diarize 0.9B (optionnel, GPU, 50+ langues, locuteurs)
+# --------------------------------------------------------------------------- #
+
+DIAR_REPO = "OpenMOSS-Team/MOSS-Transcribe-Diarize"
+DIAR_SHA = "79c675f0670cc2f824bcbcdd98263704f40f1f7e"
+DIAR_SRC_URL = "https://codeload.github.com/OpenMOSS/MOSS-Transcribe-Diarize/tar.gz/" + DIAR_SHA
+DIAR_FILES = [
+    ("added_tokens.json", 707), ("chat_template.jinja", 4762), ("config.json", 2335),
+    ("configuration_moss_transcribe_diarize.py", 2663), ("generation_config.json", 107),
+    ("merges.txt", 1671853), ("model-00000-of-00001.safetensors", 1817113576),
+    ("model.safetensors.index.json", 65401), ("modeling_moss_transcribe_diarize.py", 15101),
+    ("preprocessor_config.json", 315), ("processing_moss_transcribe_diarize.py", 10975),
+    ("processor_config.json", 292), ("special_tokens_map.json", 613),
+    ("tokenizer.json", 11423222), ("tokenizer_config.json", 503), ("vocab.json", 2776833),
+]
+DIAR_TOTAL = sum(size for _, size in DIAR_FILES)
+_DIAR = {"proc": None, "loaded": False,
+         "progress": {"stage": "idle", "detail": "", "done_bytes": 0,
+                      "total_bytes": DIAR_TOTAL, "error": ""}}
+_DIAR_LOCK = threading.Lock()
+_DIAR_START_LOCK = threading.Lock()
+
+
+def diar_root():
+    return MODELS_DIR / "stt" / "moss-transcribe-diarize"
+
+
+def diar_runtime_dir():
+    return diar_root() / "runtime"
+
+
+def diar_code_dir():
+    return diar_root() / "code"
+
+
+def diar_model_dir():
+    return diar_root() / "model"
+
+
+def diar_python():
+    py = diar_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    return py if py.is_file() else None
+
+
+def diar_snapshot():
+    with _DIAR_LOCK:
+        return dict(_DIAR["progress"])
+
+
+def _diar_progress(**patch):
+    with _DIAR_LOCK:
+        _DIAR["progress"].update(patch)
+
+
+# Marqueur de runtime complet (teste avant de creer ready.txt).
+def diar_runtime_ok():
+    return bool((diar_runtime_dir() / "ready.txt").is_file() and diar_python())
+
+
+def diar_installed():
+    return (diar_runtime_ok()
+            and (diar_code_dir() / "moss_transcribe_diarize" / "__init__.py").is_file()
+            and all((diar_model_dir() / name).is_file() for name, _ in DIAR_FILES))
+
+
+def diar_install_runtime():
+    runtime = diar_runtime_dir()
+    runtime.mkdir(parents=True, exist_ok=True)
+    uv = runtime / "uv.exe"
+    moss_uv = moss_runtime_dir() / "uv.exe"
+    if not uv.is_file() and moss_uv.is_file():
+        shutil.copyfile(moss_uv, uv)
+    if not uv.is_file():
+        _diar_progress(stage="runtime", detail="telechargement de l'outil d'installation")
+        url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+        archive = runtime / "uv.zip"
+        with requests.get(url, stream=True, timeout=(10, 120),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(archive, "wb") as handle:
+                for chunk in resp.iter_content(262144):
+                    if chunk:
+                        handle.write(chunk)
+        with zipfile.ZipFile(archive) as zf:
+            member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
+            if not member:
+                raise RuntimeError("uv.exe absent de l'archive")
+            uv.write_bytes(zf.read(member))
+        try:
+            archive.unlink()
+        except OSError:
+            pass
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    moss_py_dir = moss_runtime_dir() / "python"
+    env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
+    env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
+    py = runtime / "venv" / "Scripts" / "python.exe"
+    _diar_progress(stage="runtime", detail="Python 3.12")
+    if not py.is_file():
+        _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
+    _diar_progress(stage="runtime", detail="PyTorch CUDA (plusieurs Go)")
+    _qwen_run([uv, "pip", "install", "--python", py, "torch==2.9.1+cu128", "torchaudio==2.9.1+cu128",
+               "--index-url", "https://download.pytorch.org/whl/cu128"], env, 5400)
+    _diar_progress(stage="runtime", detail="dependances MOSS-Transcribe-Diarize")
+    _qwen_run([uv, "pip", "install", "--python", py, "transformers==5.27.1", "safetensors>=0.6.2",
+               "numpy>=1.26,<3", "librosa>=0.11.0", "soundfile>=0.12", "soxr>=0.5", "accelerate",
+               "huggingface_hub", "packaging", "tqdm", "pyyaml"], env, 3600)
+    _diar_progress(stage="runtime", detail="code du modele MOSS-Transcribe-Diarize")
+    code = diar_code_dir()
+    code.mkdir(parents=True, exist_ok=True)
+    archive = runtime / "moss-transcribe-diarize.tar.gz"
+    with requests.get(DIAR_SRC_URL, stream=True, timeout=(15, 120),
+                      headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+        resp.raise_for_status()
+        with open(archive, "wb") as handle:
+            for chunk in resp.iter_content(262144):
+                if chunk:
+                    handle.write(chunk)
+    prefix = "MOSS-Transcribe-Diarize-" + DIAR_SHA + "/moss_transcribe_diarize/"
+    extracted = False
+    with tarfile.open(archive, "r:gz") as tf:
+        for member in tf.getmembers():
+            if not member.isfile() or not member.name.startswith(prefix):
+                continue
+            rel = member.name[len("MOSS-Transcribe-Diarize-" + DIAR_SHA + "/"):]
+            target = code / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            data = tf.extractfile(member)
+            if data is not None:
+                target.write_bytes(data.read())
+                extracted = True
+    try:
+        archive.unlink()
+    except OSError:
+        pass
+    if not extracted or not (code / "moss_transcribe_diarize" / "__init__.py").is_file():
+        raise RuntimeError("code moss_transcribe_diarize absent de l'archive")
+    if not py.is_file():
+        raise RuntimeError("python du runtime MOSS-Transcribe-Diarize introuvable")
+    _diar_progress(stage="runtime", detail="verification de la carte graphique")
+    check = subprocess.run([str(py), "-c", "import torch; print(torch.cuda.is_available())"],
+                           capture_output=True, text=True, timeout=240, env=env)
+    if "True" not in (check.stdout or ""):
+        raise RuntimeError("PyTorch CUDA indisponible dans le runtime MOSS-Transcribe-Diarize")
+    (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
+
+
+def diar_download_model():
+    folder = diar_model_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    done = 0
+    for name, size in DIAR_FILES:
+        target = folder / name
+        if target.is_file() and (not size or target.stat().st_size == size):
+            done += target.stat().st_size
+            _diar_progress(stage="model", detail=name, done_bytes=done)
+            continue
+        _diar_progress(stage="model", detail=name, done_bytes=done)
+        part = target.with_name(target.name + ".part")
+        url = HF_RESOLVE.format(repo=DIAR_REPO, path=up.quote(name))
+        with requests.get(url, stream=True, timeout=(15, 120),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(part, "wb") as handle:
+                for chunk in resp.iter_content(1024 * 1024):
+                    if not chunk:
+                        continue
+                    handle.write(chunk)
+                    done += len(chunk)
+                    _diar_progress(done_bytes=min(done, DIAR_TOTAL))
+        part.replace(target)
+
+
+def diar_ensure():
+    """Installe le moteur et telecharge le modele au premier usage."""
+    if diar_installed():
+        return
+    with _DIAR_START_LOCK:
+        try:
+            if not diar_runtime_ok() or not (diar_code_dir() / "moss_transcribe_diarize" / "__init__.py").is_file():
+                diar_install_runtime()
+            _diar_progress(stage="model", done_bytes=0)
+            diar_download_model()
+            _diar_progress(stage="done", detail="", error="")
+        except Exception as exc:
+            _diar_progress(stage="error", error=str(exc) or exc.__class__.__name__)
+            raise
+
+
+def diar_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "diar_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def diar_worker_alive():
+    proc = _DIAR["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def diar_worker_stop():
+    proc = _DIAR["proc"]
+    _DIAR["proc"] = None
+    _DIAR["loaded"] = False
+    if not proc:
+        return
+    try:
+        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def diar_worker_start():
+    if diar_worker_alive() and _DIAR["loaded"]:
+        return _DIAR["proc"], None
+    script = diar_worker_script()
+    if not script:
+        return None, "Fichier du moteur de dictee MOSS absent de cette version : reinstalle DebridAI."
+    try:
+        diar_ensure()
+    except Exception as exc:
+        return None, "Installation de MOSS-Transcribe-Diarize impossible : " + (str(exc) or exc.__class__.__name__)
+    diar_worker_stop()
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log_path = DATA / "diar_worker.log"
+    try:
+        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    try:
+        proc = subprocess.Popen([str(diar_python()), "-P", str(script), str(diar_model_dir()), str(diar_code_dir())],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=err_handle, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(diar_root()))
+    except Exception as exc:
+        return None, "Lancement du moteur de dictee MOSS impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
+    first = _qwen_read(proc, 420)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return None, "MOSS-Transcribe-Diarize n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
+    _DIAR["proc"] = proc
+    _DIAR["loaded"] = True
+    return proc, None
+
+
+def transcribe_diar(audio):
+    import wave
+    import numpy as np
+    proc, error = diar_worker_start()
+    if not proc:
+        raise RuntimeError(error)
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-diar-")
+    os.close(fd)
+    try:
+        pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2")
+        with wave.open(path, "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(16000)
+            handle.writeframes(pcm.tobytes())
+        try:
+            proc.stdin.write(json.dumps({"op": "transcribe", "audio": path}) + "\n")
+            proc.stdin.flush()
+        except Exception as exc:
+            diar_worker_stop()
+            raise RuntimeError("moteur MOSS-Transcribe-Diarize arrete : " + str(exc)) from exc
+        resp = _qwen_read(proc, 600)
+        if not resp:
+            diar_worker_stop()
+            raise RuntimeError("MOSS-Transcribe-Diarize n'a pas repondu a temps")
+        if not resp.get("ok"):
+            raise RuntimeError("MOSS-Transcribe-Diarize : " + str(resp.get("error") or "echec"))
+        raw = str(resp.get("raw") or "").strip()
+        if raw:
+            log("dictee MOSS : " + raw.replace("\n", " | ")[:400])
+        return str(resp.get("text") or "").strip()
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 # --------------------------------------------------------------------------- #
@@ -8366,8 +9132,10 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text") or "").strip()
             lang = str(body.get("lang") or "en").lower()[:2]
             voice = str(body.get("voice") or "") or None
-            # Conversation vocale : elle impose MagpieTTS quel que soit le moteur choisi.
-            force_magpie = str(body.get("engine") or "").strip().lower() == "magpie"
+            # Conversation vocale : elle choisit MagpieTTS (GPU) ou MOSS-TTS-Nano (CPU).
+            engine = str(body.get("engine") or "").strip().lower()
+            force_magpie = engine == "magpie"
+            force_nano = engine == "nano"
             speed = body.get("speed")
             try:
                 speed = float(speed) if speed not in (None, "") else None
@@ -8379,7 +9147,10 @@ class Handler(BaseHTTPRequestHandler):
             if _MOSS["active"] or _PLEX["active"]:
                 self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour utiliser la voix du chat."}, 409)
                 return
-            if not force_magpie and TTS_ENGINE == "qwen3" and not qwen_python():
+            if force_nano and not (nano_runtime_installed() and nano_model_installed()):
+                self.send_json({"error": "Le moteur MOSS-TTS-Nano n'est pas installe : onglet Voix, installe le moteur et le modele."}, 409)
+                return
+            if not force_magpie and not force_nano and TTS_ENGINE == "qwen3" and not qwen_python():
                 self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
                                          "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
                 return
@@ -8393,7 +9164,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
                 return
             try:
-                if force_magpie or TTS_ENGINE == "magpie":
+                if force_nano:
+                    result, error = nano_synthesize(text, voice=voice)
+                    audio = result["wav"] if result else None
+                elif force_magpie or TTS_ENGINE == "magpie":
                     audio, error = magpie_synthesize(text, lang=lang, voice=voice)
                 elif TTS_ENGINE == "qwen3":
                     audio, error = qwen_synthesize(text, lang=lang, voice=voice)
@@ -8677,6 +9451,28 @@ class Handler(BaseHTTPRequestHandler):
             log(f"moss-soundeffect : {len(prompt)} caracteres, {seconds} s -> {entry['seconds']} s")
             self.send_json({"ok": True, "entry": entry})
             return
+        if path == "/api/nano/install":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            snapshot, error = start_nano_install()
+            if error:
+                self.send_json({"error": error}, 409 if "cours" in error else 400)
+                return
+            self.send_json({"ok": True, "nano": nano_status()})
+            return
+        if path == "/api/nano/download":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            snapshot, error = start_nano_download()
+            if error:
+                self.send_json({"error": error}, 409 if "cours" in error else 400)
+                return
+            self.send_json({"ok": True, "nano": nano_status()})
+            return
         if path == "/api/moss/enter":
             try:
                 self.read_json()
@@ -8796,6 +9592,63 @@ class Handler(BaseHTTPRequestHandler):
             log(f"moss-tts : {len(text)} caracteres -> {entry['seconds']} s")
             self.send_json({"ok": True, "entry": entry})
             return
+        if path == "/api/moss/dialogue":
+            body = self.read_json()
+            script = str(body.get("script") or "").strip()
+            if not script:
+                self.send_json({"error": "Dialogue vide."}, 400)
+                return
+            if len(script) > MOSS_MAX_TEXT:
+                self.send_json({"error": "Dialogue trop long (5000 caracteres max)."}, 400)
+                return
+            if not moss_runtime_installed():
+                self.send_json({"error": "Le moteur MOSS-TTS n'est pas installe."}, 409)
+                return
+            if not moss_model_installed():
+                self.send_json({"error": "Le modele MOSS-TTS n'est pas telecharge."}, 409)
+                return
+            lines = []
+            for raw_line in script.splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                match = re.match(r"^([A-Za-z])\s*[:：]\s*(.+)$", line)
+                if match:
+                    lines.append({"speaker": match.group(1).upper(), "text": match.group(2).strip()})
+                elif lines:
+                    lines[-1]["text"] = (lines[-1]["text"] + " " + line).strip()
+                else:
+                    lines.append({"speaker": "A", "text": line})
+            lines = [item for item in lines if item["text"]]
+            if not lines:
+                self.send_json({"error": "Aucune replique dans le dialogue."}, 400)
+                return
+            if len(lines) > 80:
+                self.send_json({"error": "Trop de repliques (80 maximum)."}, 400)
+                return
+            refs = {}
+            for who in ("A", "B"):
+                rid = str(body.get("ref" + who) or "").strip()
+                if rid:
+                    ref_path, _ref_name = moss_ref_resolve(rid)
+                    if not ref_path:
+                        self.send_json({"error": f"Voix {who} : audio de reference introuvable, choisis-le a nouveau."}, 400)
+                        return
+                    refs[who] = str(ref_path)
+            language = str(body.get("language") or "").strip().lower()
+            if language not in MOSS_LANGS:
+                language = ""
+            result, error = moss_synthesize(script, language, lines=lines, refs=refs,
+                                            timeout=min(3600, 180 + int(len(script) * 0.6)))
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            entry = moss_add_history(result["wav"], {
+                "text": script, "language": language, "kind": "dialogue",
+                "lines": len(lines), "clone": bool(refs)}, result["seconds"])
+            log(f"moss-tts : dialogue {len(lines)} repliques -> {entry['seconds']} s")
+            self.send_json({"ok": True, "entry": entry})
+            return
         if path == "/api/moss/history/clear":
             try:
                 self.read_json()
@@ -8855,18 +9708,19 @@ class Handler(BaseHTTPRequestHandler):
     def handle_transcribe(self):
         # Parakeet tourne sur CPU : la dictee reste disponible meme quand
         # MOSS-TTS occupe le GPU. Canary-Qwen, lui, a besoin du GPU.
-        if (_MOSS["active"] or _PLEX["active"]) and STT_MODEL == CANARY_ENGINE:
+        gpu_stt = STT_MODEL in (CANARY_ENGINE, DIAR_ENGINE)
+        if (_MOSS["active"] or _PLEX["active"]) and gpu_stt:
             if _MOSS["active"] and not _PLEX["active"]:
-                # Dans l'onglet MOSS-TTS, on libere le GPU le temps de la dictee Canary ;
+                # Dans l'onglet MOSS-TTS, on libere le GPU le temps de la dictee GPU ;
                 # MOSS-TTS se recharge tout seul au prochain clic sur Generer.
                 if _MOSS["proc"] is not None or _MOSS["loaded"]:
-                    log("dictee : moteur MOSS-TTS decharge pour laisser le GPU a Canary")
+                    log("dictee : moteur MOSS-TTS decharge pour laisser le GPU a la dictee")
                     moss_worker_stop()
             else:
-                self.send_json({"error": "Un studio audio est actif : la dictee Canary-Qwen utilise le GPU. "
+                self.send_json({"error": "Un studio audio est actif : cette dictee utilise le GPU. "
                                          "Quittez l'onglet PersonaPlex ou choisissez Parakeet dans les reglages."}, 409)
                 return
-        if STT_MODEL != CANARY_ENGINE and not stt_status()["available"]:
+        if not gpu_stt and not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)
             return

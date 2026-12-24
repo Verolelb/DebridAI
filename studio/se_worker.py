@@ -4,7 +4,7 @@
 Lance par le serveur avec le Python du runtime sound-effect (torch CUDA + diffusers).
 Lit des demandes JSON sur stdin, ecrit un WAV et repond en JSON sur stdout.
 Protocole :
-  {"op": "generate", "prompt": "...", "seconds": 10.0, "steps": 100, "cfg": 4.0,
+  {"op": "generate", "prompt": "...", "seconds": 10.0, "steps": 50, "cfg": 4.0,
    "seed": 0, "out": "chemin.wav"}
   {"op": "quit"}
 """
@@ -22,6 +22,8 @@ def emit(obj):
 
 
 def load_engine(model_dir, src_dir):
+    # TorchDynamo/Triton compile : teste avec triton-windows, il echoue au
+    # premier pas (OverflowError dans CUDA Graph). On garde le chemin sans compile.
     os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
     if src_dir and src_dir not in sys.path:
         sys.path.insert(0, src_dir)
@@ -61,9 +63,9 @@ def generate(pipe, req):
         seconds = 10.0
     seconds = min(30.0, max(0.5, seconds))
     try:
-        steps = int(req.get("steps") or 100)
+        steps = int(req.get("steps") or 50)
     except (TypeError, ValueError):
-        steps = 100
+        steps = 50
     steps = min(200, max(5, steps))
     try:
         cfg = float(req.get("cfg") if req.get("cfg") is not None else 4.0)

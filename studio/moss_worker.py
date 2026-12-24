@@ -78,19 +78,13 @@ def load_engine(model_dir, codec_dir):
     return processor, model, device
 
 
-def speak(processor, model, req):
+def synth_audio(processor, model, text, language=None, ref=None, tokens=None):
+    """Genere un audio et renvoie (donnees numpy, sr)."""
     import torch
-    import soundfile as sf
 
-    text = str(req.get("text") or "").strip()
     if not text:
         raise ValueError("texte vide")
-    out = str(req.get("out") or "")
-    if not out:
-        raise ValueError("sortie manquante")
-    language = req.get("language") or None
-    ref = req.get("ref") or None
-    tokens = req.get("tokens")
+    tokens = tokens
     try:
         tokens = int(tokens) if tokens not in (None, "", 0, "0") else None
     except (TypeError, ValueError):
@@ -148,8 +142,69 @@ def speak(processor, model, req):
         data = audio.transpose(0, 1).contiguous().numpy()
     else:
         data = audio.reshape(-1).numpy()
+    return data, sr
+
+
+def speak(processor, model, req):
+    import soundfile as sf
+
+    text = str(req.get("text") or "").strip()
+    if not text:
+        raise ValueError("texte vide")
+    out = str(req.get("out") or "")
+    if not out:
+        raise ValueError("sortie manquante")
+    data, sr = synth_audio(processor, model, text, language=req.get("language") or None,
+                           ref=req.get("ref") or None, tokens=req.get("tokens"))
     sf.write(out, data, sr, subtype="PCM_16")
     return {"ok": True, "out": out, "sr": sr, "seconds": round(len(data) / float(sr), 2)}
+
+
+def dialogue(processor, model, req):
+    """Dialogue a deux voix : chaque replique est lue avec la voix de son
+    locuteur (audio de reference A ou B), puis les morceaux sont colles."""
+    import numpy as np
+    import soundfile as sf
+
+    lines = req.get("lines") or []
+    if not isinstance(lines, list) or not lines:
+        raise ValueError("dialogue vide")
+    out = str(req.get("out") or "")
+    if not out:
+        raise ValueError("sortie manquante")
+    refs = req.get("refs") or {}
+    language = req.get("language") or None
+    pieces = []
+    sr = None
+    gap_done = False
+    for line in lines:
+        speaker = str(line.get("speaker") or "A").strip().upper()[:1]
+        text = str(line.get("text") or "").strip()
+        if not text:
+            continue
+        ref = refs.get(speaker) or refs.get("A") or None
+        data, line_sr = synth_audio(processor, model, text, language=language, ref=ref)
+        if data.ndim == 1:
+            data = data.reshape(-1, 1)
+        if sr is None:
+            sr = line_sr
+        if pieces and not gap_done:
+            gap = np.zeros((int(0.3 * sr), max(1, data.shape[1])), dtype=np.float32)
+            pieces.append(gap)
+        pieces.append(data.astype(np.float32))
+        gap_done = False
+    if not pieces or sr is None:
+        raise RuntimeError("aucune replique generee")
+    channels = max(p.shape[1] for p in pieces)
+    fixed = []
+    for p in pieces:
+        if p.shape[1] < channels:
+            p = np.repeat(p, channels, axis=1) if p.shape[1] == 1 else p
+        fixed.append(p)
+    audio = np.concatenate(fixed, axis=0)
+    sf.write(out, audio, sr, subtype="PCM_16")
+    return {"ok": True, "out": out, "sr": int(sr), "seconds": round(len(audio) / float(sr), 2),
+            "lines": sum(1 for l in lines if str(l.get("text") or "").strip())}
 
 
 def main():
@@ -180,7 +235,10 @@ def main():
             emit({"ok": True, "pong": True})
             continue
         try:
-            emit(speak(processor, model, req))
+            if op == "dialogue":
+                emit(dialogue(processor, model, req))
+            else:
+                emit(speak(processor, model, req))
         except Exception as exc:
             print("echec de synthese : " + repr(exc), file=sys.stderr)
             emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"})

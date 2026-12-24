@@ -22,6 +22,8 @@ datas = [("ui.html", "."), ("assets/debridai.ico", "assets"),
          ("mt_worker.py", "."),
          ("plex_worker.py", "."),
          ("canary_worker.py", "."),
+         ("nano_worker.py", "."),
+         ("diar_worker.py", "."),
          ("../models/README.md", "templates/models"),
          ("../llama-prism/README.md", "templates/llama-prism")]
 datas += collect_data_files("webview")
