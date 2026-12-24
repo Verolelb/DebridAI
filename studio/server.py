@@ -29,6 +29,7 @@ import threading
 import time
 import unicodedata
 import urllib.parse as up
+import urllib.request as urlreq
 import wave
 import webbrowser
 import zipfile
@@ -95,7 +96,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.50"
+APP_VERSION = "1.0.51"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -271,8 +272,12 @@ STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
 TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
 TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
 TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
-# Moteur de lecture vocale : "kokoro" (CPU) ou "qwen3" (voix naturelle, GPU NVIDIA).
+# Moteur de lecture vocale : "kokoro" (CPU), "qwen3" (voix naturelle, GPU NVIDIA)
+# ou "magpie" (MagpieTTS Multilingual 357M via NeMo-Speech.cpp, GPU NVIDIA).
 TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "kokoro")
+MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo", "sofia": "Sofia"}
+MAGPIE_VOICE = os.environ.get("DEBRIDAI_MAGPIE_VOICE", "auto")
+MAGPIE_PORT = 9974
 QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
 # Voix Qwen3-TTS : "auto" (une voix selon la langue) ou un identifiant de QWEN_VOICE_NAMES.
 QWEN_VOICE = os.environ.get("DEBRIDAI_QWEN_VOICE", "auto")
@@ -1205,6 +1210,7 @@ SETTING_DEFAULTS = {
     "tts_engine": TTS_ENGINE,
     "qwen_size": QWEN_SIZE,
     "qwen_voice": QWEN_VOICE,
+    "magpie_voice": MAGPIE_VOICE,
     "tts_voice": TTS_VOICE,
     "tts_speed": TTS_SPEED,
     "system_prompt": "",
@@ -1281,7 +1287,7 @@ def clean_settings(patch):
         clean["tts_enabled"] = bool(patch["tts_enabled"])
     if "tts_engine" in patch:
         engine = str(patch["tts_engine"] or "kokoro").strip().lower()
-        if engine not in ("kokoro", "qwen3"):
+        if engine not in ("kokoro", "qwen3", "magpie"):
             return None, "Moteur de voix inconnu."
         clean["tts_engine"] = engine
     if "qwen_size" in patch:
@@ -1299,6 +1305,11 @@ def clean_settings(patch):
         if voice != "auto" and voice not in TTS_VOICES:
             return None, "Voix inconnue."
         clean["tts_voice"] = voice
+    if "magpie_voice" in patch:
+        mv = str(patch["magpie_voice"] or "auto").strip().lower()
+        if mv != "auto" and mv not in MAGPIE_VOICES:
+            return None, "Voix Magpie inconnue."
+        clean["magpie_voice"] = mv
     if "tts_speed" in patch:
         try:
             speed = float(patch["tts_speed"])
@@ -1380,7 +1391,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
-    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE, QWEN_VOICE
+    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE, QWEN_VOICE, MAGPIE_VOICE
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1412,7 +1423,7 @@ def apply_settings(values=None):
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
     prev_engine = TTS_ENGINE
     engine = str(values.get("tts_engine") or "kokoro")
-    TTS_ENGINE = engine if engine in ("kokoro", "qwen3") else "kokoro"
+    TTS_ENGINE = engine if engine in ("kokoro", "qwen3", "magpie") else "kokoro"
     if prev_engine == "qwen3" and TTS_ENGINE != "qwen3" and globals().get("qwen_worker_stop"):
         # Retour a Kokoro : on libere la memoire graphique du moteur Qwen.
         qwen_worker_stop()
@@ -1420,6 +1431,11 @@ def apply_settings(values=None):
         if qw is not None:
             qw["manual_off"] = True
             qw["starting"] = False
+    if prev_engine == "magpie" and TTS_ENGINE != "magpie" and globals().get("magpie_worker_stop"):
+        # On quitte MagpieTTS : on libere sa memoire graphique.
+        magpie_worker_stop()
+    mv = str(values.get("magpie_voice") or "auto").strip().lower()
+    MAGPIE_VOICE = mv if mv == "auto" or mv in MAGPIE_VOICES else "auto"
     size = str(values.get("qwen_size") or "0.6b")
     if size not in ("0.6b", "1.7b"):
         size = "0.6b"
@@ -3405,7 +3421,8 @@ def tts_status():
             "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
             "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
-            "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status()}
+            "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status(),
+            "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status()}
 
 
 def tts_clean_text(text, lang="en"):
@@ -3946,6 +3963,275 @@ def qwen_synthesize(text, lang="en", size=None, voice=None):
 
 
 # --------------------------------------------------------------------------- #
+# MagpieTTS Multilingual 357M (nvidia/magpie_tts_multilingual_357m, GPU NVIDIA)
+# --------------------------------------------------------------------------- #
+
+MAGPIE_RUNTIME_URL = ("https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/"
+                      "v0.4.0/nemo-speech-0.4.0-windows-x86_64-cuda.zip")
+MAGPIE_LANG = {"en": "en-US", "fr": "fr-FR", "es": "es-ES", "de": "de-DE", "it": "it-IT",
+               "vi": "vi-VN", "hi": "hi-IN", "ar": "ar-AE", "ko": "ko-KR", "pt": "pt-BR"}
+MAGPIE_TIMEOUT = 180
+_MAGPIE = {"proc": None, "starting": False,
+           "progress": {"stage": "idle", "detail": "", "done_bytes": 0,
+                        "total_bytes": 0, "error": ""},
+           "lock": threading.Lock(), "start_lock": threading.Lock()}
+
+
+def magpie_root():
+    return MODELS_DIR / "tts" / "magpie"
+
+
+def magpie_models_dir():
+    return magpie_root() / "models"
+
+
+def magpie_runtime_dir():
+    return magpie_root() / "runtime"
+
+
+def magpie_exe():
+    rt = magpie_runtime_dir()
+    if not rt.is_dir():
+        return None
+    for path in rt.glob("nemo-speech-*/bin/nemo-speech.exe"):
+        if path.is_file():
+            return path
+    fixed = rt / "bin" / "nemo-speech.exe"
+    return fixed if fixed.is_file() else None
+
+
+def magpie_paths():
+    """(gguf Magpie, dossier tokenizer, gguf NanoCodec) ou None."""
+    base = magpie_models_dir() / "nvidia"
+    if not base.is_dir():
+        return None
+    gguf = tok = codec = None
+    for path in base.glob("magpie_tts_multilingual_357m/*/*.gguf"):
+        if path.is_file():
+            gguf = path
+            tok = path.parent / "tokenizer"
+            break
+    for path in base.glob("nemo-nano-codec-*/*/*.gguf"):
+        if path.is_file():
+            codec = path
+            break
+    if not gguf or not codec or not tok.is_dir():
+        return None
+    return gguf, tok, codec
+
+
+def magpie_installed():
+    return magpie_exe() is not None and magpie_paths() is not None
+
+
+def magpie_snapshot():
+    with _MAGPIE["lock"]:
+        return dict(_MAGPIE["progress"])
+
+
+def _magpie_progress(**patch):
+    with _MAGPIE["lock"]:
+        _MAGPIE["progress"].update(patch)
+
+
+def magpie_worker_alive():
+    proc = _MAGPIE["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def magpie_worker_stop():
+    proc = _MAGPIE["proc"]
+    _MAGPIE["proc"] = None
+    if not proc:
+        return
+    try:
+        proc.terminate()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def magpie_status():
+    return {"installed": magpie_installed(), "runtime": magpie_exe() is not None,
+            "models": magpie_paths() is not None, "loaded": magpie_worker_alive(),
+            "loading": bool(_MAGPIE["starting"]), "voices": list(MAGPIE_VOICES.values()),
+            "voice": MAGPIE_VOICE, "progress": magpie_snapshot()}
+
+
+def magpie_ensure():
+    """Installe NeMo-Speech.cpp et telecharge MagpieTTS 357M au premier usage."""
+    rt = magpie_runtime_dir()
+    rt.mkdir(parents=True, exist_ok=True)
+    if magpie_exe() is None:
+        _magpie_progress(stage="runtime", detail="NeMo-Speech.cpp CUDA (~520 Mo)",
+                         done_bytes=0, total_bytes=0, error="")
+        log("magpie-tts : telechargement du moteur NeMo-Speech.cpp")
+        archive = rt / "nemo-speech.zip"
+        done = 0
+        try:
+            with requests.get(MAGPIE_RUNTIME_URL, stream=True, timeout=(15, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                total = int(resp.headers.get("Content-Length") or 0)
+                _magpie_progress(total_bytes=total)
+                with open(archive, "wb") as handle:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        done += len(chunk)
+                        _magpie_progress(done_bytes=done)
+            with zipfile.ZipFile(archive) as zf:
+                zf.extractall(rt)
+        finally:
+            try:
+                archive.unlink()
+            except OSError:
+                pass
+        if magpie_exe() is None:
+            raise RuntimeError("nemo-speech.exe absent de l'archive telechargee")
+        log("magpie-tts : moteur installe")
+    if magpie_paths() is None:
+        exe = magpie_exe()
+        _magpie_progress(stage="model", detail="MagpieTTS 357M + NanoCodec (~800 Mo)",
+                         done_bytes=0, total_bytes=0, error="")
+        log("magpie-tts : telechargement du modele nvidia/magpie_tts_multilingual_357m")
+        env = external_python_env()
+        env["NEMO_SPEECH_MODEL_DIR"] = str(magpie_models_dir())
+        env["PYTHONUTF8"] = "1"
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            proc = subprocess.run([str(exe), "--quiet", "pull", "magpie"], cwd=str(magpie_root()),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=1800, env=env, creationflags=flags)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("telechargement du modele trop long") from exc
+        if proc.returncode != 0 or magpie_paths() is None:
+            lines = [line.strip() for line in ((proc.stderr or "") + "\n" + (proc.stdout or "")).splitlines()
+                     if line.strip()]
+            raise RuntimeError(lines[-1][:200] if lines else f"code {proc.returncode}")
+        log("magpie-tts : modele telecharge")
+
+
+def magpie_worker_start():
+    """Demarre le serveur local NeMo-Speech (TTS Magpie) et attend qu'il soit pret."""
+    with _MAGPIE["start_lock"]:
+        if magpie_worker_alive():
+            return _MAGPIE["proc"], None
+        _MAGPIE["starting"] = True
+        try:
+            try:
+                magpie_ensure()
+            except Exception as exc:
+                _magpie_progress(stage="error", error=str(exc) or exc.__class__.__name__)
+                log("magpie-tts : installation impossible : " + repr(exc))
+                return None, "MagpieTTS n'est pas installe : " + (str(exc) or exc.__class__.__name__)
+            magpie_worker_stop()
+            exe = magpie_exe()
+            paths = magpie_paths()
+            env = external_python_env()
+            env["NEMO_SPEECH_MODEL_DIR"] = str(magpie_models_dir())
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            log_path = DATA / "magpie_tts.log"
+            try:
+                err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+            except OSError:
+                err_handle = subprocess.DEVNULL
+            try:
+                proc = subprocess.Popen([str(exe), "serve", "--host", "127.0.0.1",
+                                         "--port", str(MAGPIE_PORT), "--tts-model", str(paths[0]),
+                                         "--codec-model", str(paths[2]), "--tokenizer-dir", str(paths[1]),
+                                         "--tts.threads", "4"],
+                                        stdin=subprocess.DEVNULL, stdout=err_handle, stderr=err_handle,
+                                        env=env, creationflags=flags, cwd=str(magpie_root()))
+            except Exception as exc:
+                return None, "Lancement du moteur MagpieTTS impossible : " + str(exc)
+            finally:
+                if err_handle is not subprocess.DEVNULL:
+                    try:
+                        err_handle.close()
+                    except OSError:
+                        pass
+            deadline = time.time() + 90
+            ready = False
+            while time.time() < deadline:
+                if proc.poll() is not None:
+                    break
+                try:
+                    with urlreq.urlopen(f"http://127.0.0.1:{MAGPIE_PORT}/ready", timeout=1) as resp:
+                        if resp.status == 200:
+                            ready = True
+                            break
+                except Exception:
+                    time.sleep(0.3)
+            if not ready:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                try:
+                    lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                             if line.strip()]
+                    if lines:
+                        log("magpie-tts : echec du moteur : " + " | ".join(lines[-5:])[:1400])
+                except OSError:
+                    pass
+                return None, "MagpieTTS n'a pas pu demarrer (voir studio.log)."
+            _MAGPIE["proc"] = proc
+            _magpie_progress(stage="done", detail="", error="")
+            log("magpie-tts : moteur charge sur le GPU")
+            return proc, None
+        finally:
+            _MAGPIE["starting"] = False
+
+
+def magpie_synthesize(text, lang="en", voice=None):
+    """Renvoie (wav_bytes, erreur) via le serveur local NeMo-Speech."""
+    spoken = tts_clean_text(text, lang)
+    if not spoken:
+        return None, "Rien a lire."
+    code = str(lang or "en").lower()[:2]
+    language = MAGPIE_LANG.get(code)
+    if not language:
+        return None, ("MagpieTTS ne lit pas le chinois ni le japonais : "
+                      "choisis Qwen3-TTS dans Reglages > Lecture vocale.")
+    proc, error = magpie_worker_start()
+    if error:
+        return None, error
+    wanted = str(voice or "").strip().lower()
+    if wanted not in MAGPIE_VOICES:
+        wanted = MAGPIE_VOICE if MAGPIE_VOICE in MAGPIE_VOICES else ""
+    name = MAGPIE_VOICES[wanted] if wanted else "Aria"
+    body = json.dumps({"input": spoken, "language": language, "voice": name,
+                       "response_format": "wav"}).encode("utf-8")
+    req = urlreq.Request(f"http://127.0.0.1:{MAGPIE_PORT}/v1/audio/speech", data=body,
+                         headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urlreq.urlopen(req, timeout=MAGPIE_TIMEOUT) as resp:
+            payload = resp.read()
+        if not payload:
+            return None, "MagpieTTS : audio vide."
+        return payload, ""
+    except Exception as exc:
+        detail = str(exc)
+        try:
+            if hasattr(exc, "read"):
+                raw = exc.read().decode("utf-8", "replace")
+                data = json.loads(raw)
+                detail = ((data.get("error") or {}).get("message") or raw)[:200]
+        except Exception:
+            pass
+        log("magpie-tts : echec synthese : " + str(detail)[:300])
+        return None, "MagpieTTS : " + detail
+
+
+# --------------------------------------------------------------------------- #
 # MOSS-TTS : studio audio separe et exclusif (aucun autre modele charge)
 # --------------------------------------------------------------------------- #
 
@@ -4214,6 +4500,10 @@ def moss_enter():
         pass
     try:
         canary_worker_stop()
+    except Exception:
+        pass
+    try:
+        magpie_worker_stop()
     except Exception:
         pass
     gc.collect()
@@ -6134,7 +6424,8 @@ class Handler(BaseHTTPRequestHandler):
                 "choices": {"ctx": CTX_CHOICES, "stt_model": STT_CHOICES,
                             "stt_lang": STT_LANG_CHOICES, "engines": engine_choices(),
                             "tts_voice": ["auto", *TTS_VOICES],
-                            "qwen_voice": ["auto", *QWEN_VOICE_NAMES]},
+                            "qwen_voice": ["auto", *QWEN_VOICE_NAMES],
+                            "magpie_voice": ["auto", *MAGPIE_VOICES]},
                 "runtime": {
                     "version": VERSION,
                     "port": PORT,
@@ -6557,6 +6848,43 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json({"ok": True, "progress": snapshot})
             return
+        if path == "/api/tts/magpie/load":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if _MOSS["active"]:
+                self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
+                return
+            if not TTS_ENABLED or TTS_ENGINE != "magpie":
+                self.send_json({"error": "La lecture vocale MagpieTTS n'est pas activee."}, 409)
+                return
+            if magpie_worker_alive() or _MAGPIE["starting"]:
+                self.send_json({"ok": True, "already": True})
+                return
+            _MAGPIE["starting"] = True
+
+            def run():
+                try:
+                    _proc, error = magpie_worker_start()
+                    if error:
+                        log("magpie-tts : chargement impossible : " + str(error)[:200])
+                except Exception as exc:
+                    log("magpie-tts : chargement impossible : " + repr(exc))
+                finally:
+                    _MAGPIE["starting"] = False
+            threading.Thread(target=run, daemon=True, name="magpie-load").start()
+            self.send_json({"ok": True, "already": False})
+            return
+        if path == "/api/tts/magpie/unload":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            already = not magpie_worker_alive()
+            magpie_worker_stop()
+            self.send_json({"ok": True, "already": already, "magpie": magpie_status()})
+            return
         if path == "/api/tts/speak":
             body = self.read_json()
             text = str(body.get("text") or "").strip()
@@ -6580,14 +6908,16 @@ class Handler(BaseHTTPRequestHandler):
             if TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
                 self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
                 return
-            if TTS_ENGINE != "qwen3" and not tts_installed():
+            if TTS_ENGINE == "kokoro" and not tts_installed():
                 self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
                 return
-            if importlib.util.find_spec("kokoro_onnx") is None:
+            if TTS_ENGINE == "kokoro" and importlib.util.find_spec("kokoro_onnx") is None:
                 self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
                 return
             try:
-                if TTS_ENGINE == "qwen3":
+                if TTS_ENGINE == "magpie":
+                    audio, error = magpie_synthesize(text, lang=lang, voice=voice)
+                elif TTS_ENGINE == "qwen3":
                     audio, error = qwen_synthesize(text, lang=lang, voice=voice)
                 else:
                     audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)

@@ -641,6 +641,7 @@
         <select id="voiceEngine" data-i18n-title="tts_engine">
           <option value="kokoro" data-i18n="tts_engine_kokoro_s">Kokoro (CPU)</option>
           <option value="qwen3" data-i18n="tts_engine_qwen_s">Qwen3-TTS (GPU)</option>
+          <option value="magpie" data-i18n="tts_engine_magpie_s">MagpieTTS 357M (GPU)</option>
         </select>
         <select id="voicePick" data-i18n-title="tts_voice"></select>
         <div class="wspath" id="voiceInfo">—</div>
@@ -1012,6 +1013,7 @@
           <select id="setTtsEngine">
             <option value="kokoro" data-i18n="tts_engine_kokoro">Standard - Kokoro 82M (CPU)</option>
             <option value="qwen3" data-i18n="tts_engine_qwen">Natural - Qwen3-TTS (NVIDIA GPU)</option>
+            <option value="magpie" data-i18n="tts_engine_magpie">Multilingual - MagpieTTS 357M (NVIDIA GPU)</option>
           </select>
         </div>
         <div class="srow">
@@ -1029,10 +1031,18 @@
             <small data-i18n="tts_qwen_voice_desc">Automatic picks one voice per language: Serena for French. Every voice can read French, with a different result.</small></div>
           <select id="setQwenVoice"></select>
         </div>
+        <div class="srow" id="ttsMagpieVoiceRow" hidden>
+          <div><b data-i18n="tts_magpie_voice">MagpieTTS voice</b>
+            <small data-i18n="tts_magpie_voice_desc">Five voices read all supported languages. MagpieTTS does not read Chinese: use Qwen3-TTS for Chinese answers.</small></div>
+          <select id="setMagpieVoice"></select>
+        </div>
         <div class="srow">
           <div><b data-i18n="tts_speed">Reading speed</b>
             <small data-i18n="tts_speed_desc">1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).</small></div>
           <input type="number" id="setTtsSpeed" min="0.7" max="1.5" step="0.05">
+        </div>
+        <div id="ttsMagpieBox" hidden>
+          <div class="hint" data-i18n="tts_magpie_info" style="line-height:1.5;margin:6px 0">MagpieTTS 357M (NVIDIA GPU, about 1.3 GB) is downloaded automatically on first reading, in models\\tts\\magpie.</div>
         </div>
         <div id="ttsQwenBox" hidden>
           <div class="hint" id="ttsQwenWarn" style="line-height:1.5;margin:6px 0"></div>
@@ -1422,7 +1432,7 @@ const I18N = {
     voice_not_installed: "Voice not downloaded: open Settings > Voice reading to download it.",
     voice_enable: "Enable voice", voice_disable: "Disable voice",
     tts_kokoro_ready: "Kokoro 82M - ready on CPU (loads on the first reading).",
-    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
+    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)", tts_engine_magpie_s: "MagpieTTS 357M (GPU)",
     unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
     chat: "Chat", code: "Code", export_tip: "Export conversation as PDF",
     terminal: "Terminal", terminal_tip: "Terminal: what the program does (Ctrl + `)", stop: "Stop",
@@ -1469,8 +1479,9 @@ const I18N = {
     sec_tts: "Voice reading", tts_stop: "Stop reading", tts_enabled: "Read answers out loud",
     tts_toggle_on: "Read answers out loud: on (click to turn off)", tts_toggle_off: "Read answers out loud: off (click to turn on)",
     tts_need_dl: "Voice not downloaded yet: download starts now. Answers will be read when it is ready.",
-    tts_engine: "Engine", tts_engine_d: "Standard runs on the CPU (Kokoro). Natural needs an NVIDIA graphics card with at least 8 GB of memory (Qwen3-TTS).",
+    tts_engine: "Engine", tts_engine_d: "Standard runs on the CPU (Kokoro). Natural needs an NVIDIA GPU (Qwen3-TTS). Multilingual runs MagpieTTS 357M on the NVIDIA GPU: fast, 10 languages, no Chinese.",
     tts_engine_kokoro: "Standard - Kokoro 82M (CPU)", tts_engine_qwen: "Natural - Qwen3-TTS (NVIDIA GPU)",
+    tts_engine_magpie: "Multilingual - MagpieTTS 357M (NVIDIA GPU)",
     tts_qwen_t: "Natural voice - Qwen3-TTS",
     tts_qwen_d: "Much more natural voice. Needs an NVIDIA graphics card (8 GB+ VRAM) and a larger download: the model, PyTorch CUDA and a small Python runtime, saved in models\\tts\\qwen3.",
     tts_qwen_meta: "NVIDIA GPU detected: {vram} GB VRAM.", tts_qwen_no_gpu: "Needs an NVIDIA graphics card with 8 GB+ VRAM: not available on this PC.",
@@ -1490,6 +1501,13 @@ const I18N = {
     tts_qwen_voice: "Qwen3-TTS voice",
     tts_qwen_voice_desc: "Automatic picks one voice per language: Serena for French. Every voice can read French, with a different result.",
     tts_qwen_voice_auto: "Automatic (Serena for French)",
+    tts_magpie_voice: "MagpieTTS voice",
+    tts_magpie_voice_desc: "Five voices read all supported languages. MagpieTTS does not read Chinese: use Qwen3-TTS for Chinese answers.",
+    tts_magpie_auto: "Automatic (Aria)",
+    tts_magpie_info: "MagpieTTS 357M (NVIDIA GPU, about 1.3 GB) is downloaded automatically on first reading, in models\\tts\\magpie.",
+    tts_magpie_auto_install: "MagpieTTS is downloaded automatically on first reading (about 1.3 GB).",
+    tts_magpie_status_on: "MagpieTTS 357M is ready on the GPU.",
+    tts_magpie_status_off: "MagpieTTS 357M is not installed yet (about 1.3 GB, automatic on first use).",
     tts_speed: "Reading speed", tts_speed_desc: "1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).",
     tts_status_on: "Voice installed: Kokoro 82M ({mb} MB on disk).",
     tts_status_off: "Voice not downloaded yet ({mb} MB). Download it once to read answers.",
@@ -1809,7 +1827,7 @@ const I18N = {
     voice_not_installed: "Voix pas encore téléchargée : ouvre Réglages > Lecture vocale pour la télécharger.",
     voice_enable: "Activer la voix", voice_disable: "Désactiver la voix",
     tts_kokoro_ready: "Kokoro 82M - prête sur le processeur (se charge à la première lecture).",
-    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
+    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)", tts_engine_magpie_s: "MagpieTTS 357M (GPU)",
     unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
     chat: "Chat", code: "Code", export_tip: "Exporter la conversation en PDF",
     terminal: "Terminal", terminal_tip: "Terminal : ce que fait le programme (Ctrl + `)", stop: "Arrêter",
@@ -1856,8 +1874,9 @@ const I18N = {
     sec_tts: "Lecture vocale", tts_stop: "Arrêter la lecture", tts_enabled: "Lire les réponses à voix haute",
     tts_toggle_on: "Lire les réponses à voix haute : activé (cliquer pour désactiver)", tts_toggle_off: "Lire les réponses à voix haute : désactivé (cliquer pour activer)",
     tts_need_dl: "Voix pas encore téléchargée : le téléchargement démarre. Les réponses seront lues dès qu'elle sera prête.",
-    tts_engine: "Moteur", tts_engine_d: "Standard tourne sur le processeur (Kokoro). Naturelle demande une carte NVIDIA avec au moins 8 Go de mémoire (Qwen3-TTS).",
+    tts_engine: "Moteur", tts_engine_d: "Standard tourne sur le processeur (Kokoro). Naturelle demande une carte NVIDIA (Qwen3-TTS). Multilingue utilise MagpieTTS 357M sur la carte NVIDIA : rapide, 10 langues, sans le chinois.",
     tts_engine_kokoro: "Standard - Kokoro 82M (CPU)", tts_engine_qwen: "Naturelle - Qwen3-TTS (GPU NVIDIA)",
+    tts_engine_magpie: "Multilingue - MagpieTTS 357M (GPU NVIDIA)",
     tts_qwen_t: "Voix naturelle - Qwen3-TTS",
     tts_qwen_d: "Voix bien plus naturelle. Demande une carte NVIDIA (8 Go de VRAM ou plus) et un téléchargement plus gros : le modèle, PyTorch CUDA et un petit Python, rangés dans models\\tts\\qwen3.",
     tts_qwen_meta: "Carte NVIDIA détectée : {vram} Go de VRAM.", tts_qwen_no_gpu: "Demande une carte NVIDIA avec 8 Go de VRAM ou plus : indisponible sur ce PC.",
@@ -1877,6 +1896,13 @@ const I18N = {
     tts_qwen_voice: "Voix Qwen3-TTS",
     tts_qwen_voice_desc: "Automatique choisit une voix par langue : Serena pour le français. Toutes les voix lisent le français, avec un rendu différent.",
     tts_qwen_voice_auto: "Automatique (Serena en français)",
+    tts_magpie_voice: "Voix MagpieTTS",
+    tts_magpie_voice_desc: "Cinq voix lisent toutes les langues prises en charge. MagpieTTS ne lit pas le chinois : utilise Qwen3-TTS pour les réponses en chinois.",
+    tts_magpie_auto: "Automatique (Aria)",
+    tts_magpie_info: "MagpieTTS 357M (GPU NVIDIA, environ 1,3 Go) est téléchargé automatiquement à la première lecture, dans models\\tts\\magpie.",
+    tts_magpie_auto_install: "MagpieTTS se télécharge automatiquement à la première lecture (environ 1,3 Go).",
+    tts_magpie_status_on: "MagpieTTS 357M est prêt sur le GPU.",
+    tts_magpie_status_off: "MagpieTTS 357M n'est pas encore installé (environ 1,3 Go, automatique au premier usage).",
     tts_speed: "Vitesse de lecture", tts_speed_desc: "1,0 = vitesse normale. De 0,7 (lent) à 1,5 (rapide).",
     tts_status_on: "Voix installée : Kokoro 82M ({mb} Mo sur le disque).",
     tts_status_off: "Voix pas encore téléchargée ({mb} Mo). Télécharge-la une fois pour lire les réponses.",
@@ -2196,7 +2222,7 @@ const I18N = {
     voice_not_installed: "Voz aún no descargada: abre Ajustes > Lectura en voz alta para descargarla.",
     voice_enable: "Activar la voz", voice_disable: "Desactivar la voz",
     tts_kokoro_ready: "Kokoro 82M - lista en el procesador (se carga en la primera lectura).",
-    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)",
+    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_qwen_s: "Qwen3-TTS (GPU)", tts_engine_magpie_s: "MagpieTTS 357M (GPU)",
     unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
     chat: "Chat", code: "Código", export_tip: "Exportar la conversación a PDF",
     terminal: "Terminal", terminal_tip: "Terminal: lo que hace el programa (Ctrl + `)", stop: "Detener",
@@ -2243,8 +2269,9 @@ const I18N = {
     sec_tts: "Lectura en voz alta", tts_stop: "Detener la lectura", tts_enabled: "Leer las respuestas en voz alta",
     tts_toggle_on: "Leer las respuestas en voz alta: activado (clic para desactivar)", tts_toggle_off: "Leer las respuestas en voz alta: desactivado (clic para activar)",
     tts_need_dl: "Voz aún no descargada: la descarga empieza ahora. Las respuestas se leerán cuando esté lista.",
-    tts_engine: "Motor", tts_engine_d: "Estándar funciona en el procesador (Kokoro). Natural necesita una tarjeta NVIDIA con al menos 8 GB de memoria (Qwen3-TTS).",
+    tts_engine: "Motor", tts_engine_d: "Estándar funciona en el procesador (Kokoro). Natural necesita una tarjeta NVIDIA (Qwen3-TTS). Multilingüe usa MagpieTTS 357M en la tarjeta NVIDIA: rápido, 10 idiomas, sin chino.",
     tts_engine_kokoro: "Estándar - Kokoro 82M (CPU)", tts_engine_qwen: "Natural - Qwen3-TTS (GPU NVIDIA)",
+    tts_engine_magpie: "Multilingüe - MagpieTTS 357M (GPU NVIDIA)",
     tts_qwen_t: "Voz natural - Qwen3-TTS",
     tts_qwen_d: "Voz mucho más natural. Necesita una tarjeta NVIDIA (8 GB de VRAM o más) y una descarga más grande: el modelo, PyTorch CUDA y un pequeño Python, guardados en models\\tts\\qwen3.",
     tts_qwen_meta: "Tarjeta NVIDIA detectada: {vram} GB de VRAM.", tts_qwen_no_gpu: "Necesita una tarjeta NVIDIA con 8 GB de VRAM o más: no disponible en este PC.",
@@ -2264,6 +2291,13 @@ const I18N = {
     tts_qwen_voice: "Voz Qwen3-TTS",
     tts_qwen_voice_desc: "Automática elige una voz por idioma: Serena para el francés. Todas las voces leen francés, con un resultado distinto.",
     tts_qwen_voice_auto: "Automática (Serena en francés)",
+    tts_magpie_voice: "Voz de MagpieTTS",
+    tts_magpie_voice_desc: "Cinco voces leen todos los idiomas compatibles. MagpieTTS no lee chino: usa Qwen3-TTS para las respuestas en chino.",
+    tts_magpie_auto: "Automática (Aria)",
+    tts_magpie_info: "MagpieTTS 357M (GPU NVIDIA, unos 1,3 GB) se descarga automáticamente en la primera lectura, en models\\tts\\magpie.",
+    tts_magpie_auto_install: "MagpieTTS se descarga automáticamente en la primera lectura (unos 1,3 GB).",
+    tts_magpie_status_on: "MagpieTTS 357M está listo en la GPU.",
+    tts_magpie_status_off: "MagpieTTS 357M aún no está instalado (unos 1,3 GB, automático en el primer uso).",
     tts_speed: "Velocidad de lectura", tts_speed_desc: "1,0 es velocidad normal. De 0,7 (lento) a 1,5 (rápido).",
     tts_status_on: "Voz instalada: Kokoro 82M ({mb} MB en disco).",
     tts_status_off: "Voz aún no descargada ({mb} MB). Descárgala una vez para leer las respuestas.",
@@ -2583,7 +2617,7 @@ const I18N = {
     voice_not_installed: "声音尚未下载：请打开 设置 > 语音朗读 进行下载。",
     voice_enable: "开启语音", voice_disable: "关闭语音",
     tts_kokoro_ready: "Kokoro 82M - 处理器就绪（首次朗读时加载）。",
-    tts_engine_kokoro_s: "Kokoro（CPU）", tts_engine_qwen_s: "Qwen3-TTS（GPU）",
+    tts_engine_kokoro_s: "Kokoro（CPU）", tts_engine_qwen_s: "Qwen3-TTS（GPU）", tts_engine_magpie_s: "MagpieTTS 357M（显卡）",
     unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
     chat: "对话", code: "代码", export_tip: "将对话导出为 PDF",
     terminal: "终端", terminal_tip: "终端：查看程序运行情况 (Ctrl + `)", stop: "停止",
@@ -2630,8 +2664,9 @@ const I18N = {
     sec_tts: "语音朗读", tts_stop: "停止朗读", tts_enabled: "朗读回答",
     tts_toggle_on: "朗读回答：已开启（点击关闭）", tts_toggle_off: "朗读回答：已关闭（点击开启）",
     tts_need_dl: "声音尚未下载：现在开始下载。就绪后会自动朗读回答。",
-    tts_engine: "引擎", tts_engine_d: "标准版使用处理器运行（Kokoro）。自然版需要 NVIDIA 显卡，至少 8 GB 显存（Qwen3-TTS）。",
+    tts_engine: "引擎", tts_engine_d: "标准版使用处理器运行（Kokoro）。自然版需要 NVIDIA 显卡（Qwen3-TTS）。多语言版在 NVIDIA 显卡上运行 MagpieTTS 357M：快速，支持 10 种语言，不支持中文。",
     tts_engine_kokoro: "标准 - Kokoro 82M（CPU）", tts_engine_qwen: "自然 - Qwen3-TTS（NVIDIA 显卡）",
+    tts_engine_magpie: "多语言 - MagpieTTS 357M（NVIDIA 显卡）",
     tts_qwen_t: "自然声音 - Qwen3-TTS",
     tts_qwen_d: "声音自然得多。需要 NVIDIA 显卡（8 GB 以上显存）和更大的下载量：模型、PyTorch CUDA 和一个小型 Python，保存在 models\\tts\\qwen3。",
     tts_qwen_meta: "检测到 NVIDIA 显卡：{vram} GB 显存。", tts_qwen_no_gpu: "需要 8 GB 以上显存的 NVIDIA 显卡：这台电脑无法使用。",
@@ -2651,6 +2686,13 @@ const I18N = {
     tts_qwen_voice: "Qwen3-TTS 声音",
     tts_qwen_voice_desc: "自动会按语言选择声音：法语使用 Serena。所有声音都能朗读法语，效果各不相同。",
     tts_qwen_voice_auto: "自动（法语使用 Serena）",
+    tts_magpie_voice: "MagpieTTS 声音",
+    tts_magpie_voice_desc: "五种声音可朗读所有支持的语言。MagpieTTS 不支持中文：中文回答请使用 Qwen3-TTS。",
+    tts_magpie_auto: "自动（Aria）",
+    tts_magpie_info: "MagpieTTS 357M（NVIDIA 显卡，约 1.3 GB）会在首次朗读时自动下载到 models\\tts\\magpie。",
+    tts_magpie_auto_install: "MagpieTTS 会在首次朗读时自动下载（约 1.3 GB）。",
+    tts_magpie_status_on: "MagpieTTS 357M 已在显卡上就绪。",
+    tts_magpie_status_off: "MagpieTTS 357M 尚未安装（约 1.3 GB，首次使用时自动安装）。",
     tts_speed: "朗读速度", tts_speed_desc: "1.0 为正常速度，范围从 0.7（慢）到 1.5（快）。",
     tts_status_on: "已安装声音：Kokoro 82M（磁盘占用 {mb} MB）。",
     tts_status_off: "声音尚未下载（{mb} MB）。下载一次即可朗读回答。",
@@ -3001,7 +3043,7 @@ const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
-    engine:"kokoro", qwen:null, qwenProgress:{}, dlKind:"kokoro", sheetMode:"choose", qwenPick:"", voiceTimer:null},
+    engine:"kokoro", qwen:null, qwenProgress:{}, magpie:null, magpieVoice:"auto", dlKind:"kokoro", sheetMode:"choose", qwenPick:"", voiceTimer:null},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
@@ -3976,7 +4018,7 @@ async function openSettings(){
     el("setSilence").value = values.stt_silence;
     el("setAutosend").checked = !!values.stt_autosend;
     el("setTtsOn").checked = !!values.tts_enabled;
-    el("setTtsEngine").value = values.tts_engine === "qwen3" ? "qwen3" : "kokoro";
+    el("setTtsEngine").value = values.tts_engine === "qwen3" ? "qwen3" : values.tts_engine === "magpie" ? "magpie" : "kokoro";
     el("setQwenSize").value = values.qwen_size === "1.7b" ? "1.7b" : "0.6b";
     state.tts.engine = el("setTtsEngine").value;
     if (state.tts.qwen) state.tts.qwen.size = el("setQwenSize").value;
@@ -3991,6 +4033,12 @@ async function openSettings(){
       ((data.choices && data.choices.qwen_voice) || []).filter((id) => id !== "auto")
         .map((id) => '<option value="' + esc(id) + '">' + esc(qvNames[id] || id) + "</option>").join("");
     qwenVoice.value = values.qwen_voice || "auto";
+    const magpieVoice = el("setMagpieVoice");
+    const mgNames = {aria: "Aria", jason: "Jason", john: "John", leo: "Leo", sofia: "Sofia"};
+    magpieVoice.innerHTML = '<option value="auto">' + esc(t("tts_magpie_auto")) + "</option>" +
+      ((data.choices && data.choices.magpie_voice) || []).filter((id) => id !== "auto")
+        .map((id) => '<option value="' + esc(id) + '">' + esc(mgNames[id] || id) + "</option>").join("");
+    magpieVoice.value = values.magpie_voice || "auto";
     el("setTtsSpeed").value = values.tts_speed || 1;
     paintTtsSettings();
     loadTts();
@@ -4062,6 +4110,7 @@ async function saveSettings(){
     qwen_size: el("setQwenSize").value,
     tts_voice: el("setTtsVoice").value,
     qwen_voice: el("setQwenVoice").value,
+    magpie_voice: el("setMagpieVoice").value,
     tts_speed: Number(el("setTtsSpeed").value || 1),
     system_prompt: el("setSysPrompt").value.trim(),
     system_prompt_mode: state.spMode === "replace" ? "replace" : "add",
@@ -5221,25 +5270,48 @@ function qwenVoiceNames(){
   return {aiden: "Aiden", dylan: "Dylan", eric: "Eric", ono_anna: "Ono Anna",
     ryan: "Ryan", serena: "Serena", sohee: "Sohee", uncle_fu: "Uncle Fu", vivian: "Vivian"};
 }
+function magpieVoiceNames(){ return {aria: "Aria", jason: "Jason", john: "John", leo: "Leo", sofia: "Sofia"}; }
 function paintVoice(){
   const card = el("voiceCard");
   if (!card) return;
-  const isQ = state.tts.engine === "qwen3";
+  const engine = state.tts.engine === "qwen3" || state.tts.engine === "magpie" ? state.tts.engine : "kokoro";
+  const isQ = engine === "qwen3";
+  const isM = engine === "magpie";
   const q = state.tts.qwen || {};
-  el("voiceEngine").value = isQ ? "qwen3" : "kokoro";
+  const mg = state.tts.magpie || {};
+  el("voiceEngine").value = engine;
   const pick = el("voicePick");
-  const names = qwenVoiceNames();
-  const cur = isQ ? (state.tts.qwenVoice || "auto") : (state.tts.voice || "auto");
-  const opts = isQ
-    ? ['<option value="auto">' + esc(t("tts_qwen_voice_auto")) + "</option>"].concat(
-        Object.keys(names).map((id) => '<option value="' + esc(id) + '">' + esc(names[id]) + "</option>"))
-    : ['<option value="auto">' + esc(t("tts_voice_auto")) + "</option>"].concat(
-        (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>"));
-  const sig = (isQ ? "q|" : "k|") + LANG + "|" + opts.join("");
+  let cur;
+  let opts;
+  if (isM){
+    const names = magpieVoiceNames();
+    cur = state.tts.magpieVoice || "auto";
+    opts = ['<option value="auto">' + esc(t("tts_magpie_auto")) + "</option>"].concat(
+      Object.keys(names).map((id) => '<option value="' + esc(id) + '">' + esc(names[id]) + "</option>"));
+  } else {
+    const names = qwenVoiceNames();
+    cur = isQ ? (state.tts.qwenVoice || "auto") : (state.tts.voice || "auto");
+    opts = isQ
+      ? ['<option value="auto">' + esc(t("tts_qwen_voice_auto")) + "</option>"].concat(
+          Object.keys(names).map((id) => '<option value="' + esc(id) + '">' + esc(names[id]) + "</option>"))
+      : ['<option value="auto">' + esc(t("tts_voice_auto")) + "</option>"].concat(
+          (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>"));
+  }
+  const sig = (isM ? "m|" : (isQ ? "q|" : "k|")) + LANG + "|" + opts.join("");
   if (pick.dataset.sig !== sig){ pick.innerHTML = opts.join(""); pick.dataset.sig = sig; }
   pick.value = cur;
   const info = el("voiceInfo");
-  if (isQ){
+  if (isM){
+    const ready = !!mg.installed, loaded = !!mg.loaded, loading = !!mg.loading;
+    el("voiceBtns").hidden = false;
+    if (!ready){ info.textContent = t("tts_magpie_auto_install"); info.style.color = "var(--dim)"; }
+    else {
+      info.textContent = loading ? t("voice_loading") : loaded ? t("voice_loaded") : t("voice_unloaded");
+      info.style.color = loaded ? "#cfe6da" : "var(--dim)";
+    }
+    el("voiceLoad").disabled = loading || loaded;
+    el("voiceUnload").disabled = loading || !loaded;
+  } else if (isQ){
     const ready = !!(q.installed && q.installed[ttsQwenSize()] && q.runtime);
     const loaded = !!q.loaded, loading = !!q.loading;
     el("voiceBtns").hidden = false;
@@ -5262,15 +5334,17 @@ async function voiceSave(patch){
   try {
     const data = await api("/api/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(patch)});
     if (data.error){ toast(data.error, true); await loadTts(); return; }
-    if (patch.tts_engine) state.tts.engine = data.values.tts_engine === "qwen3" ? "qwen3" : "kokoro";
+    if (patch.tts_engine) state.tts.engine = data.values.tts_engine === "qwen3" ? "qwen3" : data.values.tts_engine === "magpie" ? "magpie" : "kokoro";
     if (patch.tts_voice) state.tts.voice = data.values.tts_voice || "auto";
     if (patch.qwen_voice) state.tts.qwenVoice = data.values.qwen_voice || "auto";
+    if (patch.magpie_voice) state.tts.magpieVoice = data.values.magpie_voice || "auto";
     paintVoice();
     await loadTts();
     if (!el("settings").hidden){
       el("setTtsEngine").value = state.tts.engine;
       el("setTtsVoice").value = state.tts.voice || "auto";
       el("setQwenVoice").value = state.tts.qwenVoice || "auto";
+      el("setMagpieVoice").value = state.tts.magpieVoice || "auto";
       paintTtsSettings();
     }
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); await loadTts(); }
@@ -5281,18 +5355,21 @@ function pollVoice(n){
   state.tts.voiceTimer = setTimeout(async () => {
     state.tts.voiceTimer = null;
     await loadTts();
-    const q = state.tts.qwen || {};
-    if (q.loading || (!q.loaded && tries < 240)){ pollVoice(tries + 1); return; }
-    if (q.loaded) toast(t("voice_loaded_note"));
+    const st = state.tts.engine === "magpie" ? (state.tts.magpie || {}) : (state.tts.qwen || {});
+    if (st.loading || (!st.loaded && tries < 240)){ pollVoice(tries + 1); return; }
+    if (st.loaded) toast(t("voice_loaded_note"));
     else toast(t("voice_load_error"), true);
   }, 1000);
 }
 async function voiceLoad(){
   el("voiceLoad").disabled = true;
+  const isM = state.tts.engine === "magpie";
   try {
-    const data = await api("/api/tts/qwen/load", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    const data = await api(isM ? "/api/tts/magpie/load" : "/api/tts/qwen/load",
+      {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
     if (data.error){ toast(data.error, true); await loadTts(); return; }
-    state.tts.qwen = Object.assign({}, state.tts.qwen || {}, {loading: true});
+    if (isM) state.tts.magpie = Object.assign({}, state.tts.magpie || {}, {loading: true});
+    else state.tts.qwen = Object.assign({}, state.tts.qwen || {}, {loading: true});
     paintVoice();
     if (!data.already) pollVoice();
   } catch (err) { toast(t("voice_error", {msg: err.message}), true); await loadTts(); }
@@ -5300,8 +5377,10 @@ async function voiceLoad(){
 async function voiceUnload(){
   el("voiceUnload").disabled = true;
   ttsStopSpeak();
+  const isM = state.tts.engine === "magpie";
   try {
-    const data = await api("/api/tts/qwen/unload", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    const data = await api(isM ? "/api/tts/magpie/unload" : "/api/tts/qwen/unload",
+      {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
     if (data.error){ toast(data.error, true); await loadTts(); return; }
     await loadTts();
     toast(t(data.already ? "voice_unloaded" : "voice_unloaded_note"));
@@ -5454,9 +5533,11 @@ function applyTts(data){
   state.tts.voices = data.voices || [];
   state.tts.fit = data.fit || null;
   state.tts.size = data.size_mb || 354;
-  state.tts.engine = data.engine === "qwen3" ? "qwen3" : "kokoro";
+  state.tts.engine = data.engine === "qwen3" ? "qwen3" : data.engine === "magpie" ? "magpie" : "kokoro";
   state.tts.voice = data.voice || "auto";
   state.tts.qwenVoice = data.qwen_voice || "auto";
+  state.tts.magpieVoice = data.magpie_voice || "auto";
+  state.tts.magpie = data.magpie || state.tts.magpie || null;
   state.tts.kokoroLoaded = !!data.loaded;
   state.tts.qwen = data.qwen || state.tts.qwen || null;
   if (!state.tts.qwenPick && state.tts.qwen) state.tts.qwenPick = state.tts.qwen.recommended || "0.6b";
@@ -5478,7 +5559,7 @@ function ttsQwenModelOnly(){
   const q = state.tts.qwen || {};
   return !!(q.installed && q.installed[ttsQwenSize()] && !q.runtime);
 }
-function ttsVoiceReady(){ return state.tts.engine === "qwen3" ? ttsQwenInstalled() : !!state.tts.installed; }
+function ttsVoiceReady(){ return state.tts.engine === "magpie" ? true : state.tts.engine === "qwen3" ? ttsQwenInstalled() : !!state.tts.installed; }
 function ttsPct(p){
   return p && p.total_bytes ? Math.min(100, Math.round((p.done_bytes || 0) * 100 / p.total_bytes)) : 0;
 }
@@ -5492,10 +5573,24 @@ function paintTtsSettings(){
   const mb = state.tts.size || 354;
   const q = state.tts.qwen || {};
   const isQ = state.tts.engine === "qwen3";
+  const isM = state.tts.engine === "magpie";
   const qbox = el("ttsQwenBox");
   if (qbox) qbox.hidden = !isQ;
   const qrow = el("ttsQwenVoiceRow");
   if (qrow) qrow.hidden = !isQ;
+  const mbox = el("ttsMagpieBox");
+  if (mbox) mbox.hidden = !isM;
+  const mrow = el("ttsMagpieVoiceRow");
+  if (mrow) mrow.hidden = !isM;
+  if (isM){
+    const mg = state.tts.magpie || {};
+    el("setTtsVoice").disabled = true;
+    status.textContent = mg.loaded ? t("tts_magpie_status_on") : t("tts_magpie_status_off");
+    el("ttsSetBarWrap").hidden = true;
+    el("ttsSetDl").hidden = true;
+    el("ttsSetTest").disabled = false;
+    return;
+  }
   const kind = state.tts.dlKind === "qwen" ? "qwen" : "kokoro";
   const p = kind === "qwen" ? (state.tts.qwenProgress || {}) : (state.tts.progress || {});
   const running = !!p.running && ((kind === "qwen") === isQ);
@@ -5675,7 +5770,8 @@ el("ttsStop").onclick = ttsStopSpeak;
 el("voiceLoad").onclick = voiceLoad;
 el("voiceUnload").onclick = voiceUnload;
 el("voiceEngine").addEventListener("change", async () => {
-  const engine = el("voiceEngine").value === "qwen3" ? "qwen3" : "kokoro";
+  const chosen = el("voiceEngine").value;
+  const engine = chosen === "qwen3" ? "qwen3" : chosen === "magpie" ? "magpie" : "kokoro";
   if (engine === state.tts.engine){ paintVoice(); return; }
   ttsStopSpeak();
   clearTimeout(state.tts.voiceTimer);
@@ -5689,6 +5785,9 @@ el("voicePick").addEventListener("change", async () => {
   if (state.tts.engine === "qwen3"){
     state.tts.qwenVoice = value;
     await voiceSave({qwen_voice: value});
+  } else if (state.tts.engine === "magpie"){
+    state.tts.magpieVoice = value;
+    await voiceSave({magpie_voice: value});
   } else {
     state.tts.voice = value;
     await voiceSave({tts_voice: value});
@@ -5725,13 +5824,17 @@ el("ttsSetTest").onclick = () => {
   if (state.tts.engine === "qwen3"){
     const qv = el("setQwenVoice").value;
     if (qv && qv !== "auto") voice = qv;
+  } else if (state.tts.engine === "magpie"){
+    const mv = el("setMagpieVoice").value;
+    if (mv && mv !== "auto") voice = mv;
   } else if (el("setTtsVoice").value !== "auto"){
     voice = el("setTtsVoice").value;
   }
   ttsPlay(t("tts_test_text"), {test: true, voice});
 };
 el("setTtsEngine").addEventListener("change", () => {
-  state.tts.engine = el("setTtsEngine").value === "qwen3" ? "qwen3" : "kokoro";
+  const chosen = el("setTtsEngine").value;
+  state.tts.engine = chosen === "qwen3" ? "qwen3" : chosen === "magpie" ? "magpie" : "kokoro";
   if (state.tts.qwen) state.tts.qwen.size = el("setQwenSize").value;
   paintTtsSettings();
 });
