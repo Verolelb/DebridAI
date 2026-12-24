@@ -99,7 +99,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.69"
+APP_VERSION = "1.0.70"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -271,6 +271,8 @@ SYSTEM_PROMPT = ""
 SYSTEM_PROMPT_MODE = "add"
 # Arret automatique de la dictee apres N secondes sans parole (0 = desactive).
 STT_SILENCE = float(os.environ.get("DEBRIDAI_STT_SILENCE", "2"))
+# Seuil en decibels sous lequel un son compte comme du silence (dictee).
+STT_SILENCE_DB = float(os.environ.get("DEBRIDAI_STT_SILENCE_DB", "-34"))
 # Envoyer le message automatiquement des que la dictee est transcrite.
 STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
 # Lecture vocale des reponses (Kokoro 82M, CPU).
@@ -1221,6 +1223,7 @@ SETTING_DEFAULTS = {
     "stt_model": STT_MODEL,
     "stt_lang": STT_LANG,
     "stt_silence": STT_SILENCE,
+    "stt_silence_db": STT_SILENCE_DB,
     "stt_autosend": STT_AUTOSEND,
     "tts_enabled": TTS_ENABLED,
     "tts_engine": TTS_ENGINE,
@@ -1303,6 +1306,12 @@ def clean_settings(patch):
         except (TypeError, ValueError):
             return None, "Seuil de silence invalide."
         clean["stt_silence"] = max(0.0, min(10.0, seconds))
+    if "stt_silence_db" in patch:
+        try:
+            level = round(float(patch["stt_silence_db"]))
+        except (TypeError, ValueError):
+            return None, "Seuil de silence en decibels invalide."
+        clean["stt_silence_db"] = float(max(-60, min(-10, level)))
     if "stt_autosend" in patch:
         clean["stt_autosend"] = bool(patch["stt_autosend"])
     if "tts_enabled" in patch:
@@ -1424,7 +1433,7 @@ def apply_settings(values=None):
     global CTX, NGL, QWEN4_NCMOE, MAX_SOURCES, PAGE_CHARS, MAX_STEPS, RUN_TIMEOUT
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
-    global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
+    global STT_MODEL, STT_LANG, STT_SILENCE, STT_SILENCE_DB, STT_AUTOSEND, DEFAULT_ENGINES
     global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, MAGPIE_VOICE
     global NANO_VOICE, NANO_REF, NANO_REF_NAME
     global POCKET_REF, POCKET_REF_NAME, ZONOS_REF, ZONOS_REF_NAME, ZONOS_VOICE
@@ -1454,6 +1463,7 @@ def apply_settings(values=None):
         diar_worker_stop()
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
+    STT_SILENCE_DB = float(values.get("stt_silence_db", -34))
     STT_AUTOSEND = bool(values["stt_autosend"])
     TTS_ENABLED = bool(values.get("tts_enabled"))
     voice = str(values.get("tts_voice") or "auto")
@@ -6223,7 +6233,7 @@ def stt_status():
     selected = STT_MODEL
     return {"available": True if selected in (CANARY_ENGINE, DIAR_ENGINE) else parakeet_avail,
             "engine": selected, "model": selected,
-            "lang": STT_LANG, "silence": STT_SILENCE, "autosend": STT_AUTOSEND,
+            "lang": STT_LANG, "silence": STT_SILENCE, "silence_db": STT_SILENCE_DB, "autosend": STT_AUTOSEND,
             "installed": (canary_installed() if selected == CANARY_ENGINE else
                           diar_installed() if selected == DIAR_ENGINE else stt_installed()),
             "loaded": (_stt["recognizer"] is not None) or canary_worker_alive() or diar_worker_alive(),
