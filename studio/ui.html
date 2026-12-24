@@ -758,7 +758,7 @@
           <div class="lbl"><span data-i18n="moss_setup">Setup</span></div>
           <div class="moss-row"><span data-i18n="moss_runtime_label">Engine (Python, PyTorch, ~4 GB)</span><b id="mossRtState">—</b></div>
           <div class="moss-bar"><i id="mossRtBar"></i></div>
-          <div class="moss-row"><span data-i18n="moss_model_label">Model MOSS-TTS Local 1.7B + audio codec (~13 GB)</span><b id="mossMdState">—</b></div>
+          <div class="moss-row"><span data-i18n="moss_model_label">Model MOSS-TTS Local Transformer v1.5 (4B, stereo 48 kHz) + audio codec (~17.6 GB)</span><b id="mossMdState">—</b></div>
           <div class="moss-bar"><i id="mossMdBar"></i></div>
           <div class="hint" id="mossProgressText" style="margin-top:2px"></div>
           <div class="wsrow" style="margin-top:8px">
@@ -779,13 +779,32 @@
             <label><span data-i18n="moss_lang">Language</span>
               <select id="mossLang">
                 <option value="" data-i18n="moss_lang_auto">Auto</option>
-                <option value="en">English</option><option value="fr">Français</option>
-                <option value="es">Español</option><option value="zh">中文</option>
+                <option value="zh">中文</option><option value="yue">粵語</option><option value="en">English</option>
+                <option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option>
+                <option value="it">Italiano</option><option value="pt">Português</option><option value="nl">Nederlands</option>
+                <option value="ru">Русский</option><option value="pl">Polski</option><option value="cs">Čeština</option>
+                <option value="da">Dansk</option><option value="sv">Svenska</option><option value="fi">Suomi</option>
+                <option value="hu">Magyar</option><option value="el">Ελληνικά</option><option value="ro">Română</option>
+                <option value="ar">العربية</option><option value="he">עברית</option><option value="fa">فارسی</option>
+                <option value="hi">हिन्दी</option><option value="th">ไทย</option><option value="vi">Tiếng Việt</option>
+                <option value="ko">한국어</option><option value="ja">日本語</option><option value="ms">Bahasa Melayu</option>
+                <option value="tl">Tagalog</option><option value="sw">Kiswahili</option><option value="tr">Türkçe</option>
+                <option value="mk">Македонски</option>
               </select></label>
-            <label><span data-i18n="moss_quality">Quality</span>
-              <select id="mossVq">
-                <option value="32">32</option><option value="16" selected>16</option><option value="8">8</option>
+            <label><span data-i18n="moss_duration">Duration</span>
+              <select id="mossTok">
+                <option value="" data-i18n="moss_duration_auto">Auto</option>
+                <option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option>
+                <option value="30">30 s</option><option value="60">60 s</option>
               </select></label>
+          </div>
+          <div class="moss-opts"><label><span data-i18n="moss_pause">Pauses</span></label></div>
+          <div class="moss-refrow">
+            <button class="mini" data-moss-ins="[pause 0.5s]">+ 0.5 s</button>
+            <button class="mini" data-moss-ins="[pause 1s]">+ 1 s</button>
+            <button class="mini" data-moss-ins="[pause 2s]">+ 2 s</button>
+            <button class="mini" data-moss-ins="[pause 3s]">+ 3 s</button>
+            <span class="hint" data-i18n="moss_pause_hint">Inserts [pause Xs] at the cursor in the text.</span>
           </div>
           <div class="moss-opts">
             <label><span data-i18n="moss_ref">Reference voice (cloning, optional)</span></label>
@@ -1875,7 +1894,7 @@ const I18N = {
     moss_sub: "Speech, voice cloning and sound, separate from the chat.",
     moss_exclusive: "Exclusive space: entering this tab stops the chat model, the chat voice and dictation. GPU memory is kept for MOSS-TTS. Leaving the tab unloads MOSS-TTS; the chat model stays unloaded until you load it again.",
     moss_setup: "Setup", moss_runtime_label: "Engine (Python, PyTorch, ~4 GB)",
-    moss_model_label: "Model MOSS-TTS Local 1.7B + audio codec (~13 GB)",
+    moss_model_label: "Model MOSS-TTS Local Transformer v1.5 (4B, stereo 48 kHz) + audio codec (~17.6 GB)",
     moss_install_rt: "Install the engine", moss_download_model: "Download the model",
     moss_installed: "Ready", moss_missing: "Not installed",
     moss_progress_runtime: "Installation: {detail}", moss_progress_model: "Download: {pct}% · {file}",
@@ -1883,6 +1902,8 @@ const I18N = {
     moss_stopped: "Unloaded", moss_loading: "Loading…", moss_loaded: "Loaded", moss_error_pill: "Error",
     moss_text: "Text to speech", moss_text_ph: "Type the text to read aloud…",
     moss_lang: "Language", moss_lang_auto: "Auto", moss_quality: "Quality",
+    moss_duration: "Duration", moss_duration_auto: "Auto", moss_pause: "Pauses",
+    moss_pause_hint: "Inserts [pause Xs] at the cursor in the text.",
     moss_ref: "Reference voice (cloning, optional)", moss_ref_pick: "Choose an audio file",
     moss_ref_ok: "Reference voice: {name}", moss_ref_too_big: "Audio file too large (25 MB max).",
     moss_ref_error: "Cannot read this audio file.",
@@ -2294,7 +2315,7 @@ const I18N = {
     moss_sub: "Voix, clonage de voix et sons, à part du chat.",
     moss_exclusive: "Espace exclusif : entrer dans cet onglet arrête le modèle du chat, la voix du chat et la dictée. La mémoire graphique est réservée à MOSS-TTS. En quittant l'onglet, MOSS-TTS est déchargé ; le modèle du chat reste déchargé jusqu'à ce que tu le recharges.",
     moss_setup: "Installation", moss_runtime_label: "Moteur (Python, PyTorch, ~4 Go)",
-    moss_model_label: "Modèle MOSS-TTS Local 1.7B + codec audio (~13 Go)",
+    moss_model_label: "Modèle MOSS-TTS Local Transformer v1.5 (4B, stéréo 48 kHz) + codec audio (~17,6 Go)",
     moss_install_rt: "Installer le moteur", moss_download_model: "Télécharger le modèle",
     moss_installed: "Prêt", moss_missing: "Non installé",
     moss_progress_runtime: "Installation : {detail}", moss_progress_model: "Téléchargement : {pct} % · {file}",
@@ -2302,6 +2323,8 @@ const I18N = {
     moss_stopped: "Déchargé", moss_loading: "Chargement…", moss_loaded: "Chargé", moss_error_pill: "Erreur",
     moss_text: "Texte → voix", moss_text_ph: "Écris le texte à lire à voix haute…",
     moss_lang: "Langue", moss_lang_auto: "Auto", moss_quality: "Qualité",
+    moss_duration: "Durée", moss_duration_auto: "Auto", moss_pause: "Pauses",
+    moss_pause_hint: "Insère [pause Xs] à la position du curseur dans le texte.",
     moss_ref: "Voix de référence (clonage, facultatif)", moss_ref_pick: "Choisir un audio",
     moss_ref_ok: "Voix de référence : {name}", moss_ref_too_big: "Audio trop lourd (25 Mo max).",
     moss_ref_error: "Impossible de lire cet audio.",
@@ -2713,7 +2736,7 @@ const I18N = {
     moss_sub: "Voz, clonación de voz y sonidos, aparte del chat.",
     moss_exclusive: "Espacio exclusivo: al entrar en esta pestaña se detienen el modelo del chat, la voz del chat y el dictado. La memoria de la GPU queda para MOSS-TTS. Al salir de la pestaña se descarga MOSS-TTS; el modelo del chat sigue descargado hasta que lo vuelvas a cargar.",
     moss_setup: "Instalación", moss_runtime_label: "Motor (Python, PyTorch, ~4 GB)",
-    moss_model_label: "Modelo MOSS-TTS Local 1.7B + códec de audio (~13 GB)",
+    moss_model_label: "Modelo MOSS-TTS Local Transformer v1.5 (4B, estéreo 48 kHz) + códec de audio (~17,6 GB)",
     moss_install_rt: "Instalar el motor", moss_download_model: "Descargar el modelo",
     moss_installed: "Listo", moss_missing: "No instalado",
     moss_progress_runtime: "Instalación: {detail}", moss_progress_model: "Descarga: {pct} % · {file}",
@@ -2721,6 +2744,8 @@ const I18N = {
     moss_stopped: "Descargado", moss_loading: "Cargando…", moss_loaded: "Cargado", moss_error_pill: "Error",
     moss_text: "Texto a voz", moss_text_ph: "Escribe el texto para leer en voz alta…",
     moss_lang: "Idioma", moss_lang_auto: "Auto", moss_quality: "Calidad",
+    moss_duration: "Duración", moss_duration_auto: "Auto", moss_pause: "Pausas",
+    moss_pause_hint: "Inserta [pause Xs] en el cursor del texto.",
     moss_ref: "Voz de referencia (clonación, opcional)", moss_ref_pick: "Elegir un audio",
     moss_ref_ok: "Voz de referencia: {name}", moss_ref_too_big: "Audio demasiado grande (25 MB máx.).",
     moss_ref_error: "No se puede leer este audio.",
@@ -3132,7 +3157,7 @@ const I18N = {
     moss_sub: "语音、声音克隆和音效，与聊天分开。",
     moss_exclusive: "独立空间：进入此标签页会停止聊天模型、聊天语音和语音输入。显存留给 MOSS-TTS。离开标签页时会卸载 MOSS-TTS；聊天模型保持卸载状态，直到你再次加载。",
     moss_setup: "安装", moss_runtime_label: "引擎（Python、PyTorch，约 4 GB）",
-    moss_model_label: "MOSS-TTS Local 1.7B 模型 + 音频编解码器（约 13 GB）",
+    moss_model_label: "MOSS-TTS Local Transformer v1.5 模型（4B，48 kHz 立体声）+ 音频编解码器（约 17.6 GB）",
     moss_install_rt: "安装引擎", moss_download_model: "下载模型",
     moss_installed: "就绪", moss_missing: "未安装",
     moss_progress_runtime: "安装：{detail}", moss_progress_model: "下载：{pct}% · {file}",
@@ -3140,6 +3165,8 @@ const I18N = {
     moss_stopped: "已卸载", moss_loading: "加载中…", moss_loaded: "已加载", moss_error_pill: "错误",
     moss_text: "文字转语音", moss_text_ph: "输入要朗读的文字…",
     moss_lang: "语言", moss_lang_auto: "自动", moss_quality: "质量",
+    moss_duration: "时长", moss_duration_auto: "自动", moss_pause: "停顿",
+    moss_pause_hint: "在文本光标处插入 [pause Xs]。",
     moss_ref: "参考声音（克隆，可选）", moss_ref_pick: "选择音频文件",
     moss_ref_ok: "参考声音：{name}", moss_ref_too_big: "音频过大（最多 25 MB）。",
     moss_ref_error: "无法读取此音频。",
@@ -4573,7 +4600,8 @@ el("mossSpeak").onclick = async () => {
   paintMoss();
   try {
     const data = await api("/api/moss/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text, language: el("mossLang").value, n_vq: Number(el("mossVq").value) || 32,
+      body: JSON.stringify({text, language: el("mossLang").value, n_vq: 12,
+        tokens: el("mossTok").value ? Math.round(Number(el("mossTok").value) * 12.5) : null,
         ref: state.moss.ref ? state.moss.ref.id : null})});
     if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
     if (data.entry) {
@@ -4926,6 +4954,18 @@ el("send").onclick = send;
 el("stopBtn").onclick = stopRun;
 el("mic").onclick = toggleMic;
 el("mossMic").onclick = () => toggleDictation(el("mossMic"), "mossText", {});
+document.querySelectorAll("[data-moss-ins]").forEach((btn) => {
+  btn.onclick = () => {
+    const ta = el("mossText");
+    const ins = btn.dataset.mossIns || "";
+    const start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+    const end = ta.selectionEnd != null ? ta.selectionEnd : start;
+    ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
+    const pos = start + ins.length;
+    ta.focus();
+    try { ta.setSelectionRange(pos, pos); } catch (e) {}
+  };
+});
 el("attach").onclick = () => el("file").click();
 el("file").onchange = async (event) => {
   const picked = Array.from(event.target.files || []);

@@ -58,7 +58,8 @@ def load_engine(model_dir, codec_dir):
     dtype = torch.bfloat16
     print("chargement du processeur MOSS-TTS...", file=sys.stderr)
     processor = AutoProcessor.from_pretrained(model_dir, trust_remote_code=True,
-                                              codec_path=codec_dir)
+                                              codec_path=codec_dir,
+                                              codec_attention_implementation="sdpa")
     processor.audio_tokenizer = processor.audio_tokenizer.to(device)
     print("chargement du modele MOSS-TTS...", file=sys.stderr)
     try:
@@ -94,10 +95,9 @@ def speak(processor, model, req):
         tokens = int(tokens) if tokens not in (None, "", 0, "0") else None
     except (TypeError, ValueError):
         tokens = None
-    try:
-        n_vq = max(4, min(32, int(req.get("n_vq") or 32)))
-    except (TypeError, ValueError):
-        n_vq = 32
+    # v1.5 (codec v2, 12 codebooks) impose n_vq = config.n_vq ; on suit le modele.
+    config_nq = int(getattr(processor.model_config, "n_vq", 12) or 12)
+    n_vq = config_nq
     kwargs = {"text": text}
     if language:
         kwargs["language"] = language
@@ -122,10 +122,10 @@ def speak(processor, model, req):
             attention_mask=attention_mask,
             max_new_tokens=max_new,
             do_sample=True,
-            audio_temperature=1.0,
-            audio_top_p=0.95,
-            audio_top_k=50,
-            audio_repetition_penalty=1.1,
+            audio_temperature=1.7,
+            audio_top_p=0.8,
+            audio_top_k=25,
+            audio_repetition_penalty=1.0,
             n_vq_for_inference=n_vq,
         )
     audio = None

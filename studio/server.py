@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.52"
+APP_VERSION = "1.0.53"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -4237,30 +4237,35 @@ def magpie_synthesize(text, lang="en", voice=None):
 # MOSS-TTS : studio audio separe et exclusif (aucun autre modele charge)
 # --------------------------------------------------------------------------- #
 
-MOSS_MODEL_REPO = "OpenMOSS-Team/MOSS-TTS-Local-Transformer"
-MOSS_CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer"
+MOSS_MODEL_REPO = "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"
+MOSS_CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer-v2"
 MOSS_MODEL_FILES = [
-    (".gitattributes", 1634), ("README.md", 29478), ("__init__.py", 0),
-    ("added_tokens.json", 704), ("chat_template.jinja", 352), ("config.json", 2212),
-    ("configuration_moss_tts.py", 5997), ("generation_config.json", 121),
-    ("inference_utils.py", 5092), ("merges.txt", 1671853),
-    ("model.safetensors.index.json", 50966), ("modeling_moss_tts.py", 38194),
-    ("processing_moss_tts.py", 34730), ("processor_config.json", 145),
-    ("special_tokens_map.json", 631), ("tokenizer.json", 11422691),
-    ("tokenizer_config.json", 5501), ("vocab.json", 2776833),
-    ("model-00001-of-00002.safetensors", 4999026432),
-    ("model-00002-of-00002.safetensors", 1122255376),
+    (".gitattributes", 1570), ("README.md", 16442), ("__init__.py", 254),
+    ("added_tokens.json", 790), ("chat_template.jinja", 4168), ("config.json", 10045),
+    ("configuration_moss_tts.py", 7160), ("gpt2_decoder.py", 30896), ("merges.txt", 1671853),
+    ("modeling_moss_tts.py", 26379), ("processing_moss_tts.py", 37496),
+    ("processor_config.json", 210), ("qwen3_decoder.py", 25473),
+    ("special_tokens_map.json", 394), ("tokenizer.json", 11423220),
+    ("tokenizer_config.json", 5727), ("vocab.json", 2776833),
+    ("model.safetensors", 9100859544),
 ]
 MOSS_CODEC_FILES = [
-    (".gitattributes", 1826), ("README.md", 10778), ("__init__.py", 52),
-    ("config.json", 6601), ("configuration_moss_audio_tokenizer.py", 12933),
-    ("model.safetensors.index.json", 148113),
-    ("modeling_moss_audio_tokenizer.py", 70906),
-    ("model-00001-of-00002.safetensors", 4998259168),
-    ("model-00002-of-00002.safetensors", 2100202560),
+    (".gitattributes", 2159), ("LICENSE", 11324), ("README.md", 12976), ("__init__.py", 52),
+    ("config.json", 10166), ("configuration_moss_audio_tokenizer.py", 19772),
+    ("model.safetensors.index.json", 191718),
+    ("modeling_moss_audio_tokenizer.py", 105970),
+    ("model-00001-of-00003.safetensors", 3978639168),
+    ("model-00002-of-00003.safetensors", 3992738352),
+    ("model-00003-of-00003.safetensors", 523681336),
 ]
-MOSS_LANGS = {"": "", "en": "English", "fr": "French", "es": "Spanish", "zh": "Chinese"}
-MOSS_VQ = (8, 16, 32)
+MOSS_LANGS = {"": "", "zh": "Chinese", "yue": "Cantonese", "en": "English", "ar": "Arabic",
+              "cs": "Czech", "da": "Danish", "nl": "Dutch", "fi": "Finnish", "fr": "French",
+              "de": "German", "el": "Greek", "he": "Hebrew", "hi": "Hindi", "hu": "Hungarian",
+              "it": "Italian", "ja": "Japanese", "ko": "Korean", "mk": "Macedonian",
+              "ms": "Malay", "fa": "Persian", "pl": "Polish", "pt": "Portuguese",
+              "ro": "Romanian", "ru": "Russian", "es": "Spanish", "sw": "Swahili",
+              "sv": "Swedish", "tl": "Tagalog", "th": "Thai", "tr": "Turkish", "vi": "Vietnamese"}
+MOSS_VQ = (12,)
 MOSS_MAX_TEXT = 5000
 MOSS_REF_MAX = 25 * 1024 * 1024
 MOSS_TIMEOUT = 600
@@ -4275,11 +4280,11 @@ def moss_runtime_dir():
 
 
 def moss_model_dir():
-    return moss_root() / "models" / "tts-local-1.7b"
+    return moss_root() / "models" / "tts-local-v1.5"
 
 
 def moss_codec_dir():
-    return moss_root() / "models" / "audio-tokenizer"
+    return moss_root() / "models" / "audio-tokenizer-v2"
 
 
 def moss_python():
@@ -4339,11 +4344,12 @@ def moss_model_installed():
     codec = moss_codec_dir()
     need_model = ("config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json",
                   "merges.txt", "processing_moss_tts.py", "modeling_moss_tts.py",
-                  "configuration_moss_tts.py", "model.safetensors.index.json",
-                  "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors")
+                  "configuration_moss_tts.py", "gpt2_decoder.py", "qwen3_decoder.py",
+                  "processor_config.json", "model.safetensors")
     need_codec = ("config.json", "configuration_moss_audio_tokenizer.py",
                   "modeling_moss_audio_tokenizer.py", "model.safetensors.index.json",
-                  "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors")
+                  "model-00001-of-00003.safetensors", "model-00002-of-00003.safetensors",
+                  "model-00003-of-00003.safetensors")
     return (all((model / name).is_file() for name in need_model)
             and all((codec / name).is_file() for name in need_codec))
 
@@ -4365,8 +4371,8 @@ def moss_status():
     return {"active": bool(_MOSS["active"]), "runtime": moss_runtime_installed(),
             "model": moss_model_installed(), "loaded": bool(_MOSS["loaded"] and moss_worker_alive()),
             "loading": bool(_MOSS["starting"]), "error": _MOSS["error"],
-            "progress": moss_snapshot(), "model_name": "MOSS-TTS Local Transformer 1.7B",
-            "mb": round(moss_total_bytes() / 1e6), "languages": ["", "en", "fr", "es", "zh"],
+            "progress": moss_snapshot(), "model_name": "MOSS-TTS Local Transformer v1.5 (4B, 48 kHz stereo)",
+            "mb": round(moss_total_bytes() / 1e6), "languages": list(MOSS_LANGS.keys()),
             "vq": list(MOSS_VQ)}
 
 
@@ -4648,7 +4654,7 @@ def moss_load_async():
     return True, ""
 
 
-def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=32):
+def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=12):
     proc, error = moss_worker_start()
     if error:
         return None, error
@@ -8009,12 +8015,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not ref_path:
                     self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau."}, 400)
                     return
-            try:
-                n_vq = int(body.get("n_vq") or 32)
-            except (TypeError, ValueError):
-                n_vq = 32
-            if n_vq not in MOSS_VQ:
-                n_vq = 32
+            n_vq = 12
             tokens = body.get("tokens")
             try:
                 tokens = int(tokens) if tokens not in (None, "", 0, "0") else None
