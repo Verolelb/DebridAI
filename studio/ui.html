@@ -1022,9 +1022,18 @@
               <button class="mini" id="voiceNanoDl" data-i18n="moss_download_model">Download the model</button>
             </div>
             <div class="hint" id="voiceNanoHint" style="margin-top:4px;line-height:1.5"></div>
+            <div class="lbl" style="margin-top:6px"><span data-i18n="moss_ref">Reference voice (cloning, optional)</span></div>
+            <div class="moss-refrow">
+              <input type="file" id="voiceNanoRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+              <button class="mini" id="voiceNanoRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
+              <span class="hint" id="voiceNanoRefName"></span>
+              <button class="mini" id="voiceNanoRefClear" data-i18n-title="delete" hidden>×</button>
+            </div>
+            <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_nano_ref_hint">Choose a short audio in French: Nano clones that voice instead of the selected voice.</div>
           </div>
           <div class="moss-actions">
             <button class="mini pri" id="voiceOn" data-i18n="voice_start">Start conversation</button>
+            <button class="mini" id="voiceHalt" data-i18n="voice_stop_speech" disabled>Stop reading</button>
             <div class="voice-level" id="voiceLevel" data-i18n-title="voice_sens" title="Microphone sensitivity"><i></i></div>
           </div>
           <div class="moss-opts">
@@ -2093,7 +2102,8 @@ const I18N = {
     voice_stt_error: "Transcription failed: {msg}",
     voice_brain_error: "Chat model error: {msg}", voice_brain_wait: "Loading the chat model…", voice_brain_timeout: "The chat model did not load in time.",
     voice_no_model: "No chat model selected.", voice_tts_error: "Voice error: {msg}",
-    voice_engine: "Voice · engine",
+    voice_engine: "Voice · engine", voice_stop_speech: "Stop reading",
+    voice_nano_ref_hint: "Choose a short audio in French: Nano clones that voice instead of the selected voice.",
     voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU): engine (~1 GB) + model (0.76 GB)",
     voice_nano_hint: "Runs on the processor: keeps the graphics card free for the chat model.",
     voice_nano_missing: "MOSS-TTS-Nano is not installed yet: install the engine and the model above.",
@@ -2558,7 +2568,8 @@ const I18N = {
     voice_stt_error: "Transcription impossible : {msg}",
     voice_brain_error: "Erreur du modèle de chat : {msg}", voice_brain_wait: "Chargement du modèle de chat…", voice_brain_timeout: "Le modèle de chat ne s'est pas chargé à temps.",
     voice_no_model: "Aucun modèle de chat sélectionné.", voice_tts_error: "Erreur de voix : {msg}",
-    voice_engine: "Voix · moteur",
+    voice_engine: "Voix · moteur", voice_stop_speech: "Arrêter la lecture",
+    voice_nano_ref_hint: "Choisis un court audio en français : Nano clone cette voix à la place de la voix choisie.",
     voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU) : moteur (~1 Go) + modèle (0,76 Go)",
     voice_nano_hint: "Tourne sur le processeur : laisse la carte graphique libre pour le modèle de chat.",
     voice_nano_missing: "MOSS-TTS-Nano n'est pas encore installé : installe le moteur et le modèle ci-dessus.",
@@ -3023,7 +3034,8 @@ const I18N = {
     voice_stt_error: "Error de transcripción: {msg}",
     voice_brain_error: "Error del modelo de chat: {msg}", voice_brain_wait: "Cargando el modelo de chat…", voice_brain_timeout: "El modelo de chat no se cargó a tiempo.",
     voice_no_model: "Ningún modelo de chat seleccionado.", voice_tts_error: "Error de voz: {msg}",
-    voice_engine: "Voz · motor",
+    voice_engine: "Voz · motor", voice_stop_speech: "Detener la lectura",
+    voice_nano_ref_hint: "Elige un audio corto en francés: Nano clona esa voz en lugar de la voz elegida.",
     voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU): motor (~1 GB) + modelo (0,76 GB)",
     voice_nano_hint: "Funciona en el procesador: deja la tarjeta gráfica libre para el modelo de chat.",
     voice_nano_missing: "MOSS-TTS-Nano aún no está instalado: instala el motor y el modelo arriba.",
@@ -3488,7 +3500,8 @@ const I18N = {
     voice_stt_error: "转写失败：{msg}",
     voice_brain_error: "聊天模型错误：{msg}", voice_brain_wait: "正在加载聊天模型…", voice_brain_timeout: "聊天模型未及时加载。",
     voice_no_model: "未选择聊天模型。", voice_tts_error: "声音错误：{msg}",
-    voice_engine: "声音 · 引擎",
+    voice_engine: "声音 · 引擎", voice_stop_speech: "停止朗读",
+    voice_nano_ref_hint: "选择一段简短的法语音频：Nano 会克隆该声音，而不是所选声音。",
     voice_nano_label: "MOSS-TTS-Nano（ONNX，CPU）：引擎（约 1 GB）+ 模型（0.76 GB）",
     voice_nano_hint: "在处理器上运行：显卡留给聊天模型。",
     voice_nano_missing: "尚未安装 MOSS-TTS-Nano：请先安装上面的引擎和模型。",
@@ -5254,6 +5267,19 @@ function voicePhase(phase){
   el("voicePill").className = "pill " + item[1];
   el("voicePillText").textContent = t(item[0]);
   el("voiceOn").textContent = t(v.on ? "voice_stop" : "voice_start");
+  const halt = el("voiceHalt");
+  if (halt) halt.disabled = !(phase === "speaking" || phase === "thinking");
+}
+// Arrete la lecture en cours (et la generation) sans couper le micro.
+function voiceStopSpeech(){
+  const v = state.voice;
+  if (v.phase !== "speaking" && v.phase !== "thinking") return;
+  voiceCancelAnswer();
+  v.gen++;
+  v.lastSound = performance.now();
+  v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
+  if (v.on){ voiceLog("sys", t("voice_interrupted")); voicePhase("listening"); }
+  else voicePhase("idle");
 }
 function voiceLog(role, text){
   const box = el("voiceLog");
@@ -5323,7 +5349,7 @@ function paintVoiceTab(){
     const info = nano.voice_info || [];
     const voices = info.length ? info.map((it) => [it.voice, it.voice + (it.group ? " · " + it.group : "")])
                                : [["Ava", "Ava"]];
-    fillVocabSelect(el("voiceVoice"), voices, state.voice.nanoVoice || "Ava");
+    fillVocabSelect(el("voiceVoice"), voices, state.voice.nanoVoice || state.tts.nanoVoice || "Ava");
     const prog = nano.progress || {};
     el("voiceNanoState").textContent = t(nano.installed ? "voice_ready" : "voice_missing");
     el("voiceNanoState").style.color = nano.installed ? "#cfe6da" : "#ffb4b4";
@@ -5334,6 +5360,9 @@ function paintVoiceTab(){
     el("voiceNanoDl").disabled = !!nano.model || busyNano;
     el("voiceNanoHint").textContent = busyNano ? t("moss_progress_runtime", {detail: prog.detail || "…"})
       : !nano.installed ? t("voice_nano_missing") : t("voice_nano_hint");
+    el("voiceNanoRefName").textContent = state.tts.nanoRefName || "";
+    el("voiceNanoRefClear").hidden = !state.tts.nanoRef;
+    el("voiceNanoRefPick").disabled = busyNano;
   } else {
     const voices = [["auto", t("tts_magpie_auto")]].concat((magpie.voices || []).map((v) => [String(v).toLowerCase(), String(v)]));
     fillVocabSelect(el("voiceVoice"), voices, state.tts.magpieVoice || "auto");
@@ -6066,6 +6095,7 @@ el("modeMoss").onclick = () => switchTab("moss");
 el("modePlex").onclick = () => switchTab("plex");
 el("modeVoice").onclick = () => switchTab("voice");
 el("voiceOn").onclick = () => { if (state.voice.on) voiceStop(); else voiceStart(); };
+el("voiceHalt").onclick = voiceStopSpeech;
 el("voiceModel").onchange = (event) => { if (event.target.value) { switchModel(event.target.value); setTimeout(paintVoiceTab, 1200); } };
 el("voiceSttModel").onchange = async (event) => {
   const value = event.target.value;
@@ -6100,9 +6130,47 @@ async function nanoAction(path){
 }
 el("voiceNanoInst").onclick = () => nanoAction("/api/nano/install");
 el("voiceNanoDl").onclick = () => nanoAction("/api/nano/download");
+el("voiceNanoRefPick").onclick = () => el("voiceNanoRefFile").click();
+el("voiceNanoRefClear").onclick = async () => {
+  try {
+    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({nano_ref: "", nano_ref_name: ""})});
+  } catch (e) {}
+  state.tts.nanoRef = ""; state.tts.nanoRefName = "";
+  loadTts().then(paintVoiceTab);
+};
+el("voiceNanoRefFile").onchange = (event) => {
+  const file = (event.target.files || [])[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: file.name, data: String(reader.result || "")})});
+      if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
+      const name = data.name || file.name;
+      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({nano_ref: data.ref, nano_ref_name: name})});
+      state.tts.nanoRef = data.ref; state.tts.nanoRefName = name;
+      paintVoiceTab();
+      toast(t("moss_ref_ok", {name}));
+    } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
+  };
+  reader.onerror = () => toast(t("moss_ref_error"), true);
+  reader.readAsDataURL(file);
+};
 el("voiceVoice").onchange = async (event) => {
   const value = event.target.value || "auto";
-  if (voiceEngine() === "nano"){ state.voice.nanoVoice = value; return; }
+  if (voiceEngine() === "nano"){
+    state.voice.nanoVoice = value; state.tts.nanoVoice = value;
+    try {
+      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({nano_voice: value})});
+    } catch (e) {}
+    return;
+  }
   state.tts.magpieVoice = value;
   try {
     const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -7222,6 +7290,9 @@ function applyTts(data){
   state.tts.magpieVoice = data.magpie_voice || "auto";
   state.tts.magpie = data.magpie || state.tts.magpie || null;
   state.tts.nano = data.nano || state.tts.nano || null;
+  state.tts.nanoVoice = data.nano_voice || state.tts.nanoVoice || "Ava";
+  state.tts.nanoRef = data.nano_ref || "";
+  state.tts.nanoRefName = data.nano_ref_name || "";
   state.tts.kokoroLoaded = !!data.loaded;
   state.tts.qwen = data.qwen || state.tts.qwen || null;
   if (!state.tts.qwenPick && state.tts.qwen) state.tts.qwenPick = state.tts.qwen.recommended || "0.6b";

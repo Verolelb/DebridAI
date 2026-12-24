@@ -26,6 +26,17 @@ def emit(obj):
 def load_engine(code_dir, tts_dir, threads):
     if code_dir and code_dir not in sys.path:
         sys.path.insert(0, code_dir)
+    # torchaudio 2.9 exige TorchCodec pour lire un fichier audio. On lit l'audio
+    # de reference avec soundfile (wav, flac, ogg, mp3) et on rend un tenseur torch.
+    import torch
+    import torchaudio
+    import soundfile as _sf
+
+    def _sf_load(path, *args, **kwargs):
+        data, sr = _sf.read(str(path), dtype="float32", always_2d=True)
+        return torch.from_numpy(data.T.copy()), int(sr)
+
+    torchaudio.load = _sf_load
     from onnx_tts_runtime import OnnxTtsRuntime
     print("chargement du modele MOSS-TTS-Nano (ONNX CPU)...", file=sys.stderr)
     runtime = OnnxTtsRuntime(

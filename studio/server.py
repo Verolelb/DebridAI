@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.60"
+APP_VERSION = "1.0.61"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -283,6 +283,10 @@ MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo",
 # (lu dans son speakers.json) et non le nom, sinon Aria et Sofia sortent avec des voix d'hommes.
 MAGPIE_SPEAKER_IDS = {"aria": 0, "jason": 1, "john": 2, "leo": 3, "sofia": 4}
 MAGPIE_VOICE = os.environ.get("DEBRIDAI_MAGPIE_VOICE", "auto")
+# MOSS-TTS-Nano (onglet Voix) : voix integree et audio de reference pour le clonage.
+NANO_VOICE = "Ava"
+NANO_REF = ""
+NANO_REF_NAME = ""
 MAGPIE_PORT = 9974
 QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
 # Voix Qwen3-TTS : "auto" (une voix selon la langue) ou un identifiant de QWEN_VOICE_NAMES.
@@ -1217,6 +1221,9 @@ SETTING_DEFAULTS = {
     "qwen_size": QWEN_SIZE,
     "qwen_voice": QWEN_VOICE,
     "magpie_voice": MAGPIE_VOICE,
+    "nano_voice": NANO_VOICE,
+    "nano_ref": NANO_REF,
+    "nano_ref_name": NANO_REF_NAME,
     "tts_voice": TTS_VOICE,
     "tts_speed": TTS_SPEED,
     "system_prompt": "",
@@ -1316,6 +1323,12 @@ def clean_settings(patch):
         if mv != "auto" and mv not in MAGPIE_VOICES:
             return None, "Voix Magpie inconnue."
         clean["magpie_voice"] = mv
+    if "nano_voice" in patch:
+        clean["nano_voice"] = str(patch["nano_voice"] or "Ava").strip()[:40] or "Ava"
+    if "nano_ref" in patch:
+        clean["nano_ref"] = str(patch["nano_ref"] or "").strip()[:120]
+    if "nano_ref_name" in patch:
+        clean["nano_ref_name"] = str(patch["nano_ref_name"] or "").strip()[:120]
     if "tts_speed" in patch:
         try:
             speed = float(patch["tts_speed"])
@@ -1398,6 +1411,7 @@ def apply_settings(values=None):
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
     global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE, QWEN_VOICE, MAGPIE_VOICE
+    global NANO_VOICE, NANO_REF, NANO_REF_NAME
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1445,6 +1459,9 @@ def apply_settings(values=None):
         magpie_worker_stop()
     mv = str(values.get("magpie_voice") or "auto").strip().lower()
     MAGPIE_VOICE = mv if mv == "auto" or mv in MAGPIE_VOICES else "auto"
+    NANO_VOICE = str(values.get("nano_voice") or "Ava").strip()[:40] or "Ava"
+    NANO_REF = str(values.get("nano_ref") or "").strip()[:120]
+    NANO_REF_NAME = str(values.get("nano_ref_name") or "").strip()[:120]
     size = str(values.get("qwen_size") or "0.6b")
     if size not in ("0.6b", "1.7b"):
         size = "0.6b"
@@ -3447,6 +3464,7 @@ def tts_status():
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
             "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status(),
             "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status(),
+            "nano_voice": NANO_VOICE, "nano_ref": NANO_REF, "nano_ref_name": NANO_REF_NAME,
             "nano": nano_status()}
 
 
@@ -9150,6 +9168,14 @@ class Handler(BaseHTTPRequestHandler):
             if force_nano and not (nano_runtime_installed() and nano_model_installed()):
                 self.send_json({"error": "Le moteur MOSS-TTS-Nano n'est pas installe : onglet Voix, installe le moteur et le modele."}, 409)
                 return
+            nano_ref_path = None
+            if force_nano:
+                ref_id = str(body.get("ref") or "").strip() or NANO_REF
+                if ref_id:
+                    nano_ref_path, _ref_name = moss_ref_resolve(ref_id)
+                    if not nano_ref_path:
+                        self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
+                        return
             if not force_magpie and not force_nano and TTS_ENGINE == "qwen3" and not qwen_python():
                 self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
                                          "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
@@ -9165,7 +9191,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 if force_nano:
-                    result, error = nano_synthesize(text, voice=voice)
+                    result, error = nano_synthesize(text, voice=voice or NANO_VOICE, ref_path=nano_ref_path)
                     audio = result["wav"] if result else None
                 elif force_magpie or TTS_ENGINE == "magpie":
                     audio, error = magpie_synthesize(text, lang=lang, voice=voice)
