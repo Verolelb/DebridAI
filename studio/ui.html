@@ -714,7 +714,7 @@
         <div class="files" id="files"></div>
         <textarea id="input" rows="1" data-i18n-placeholder="input_ph_chat" placeholder="Ask your question…"></textarea>
         <div class="composer-bar">
-          <button class="cbtn" id="mic" data-i18n-title="mic_tip" title="Dictate (local Whisper)">🎙</button>
+          <button class="cbtn" id="mic" data-i18n-title="mic_tip" title="Dictate (local Parakeet)">🎙</button>
           <button class="cbtn" id="attach" data-i18n-title="attach_tip" title="Attach a document or image">📎</button>
           <button class="cbtn" id="web" data-i18n-title="web_tip" title="Search the web before answering">🌐 <span data-i18n="web">Web</span></button>
           <input type="file" id="file" multiple hidden
@@ -982,11 +982,11 @@
       <section class="set">
         <h3 data-i18n="sec_stt">Dictation</h3>
         <div class="srow">
-          <div><b data-i18n="whisper_model">Whisper model</b>
-            <small data-i18n="whisper_desc">large-v3-turbo is much more accurate than small in French, and faster than large-v3. First use: ~1.6 GB to download.</small></div>
+          <div><b data-i18n="whisper_model">Dictation model</b>
+            <small data-i18n="whisper_desc">Parakeet TDT 0.6B v3 (int8, CPU): fast and accurate in 25 languages, French included. First use: ~670 MB to download.</small></div>
           <select id="setSttModel"></select>
         </div>
-        <div class="srow">
+        <div class="srow" hidden>
           <div><b data-i18n="stt_lang">Spoken language</b>
             <small data-i18n="stt_lang_desc">Expected spoken language, or automatic detection.</small></div>
           <select id="setSttLang"></select>
@@ -1428,7 +1428,7 @@ const I18N = {
     follow: "↓ Follow the answer", follow_tip: "Go back to the bottom and follow the text as it is written",
     input_ph_chat: "Ask your question…",
     input_ph_code: "What should I do in the folder? (e.g. summarize the .txt files, create a note…)",
-    mic_tip: "Dictate (local Whisper)", attach_tip: "Attach a document or image",
+    mic_tip: "Dictate (local Parakeet)", attach_tip: "Attach a document or image",
     web_tip: "Search the web before answering (Chat) or let the agent search the web (Code)", web: "Web", send_hint: "Enter to send",
     autosend_tip: "Send the message automatically when dictation is transcribed",
     footnote: "Models and data stay on this computer. The agent only reads and writes inside the open folder.",
@@ -1463,7 +1463,7 @@ const I18N = {
     max_steps_desc: "Number of actions the agent can chain before it concludes.",
     timeout: "Command timeout", timeout_desc: "Seconds given to a command before it is stopped.",
     allow_cmds: "Allow commands", allow_cmds_desc: "Each command still asks for approval in the conversation.",
-    sec_stt: "Dictation", whisper_model: "Whisper model",
+    sec_stt: "Dictation", whisper_model: "Dictation model",
     sec_tts: "Voice reading", tts_stop: "Stop reading", tts_enabled: "Read answers out loud",
     tts_toggle_on: "Read answers out loud: on (click to turn off)", tts_toggle_off: "Read answers out loud: off (click to turn on)",
     tts_need_dl: "Voice not downloaded yet: download starts now. Answers will be read when it is ready.",
@@ -1505,7 +1505,7 @@ const I18N = {
     tts_fit_ok: "Your PC can run it: {ram} GB RAM, {cpus} CPU cores.",
     tts_fit_disabled: "This PC looks too light for voice reading ({ram} GB RAM). Keep the written answers.",
     tts_dl_bg: "You can close this window: the download continues in the background.",
-    whisper_desc: "large-v3-turbo is much more accurate than small in French, and faster than large-v3. First use: ~1.6 GB to download.",
+    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU): fast and accurate in 25 languages, French included. First use: ~670 MB to download.",
     stt_lang: "Spoken language", stt_lang_desc: "Expected spoken language, or automatic detection.",
     auto_detect: "automatic detection", silence: "Stop on silence",
     silence_desc: "Dictation stops by itself after this time without speech. 0 = off.",
@@ -1535,6 +1535,7 @@ const I18N = {
     update_none: "DebridAI is up to date (v{current})",
     update_error: "Cannot check for updates right now",
     update_version: "Version v{current}",
+    stt_parakeet: "Parakeet TDT 0.6B v3 (int8, CPU)",
     stt_tiny: "tiny · very fast, less accurate", stt_base: "base · fast",
     stt_small: "small · balanced", stt_medium: "medium · accurate",
     stt_large_turbo: "large-v3-turbo · very accurate and fast",
@@ -1753,8 +1754,8 @@ const I18N = {
     profile_first_title: "A profile is ready for your PC",
     profile_first_sub: "DebridAI picked settings from your graphics card and memory. You can change them later in Settings.",
     profile_first_p1t: "Context {ctx} · {ngl} GPU layers · {steps} max steps",
-    profile_first_p2t: "Local dictation: Whisper {stt}",
-    profile_whisper_dl: "Whisper {stt} is downloaded once from Hugging Face (about {size}).",
+    profile_first_p2t: "Local dictation: Parakeet TDT 0.6B v3",
+    profile_whisper_dl: "Parakeet TDT 0.6B v3 is downloaded once from Hugging Face (about {size}).",
     profile_first_p3t: "Web search: {sources} sources max, {page} characters per page",
     profile_first_p4t: "Model size for your PC",
     profile_first_p4d: "For this machine: {hint}.",
@@ -1812,7 +1813,7 @@ const I18N = {
     follow: "↓ Suivre la réponse", follow_tip: "Revenir en bas et suivre le texte qui s'écrit",
     input_ph_chat: "Pose ta question…",
     input_ph_code: "Que dois-je faire dans le dossier ? (ex. résume les .txt, crée une note…)",
-    mic_tip: "Dicter (Whisper local)", attach_tip: "Joindre un document ou une image",
+    mic_tip: "Dicter (Parakeet local)", attach_tip: "Joindre un document ou une image",
     web_tip: "Chercher sur le web avant de répondre (Chat) ou autoriser l'agent à chercher sur le web (Code)", web: "Web", send_hint: "Entrée pour envoyer",
     autosend_tip: "Envoyer le message tout seul quand la dictée est transcrite",
     footnote: "Modèles et données restent sur cet ordinateur. L'agent lit et écrit uniquement dans le dossier ouvert.",
@@ -1847,7 +1848,7 @@ const I18N = {
     max_steps_desc: "Nombre d'actions que l'agent peut enchaîner avant de conclure.",
     timeout: "Délai des commandes", timeout_desc: "Secondes accordées à une commande avant de l'interrompre.",
     allow_cmds: "Autoriser les commandes", allow_cmds_desc: "Chaque commande demande quand même un accord dans la conversation.",
-    sec_stt: "Dictée", whisper_model: "Modèle Whisper",
+    sec_stt: "Dictée", whisper_model: "Modèle de dictée",
     sec_tts: "Lecture vocale", tts_stop: "Arrêter la lecture", tts_enabled: "Lire les réponses à voix haute",
     tts_toggle_on: "Lire les réponses à voix haute : activé (cliquer pour désactiver)", tts_toggle_off: "Lire les réponses à voix haute : désactivé (cliquer pour activer)",
     tts_need_dl: "Voix pas encore téléchargée : le téléchargement démarre. Les réponses seront lues dès qu'elle sera prête.",
@@ -1889,7 +1890,7 @@ const I18N = {
     tts_fit_ok: "Votre PC peut le faire : {ram} Go de RAM, {cpus} cœurs.",
     tts_fit_disabled: "Ce PC semble trop juste pour la lecture vocale ({ram} Go de RAM). Gardez les réponses écrites.",
     tts_dl_bg: "Vous pouvez fermer cette fenêtre : le téléchargement continue en arrière-plan.",
-    whisper_desc: "large-v3-turbo est nettement plus juste que small en français, et plus rapide que large-v3. Premier usage : ~1,6 Go à télécharger.",
+    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU) : rapide et précis en 25 langues, français compris. Premier usage : ~670 Mo à télécharger.",
     stt_lang: "Langue", stt_lang_desc: "Langue parlée attendue, ou détection automatique.",
     auto_detect: "détection automatique", silence: "Arrêt sur silence",
     silence_desc: "La dictée s'arrête seule après ce temps sans parole. 0 = désactivé.",
@@ -1919,6 +1920,7 @@ const I18N = {
     update_none: "DebridAI est à jour (v{current})",
     update_error: "Vérification des mises à jour impossible pour le moment",
     update_version: "Version v{current}",
+    stt_parakeet: "Parakeet TDT 0.6B v3 (int8, CPU)",
     stt_tiny: "tiny · très rapide, moins juste", stt_base: "base · rapide",
     stt_small: "small · équilibré", stt_medium: "medium · précis",
     stt_large_turbo: "large-v3-turbo · très précis et rapide",
@@ -2137,8 +2139,8 @@ const I18N = {
     profile_first_title: "Un profil est prêt pour ton PC",
     profile_first_sub: "DebridAI a choisi les réglages selon ta carte graphique et ta mémoire. Tu peux les changer plus tard dans Réglages.",
     profile_first_p1t: "Contexte {ctx} · {ngl} couches GPU · {steps} étapes max",
-    profile_first_p2t: "Dictée locale : Whisper {stt}",
-    profile_whisper_dl: "Whisper {stt} est téléchargé une seule fois depuis Hugging Face (environ {size}).",
+    profile_first_p2t: "Dictée locale : Parakeet TDT 0.6B v3",
+    profile_whisper_dl: "Parakeet TDT 0.6B v3 est téléchargé une seule fois depuis Hugging Face (environ {size}).",
     profile_first_p3t: "Recherche Web : {sources} sources max, {page} caractères par page",
     profile_first_p4t: "Taille de modèle pour ton PC",
     profile_first_p4d: "Pour cette machine : {hint}.",
@@ -2196,7 +2198,7 @@ const I18N = {
     follow: "↓ Seguir la respuesta", follow_tip: "Volver abajo y seguir el texto mientras se escribe",
     input_ph_chat: "Haz tu pregunta…",
     input_ph_code: "¿Qué hago en la carpeta? (p. ej., resume los .txt, crea una nota…)",
-    mic_tip: "Dictar (Whisper local)", attach_tip: "Adjuntar un documento o una imagen",
+    mic_tip: "Dictar (Parakeet local)", attach_tip: "Adjuntar un documento o una imagen",
     web_tip: "Buscar en la web antes de responder (Chat) o permitir al agente buscar en la web (Código)", web: "Web", send_hint: "Intro para enviar",
     autosend_tip: "Enviar el mensaje solo cuando termine la transcripción",
     footnote: "Los modelos y los datos se quedan en este ordenador. El agente solo lee y escribe en la carpeta abierta.",
@@ -2231,7 +2233,7 @@ const I18N = {
     max_steps_desc: "Número de acciones que el agente puede encadenar antes de concluir.",
     timeout: "Tiempo límite de comandos", timeout_desc: "Segundos que se dan a un comando antes de interrumpirlo.",
     allow_cmds: "Permitir comandos", allow_cmds_desc: "Cada comando pide igualmente aprobación en la conversación.",
-    sec_stt: "Dictado", whisper_model: "Modelo Whisper",
+    sec_stt: "Dictado", whisper_model: "Modelo de dictado",
     sec_tts: "Lectura en voz alta", tts_stop: "Detener la lectura", tts_enabled: "Leer las respuestas en voz alta",
     tts_toggle_on: "Leer las respuestas en voz alta: activado (clic para desactivar)", tts_toggle_off: "Leer las respuestas en voz alta: desactivado (clic para activar)",
     tts_need_dl: "Voz aún no descargada: la descarga empieza ahora. Las respuestas se leerán cuando esté lista.",
@@ -2273,7 +2275,7 @@ const I18N = {
     tts_fit_ok: "Tu PC puede hacerlo: {ram} GB de RAM, {cpus} núcleos.",
     tts_fit_disabled: "Este PC parece demasiado justo para la lectura en voz alta ({ram} GB de RAM). Conserva las respuestas escritas.",
     tts_dl_bg: "Puedes cerrar esta ventana: la descarga continúa en segundo plano.",
-    whisper_desc: "large-v3-turbo es bastante más preciso que small en francés y más rápido que large-v3. Primer uso: ~1,6 GB para descargar.",
+    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU): rápido y preciso en 25 idiomas, francés incluido. Primer uso: ~670 MB para descargar.",
     stt_lang: "Idioma hablado", stt_lang_desc: "Idioma hablado esperado, o detección automática.",
     auto_detect: "detección automática", silence: "Parar por silencio",
     silence_desc: "El dictado se detiene solo tras este tiempo sin hablar. 0 = desactivado.",
@@ -2303,6 +2305,7 @@ const I18N = {
     update_none: "DebridAI está actualizado (v{current})",
     update_error: "No se pueden buscar actualizaciones ahora",
     update_version: "Versión v{current}",
+    stt_parakeet: "Parakeet TDT 0.6B v3 (int8, CPU)",
     stt_tiny: "tiny · muy rápido, menos preciso", stt_base: "base · rápido",
     stt_small: "small · equilibrado", stt_medium: "medium · preciso",
     stt_large_turbo: "large-v3-turbo · muy preciso y rápido",
@@ -2521,8 +2524,8 @@ const I18N = {
     profile_first_title: "Hay un perfil listo para tu PC",
     profile_first_sub: "DebridAI eligió los ajustes según tu tarjeta gráfica y tu memoria. Puedes cambiarlos más tarde en Ajustes.",
     profile_first_p1t: "Contexto {ctx} · {ngl} capas GPU · {steps} pasos máx.",
-    profile_first_p2t: "Dictado local: Whisper {stt}",
-    profile_whisper_dl: "Whisper {stt} se descarga una sola vez desde Hugging Face (unos {size}).",
+    profile_first_p2t: "Dictado local: Parakeet TDT 0.6B v3",
+    profile_whisper_dl: "Parakeet TDT 0.6B v3 se descarga una sola vez desde Hugging Face (unos {size}).",
     profile_first_p3t: "Búsqueda Web: {sources} fuentes máx., {page} caracteres por página",
     profile_first_p4t: "Tamaño de modelo para tu PC",
     profile_first_p4d: "Para esta máquina: {hint}.",
@@ -2580,7 +2583,7 @@ const I18N = {
     follow: "↓ 跟随回答", follow_tip: "回到底部并跟随正在生成的文字",
     input_ph_chat: "输入你的问题…",
     input_ph_code: "要在文件夹里做什么？（例如：汇总 .txt 文件、创建笔记……）",
-    mic_tip: "语音输入（本地 Whisper）", attach_tip: "添加文档或图片",
+    mic_tip: "语音输入（本地 Parakeet）", attach_tip: "添加文档或图片",
     web_tip: "回答前先搜索网页（聊天），或允许代理搜索网页（代码）", web: "网页", send_hint: "按 Enter 发送",
     autosend_tip: "语音转写完成后自动发送消息",
     footnote: "模型和数据都保存在这台电脑上。代理只会在打开的文件夹内读写。",
@@ -2615,7 +2618,7 @@ const I18N = {
     max_steps_desc: "代理在得出结论前可以连续执行的操作数。",
     timeout: "命令超时", timeout_desc: "每条命令允许运行的时间（秒），超时后会被中断。",
     allow_cmds: "允许运行命令", allow_cmds_desc: "每条命令仍会在对话中请求批准。",
-    sec_stt: "语音输入", whisper_model: "Whisper 模型",
+    sec_stt: "语音输入", whisper_model: "语音识别模型",
     sec_tts: "语音朗读", tts_stop: "停止朗读", tts_enabled: "朗读回答",
     tts_toggle_on: "朗读回答：已开启（点击关闭）", tts_toggle_off: "朗读回答：已关闭（点击开启）",
     tts_need_dl: "声音尚未下载：现在开始下载。就绪后会自动朗读回答。",
@@ -2657,7 +2660,7 @@ const I18N = {
     tts_fit_ok: "你的电脑可以运行：{ram} GB 内存，{cpus} 个处理器核心。",
     tts_fit_disabled: "这台电脑运行语音朗读比较吃力（{ram} GB 内存）。建议保留文字回答。",
     tts_dl_bg: "可以关闭此窗口：下载会在后台继续。",
-    whisper_desc: "在法语中，large-v3-turbo 比 small 准确得多，也比 large-v3 更快。首次使用需下载约 1.6 GB。",
+    whisper_desc: "Parakeet TDT 0.6B v3（int8，CPU）：支持 25 种语言（含法语），快速且准确。首次使用需下载约 670 MB。",
     stt_lang: "语音语言", stt_lang_desc: "预期的语音语言，或自动检测。",
     auto_detect: "自动检测", silence: "静音自动停止",
     silence_desc: "超过这段时间没有声音，语音输入会自动停止。0 = 关闭。",
@@ -2687,6 +2690,7 @@ const I18N = {
     update_none: "DebridAI 已是最新版本 (v{current})",
     update_error: "暂时无法检查更新",
     update_version: "版本 v{current}",
+    stt_parakeet: "Parakeet TDT 0.6B v3（int8，CPU）",
     stt_tiny: "tiny · 很快，准确度较低", stt_base: "base · 快速",
     stt_small: "small · 均衡", stt_medium: "medium · 准确",
     stt_large_turbo: "large-v3-turbo · 准确又快速",
@@ -2905,8 +2909,8 @@ const I18N = {
     profile_first_title: "已为你的电脑准备好配置",
     profile_first_sub: "DebridAI 根据你的显卡和内存选择了设置。之后可在“设置”中修改。",
     profile_first_p1t: "上下文 {ctx} · GPU 层数 {ngl} · 最多 {steps} 步",
-    profile_first_p2t: "本地语音输入：Whisper {stt}",
-    profile_whisper_dl: "Whisper {stt} 首次使用时从 Hugging Face 下载（约 {size}）。",
+    profile_first_p2t: "本地语音输入：Parakeet TDT 0.6B v3",
+    profile_whisper_dl: "Parakeet TDT 0.6B v3 首次使用时从 Hugging Face 下载（约 {size}）。",
     profile_first_p3t: "网页搜索：最多 {sources} 个来源，每页 {page} 个字符",
     profile_first_p4t: "适合你电脑的模型大小",
     profile_first_p4d: "对于这台电脑：{hint}。",
@@ -3858,12 +3862,7 @@ async function toggleMic(){
 /* -------------------------------- reglages ------------------------------- */
 function sttLabels(){
   return {
-    tiny: t("stt_tiny"),
-    base: t("stt_base"),
-    small: t("stt_small"),
-    medium: t("stt_medium"),
-    "large-v3-turbo": t("stt_large_turbo"),
-    "large-v3": t("stt_large"),
+    "parakeet-tdt-0.6b-v3-int8": t("stt_parakeet"),
   };
 }
 
@@ -5010,8 +5009,7 @@ el("welcomeSheet").addEventListener("mousedown", (event) => {
 });
 /* ------------------------- profil conseille (VRAM/RAM) ------------------- */
 const PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources", "page_chars", "run_timeout"];
-const WHISPER_SIZE = {tiny: "75 MB", base: "145 MB", small: "480 MB", medium: "1.5 GB",
-  "large-v3-turbo": "1.6 GB", "large-v3": "3.1 GB"};
+const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB"};
 async function loadProfile(refresh){
   try {
     const data = await api("/api/profile" + (refresh ? "?refresh=1" : ""), {cache: "no-store"});

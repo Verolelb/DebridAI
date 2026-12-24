@@ -95,7 +95,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.46"
+APP_VERSION = "1.0.47"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -246,7 +246,12 @@ RUN_TIMEOUT = 120
 PAGE_CHARS = 6000
 MAX_SOURCES = 8
 
-STT_MODEL = os.environ.get("DEBRIDAI_STT_MODEL", "small")
+# Dictee : Parakeet TDT 0.6B v3 int8 (sherpa-onnx, CPU, 25 langues, sans choix de langue).
+STT_ENGINE = "parakeet-tdt-0.6b-v3-int8"
+STT_MODEL = STT_ENGINE
+STT_REPO = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+STT_FILES = [("encoder.int8.onnx", 653312901), ("decoder.int8.onnx", 11845274),
+             ("joiner.int8.onnx", 6355277), ("tokens.txt", 93939)]
 STT_LANG = os.environ.get("DEBRIDAI_STT_LANG", "fr")
 # Role de l'IA defini par l'utilisateur (prompt systeme). Vide = comportement par defaut.
 # Mode "add" : remplace la phrase de role, garde les regles internes.
@@ -1208,7 +1213,7 @@ SETTING_DEFAULTS = {
     "reddit_password": "",
 }
 CTX_CHOICES = [8192, 16384, 32768, 49152, 65536, 98304, 131072]
-STT_CHOICES = ["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"]
+STT_CHOICES = [STT_ENGINE]
 STT_LANG_CHOICES = ["fr", "en", "auto"]
 
 
@@ -1218,6 +1223,8 @@ def current_settings():
     for key in SETTING_DEFAULTS:
         if key in stored:
             values[key] = stored[key]
+    if values.get("stt_model") not in STT_CHOICES:
+        values["stt_model"] = STT_ENGINE
     return values
 
 
@@ -1251,9 +1258,7 @@ def clean_settings(patch):
         return None, "Valeur numerique invalide."
     if "stt_model" in patch:
         model = str(patch["stt_model"]).strip()
-        if model not in STT_CHOICES:
-            return None, "Modele de dictee inconnu."
-        clean["stt_model"] = model
+        clean["stt_model"] = model if model in STT_CHOICES else STT_ENGINE
     if "stt_lang" in patch:
         lang = str(patch["stt_lang"]).strip().lower()
         if lang not in STT_LANG_CHOICES:
@@ -1387,11 +1392,7 @@ def apply_settings(values=None):
     PAGE_CHARS = int(values["page_chars"])
     MAX_STEPS = int(values["max_steps"])
     RUN_TIMEOUT = int(values["run_timeout"])
-    if values["stt_model"] != STT_MODEL:
-        state = globals().get("_stt")
-        if state:
-            state["model"] = None
-    STT_MODEL = values["stt_model"]
+    STT_MODEL = values["stt_model"] if values.get("stt_model") in STT_CHOICES else STT_ENGINE
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
     STT_AUTOSEND = bool(values["stt_autosend"])
@@ -1433,24 +1434,24 @@ _HW_CACHE = {"data": None}
 
 PROFILE_TIERS = [
     {"id": "confort", "min_vram": 24, "min_ram": 32,
-     "params": {"ctx": 65536, "ngl": 99, "stt_model": "large-v3-turbo",
+     "params": {"ctx": 65536, "ngl": 99, "stt_model": STT_ENGINE,
                 "max_steps": 16, "max_sources": 10, "page_chars": 8000,
                 "run_timeout": 180}},
     {"id": "equilibre", "min_vram": 12, "min_ram": 16,
-     "params": {"ctx": 32768, "ngl": 99, "stt_model": "small",
+     "params": {"ctx": 32768, "ngl": 99, "stt_model": STT_ENGINE,
                 "max_steps": 12, "max_sources": 8, "page_chars": 6000,
                 "run_timeout": 120}},
     {"id": "moyen", "min_vram": 6, "min_ram": 16,
-     "params": {"ctx": 16384, "ngl": 99, "stt_model": "base",
+     "params": {"ctx": 16384, "ngl": 99, "stt_model": STT_ENGINE,
                 "max_steps": 10, "max_sources": 6, "page_chars": 4500,
                 "run_timeout": 120}},
     {"id": "leger", "min_vram": 3, "min_ram": 0,
-     "params": {"ctx": 8192, "ngl": 99, "stt_model": "tiny",
+     "params": {"ctx": 8192, "ngl": 99, "stt_model": STT_ENGINE,
                 "max_steps": 8, "max_sources": 4, "page_chars": 3000,
                 "run_timeout": 120}},
 ]
 PROFILE_CPU_TIER = {"id": "cpu", "min_vram": 0, "min_ram": 0,
-                    "params": {"ctx": 8192, "ngl": 0, "stt_model": "tiny",
+                    "params": {"ctx": 8192, "ngl": 0, "stt_model": STT_ENGINE,
                                "max_steps": 6, "max_sources": 4, "page_chars": 3000,
                                "run_timeout": 180}}
 PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources",
@@ -4199,7 +4200,7 @@ def moss_enter():
         pass
     try:
         with _stt["lock"]:
-            _stt["model"] = None
+            _stt["recognizer"] = None
     except Exception:
         pass
     gc.collect()
@@ -4523,7 +4524,9 @@ def _moss_download_worker():
 # Dictee vocale (faster-whisper, CPU)
 # --------------------------------------------------------------------------- #
 
-_stt = {"model": None, "lock": threading.Lock()}
+_stt = {"recognizer": None, "lock": threading.RLock(),
+        "progress": {"stage": "idle", "done_bytes": 0,
+                     "total_bytes": sum(size for _, size in STT_FILES), "error": ""}}
 
 
 def stt_python():
@@ -4538,87 +4541,170 @@ def stt_python():
     return None
 
 
-def stt_script():
-    for folder in (BUNDLE_DIR, APP_DIR):
-        path = folder / "stt_worker.py"
-        if path.is_file():
-            return path
-    return None
+def stt_model_dir():
+    return MODELS_DIR / "stt" / "parakeet-tdt-0.6b-v3-int8"
+
+
+def stt_installed():
+    folder = stt_model_dir()
+    return all((folder / name).is_file()
+               and (not size or (folder / name).stat().st_size == size)
+               for name, size in STT_FILES)
+
+
+def stt_snapshot():
+    with _stt["lock"]:
+        return dict(_stt["progress"])
 
 
 def stt_status():
-    inprocess = importlib.util.find_spec("faster_whisper") is not None
-    delegated = stt_python() is not None and stt_script() is not None
-    return {"available": inprocess or delegated,
-            "engine": "local" if inprocess else ("venv" if delegated else ""),
-            "model": STT_MODEL, "lang": STT_LANG, "silence": STT_SILENCE,
-            "autosend": STT_AUTOSEND, "loaded": _stt["model"] is not None}
+    available = importlib.util.find_spec("sherpa_onnx") is not None
+    return {"available": available, "engine": "parakeet", "model": STT_MODEL,
+            "lang": STT_LANG, "silence": STT_SILENCE, "autosend": STT_AUTOSEND,
+            "installed": stt_installed(),
+            "loaded": _stt["recognizer"] is not None, "progress": stt_snapshot()}
+
+
+def stt_download_model():
+    """Telecharge le modele Parakeet (int8, ~670 Mo) au premier usage."""
+    folder = stt_model_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    total = sum(size for _, size in STT_FILES)
+    with _stt["lock"]:
+        _stt["progress"].update({"stage": "download", "done_bytes": 0,
+                                 "total_bytes": total, "error": ""})
+    try:
+        for name, size in STT_FILES:
+            target = folder / name
+            if target.is_file() and (not size or target.stat().st_size == size):
+                with _stt["lock"]:
+                    _stt["progress"]["done_bytes"] += target.stat().st_size
+                continue
+            part = target.with_name(target.name + ".part")
+            url = HF_RESOLVE.format(repo=STT_REPO, path=up.quote(name))
+            log("dictee : telechargement de " + name)
+            with requests.get(url, stream=True, timeout=(15, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(part, "wb") as handle:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        with _stt["lock"]:
+                            _stt["progress"]["done_bytes"] += len(chunk)
+            part.replace(target)
+        with _stt["lock"]:
+            _stt["progress"].update({"stage": "done"})
+        log("dictee : modele Parakeet telecharge dans " + str(folder))
+    except Exception as exc:
+        with _stt["lock"]:
+            _stt["progress"].update({"stage": "error", "error": str(exc) or exc.__class__.__name__})
+        for name, _size in STT_FILES:
+            try:
+                (folder / (name + ".part")).unlink()
+            except OSError:
+                pass
+        raise
 
 
 def get_stt_model():
     with _stt["lock"]:
-        if _stt["model"] is None:
-            # Import tardif (importlib) : le .exe reste leger ; la dictee
-            # fonctionne quand faster-whisper est installe (version .bat).
-            module = importlib.import_module("faster_whisper")
-            _stt["model"] = module.WhisperModel(STT_MODEL, device="cpu",
-                                               compute_type="int8")
-        return _stt["model"]
+        if _stt["recognizer"] is not None:
+            return _stt["recognizer"]
+        import sherpa_onnx
+        if not stt_installed():
+            stt_download_model()
+        folder = stt_model_dir()
+        _stt["recognizer"] = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(folder / "encoder.int8.onnx"),
+            decoder=str(folder / "decoder.int8.onnx"),
+            joiner=str(folder / "joiner.int8.onnx"),
+            tokens=str(folder / "tokens.txt"),
+            model_type="nemo_transducer",
+            num_threads=max(1, min(4, os.cpu_count() or 4)),
+            provider="cpu",
+            decoding_method="greedy_search")
+        return _stt["recognizer"]
+
+
+def _decode_audio_16k(data):
+    """Decode n'importe quel audio (webm/opus, wav, m4a...) en mono 16 kHz."""
+    import av
+    import numpy as np
+    container = av.open(io.BytesIO(data))
+    chunks = []
+    try:
+        stream = container.streams.audio[0]
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=16000)
+        for frame in container.decode(stream):
+            frame.pts = None
+            for out in resampler.resample(frame):
+                chunks.append(np.asarray(out.to_ndarray(), dtype="float32").reshape(-1))
+        try:
+            for out in resampler.resample(None):
+                chunks.append(np.asarray(out.to_ndarray(), dtype="float32").reshape(-1))
+        except Exception:
+            pass
+    finally:
+        container.close()
+    if not chunks:
+        return np.zeros(0, dtype="float32")
+    audio = np.concatenate(chunks).astype("float32")
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    if 1e-4 < peak < 0.25:
+        audio = audio * (0.5 / peak)
+    return audio
+
+
+def _split_at_silences(audio, sr=16000, max_s=15.0, min_s=4.0):
+    """Parakeet doit recevoir des morceaux de 15 s max, coupes dans un silence."""
+    import numpy as np
+    limit = int(max_s * sr)
+    if len(audio) <= limit:
+        return [audio]
+    pieces = []
+    start = 0
+    total = len(audio)
+    win = int(0.03 * sr)
+    while total - start > limit:
+        lo = start + int(min_s * sr)
+        hi = min(total, start + limit)
+        best_pos, best_rms = None, None
+        pos = lo
+        while pos + win <= hi:
+            seg = audio[pos:pos + win]
+            rms = float(np.sqrt(np.mean(seg * seg))) if seg.size else 0.0
+            if best_rms is None or rms < best_rms:
+                best_rms = rms
+                best_pos = pos + win // 2
+            pos += win
+        cut = best_pos if best_pos is not None else hi
+        pieces.append(audio[start:cut])
+        start = cut
+    if start < total:
+        pieces.append(audio[start:])
+    return pieces
 
 
 def transcribe_audio(data, content_type):
-    base = (content_type or "").split(";")[0].strip().lower()
-    suffix = AUDIO_SUFFIX.get(base, ".webm")
-    fd, path = tempfile.mkstemp(suffix=suffix, prefix="debridai-")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        if importlib.util.find_spec("faster_whisper") is None:
-            return _transcribe_delegated(path)
-        model = get_stt_model()
-        segments, info = model.transcribe(path, language=STT_LANG, beam_size=1,
-                                          vad_filter=True, initial_prompt=STT_PROMPT,
-                                          condition_on_previous_text=False)
-        text = " ".join(segment.text.strip() for segment in segments).strip()
-        return text, getattr(info, "duration", 0.0)
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-def _transcribe_delegated(path):
-    """Dictee par le Python du venv : le .exe reste leger."""
-    python = stt_python()
-    script = stt_script()
-    if not python or not script:
-        raise RuntimeError("Dictee indisponible : lance une fois Start_DebridAI.bat "
-                           "(installation de faster-whisper), puis rouvre DebridAI.")
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        proc = subprocess.run([str(python), str(script), path, STT_MODEL, STT_LANG,
-                               STT_PROMPT], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=600,
-                              env=env, creationflags=flags)
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("Dictee trop longue : reessaie avec un enregistrement plus court.") from exc
-    except OSError as exc:
-        raise RuntimeError(f"Dictee impossible : {exc}") from exc
-    if proc.returncode != 0:
-        lines = [line for line in (proc.stderr or proc.stdout or "").strip().splitlines()
-                 if line.strip()]
-        raise RuntimeError("Dictee impossible : " +
-                           (lines[-1] if lines else f"code {proc.returncode}"))
-    try:
-        payload = json.loads((proc.stdout or "").strip().splitlines()[-1])
-    except Exception as exc:
-        raise RuntimeError("Dictee : reponse illisible du moteur local.") from exc
-    return payload.get("text") or "", float(payload.get("duration") or 0.0)
+    import numpy as np
+    recognizer = get_stt_model()
+    audio = _decode_audio_16k(data)
+    if audio.size == 0:
+        raise RuntimeError("audio vide")
+    duration = len(audio) / 16000.0
+    parts = []
+    for chunk in _split_at_silences(audio):
+        if chunk.size < 800:
+            continue
+        stream = recognizer.create_stream()
+        stream.accept_waveform(16000, np.ascontiguousarray(chunk, dtype=np.float32))
+        recognizer.decode_stream(stream)
+        text = (stream.result.text or "").strip()
+        if text:
+            parts.append(text)
+    return " ".join(parts).strip(), duration
 
 
 # --------------------------------------------------------------------------- #
@@ -6382,8 +6468,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour dicter."}, 409)
             return
         if not stt_status()["available"]:
-            self.send_json({"error": "Dictee indisponible : lance une fois Start_DebridAI.bat "
-                                     "(installation de faster-whisper), puis rouvre DebridAI."}, 503)
+            self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
+                                     "dans cette version de DebridAI."}, 503)
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)

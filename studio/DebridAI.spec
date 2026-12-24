@@ -15,7 +15,7 @@ APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
                         (Path(SPECPATH) / "server.py").read_text(encoding="utf-8"),
                         re.M).group(1)
 
-datas = [("ui.html", "."), ("assets/debridai.ico", "assets"), ("stt_worker.py", "."),
+datas = [("ui.html", "."), ("assets/debridai.ico", "assets"),
          ("qwen_tts_worker.py", "."),
          ("moss_worker.py", "."),
          ("../models/README.md", "templates/models"),
@@ -32,17 +32,16 @@ hiddenimports = [
     "clr_loader",
 ]
 
-# Dictee vocale embarquee (faster-whisper + moteur ctranslate2) : elle marche
-# des le premier lancement, sans installation séparée. Le modèle Whisper
-# lui-même est téléchargé depuis Hugging Face au premier usage.
+# Dictee vocale embarquee (sherpa-onnx + Parakeet TDT 0.6B v3 int8, CPU) : elle
+# marche des le premier lancement. Le modele Parakeet lui-meme est telecharge
+# depuis Hugging Face au premier usage.
 binaries = []
-for _pkg in ("faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers"):
+for _pkg in ("sherpa_onnx", "av"):
     _datas, _bins, _hidden = collect_all(_pkg)
     datas += _datas
     binaries += _bins
     hiddenimports += _hidden
-hiddenimports += ["faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers",
-                  "huggingface_hub", "numpy"]
+hiddenimports += ["sherpa_onnx", "av", "numpy"]
 
 # Lecture vocale embarquee (Kokoro 82M via kokoro-onnx, espeak-ng fourni par
 # espeakng-loader). Le modele de voix lui-meme est telecharge dans models\tts.

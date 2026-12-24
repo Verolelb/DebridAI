@@ -44,9 +44,9 @@ if errorlevel 1 (
   echo [2/4] Dependances OK.
 )
 
-"%PY%" -c "import faster_whisper" >nul 2>&1
+"%PY%" -c "import sherpa_onnx" >nul 2>&1
 if errorlevel 1 (
-  echo [3/4] Installation de la dictee locale ^(faster-whisper, ~300 Mo^)...
+  echo [3/4] Installation du moteur de dictee ^(sherpa-onnx^)...
   "%PY%" -m pip install --disable-pip-version-check -q -r "%APP%\requirements-stt.txt"
   if errorlevel 1 echo [info] Dictee non installee : l'application fonctionne sans le micro.
 ) else (
