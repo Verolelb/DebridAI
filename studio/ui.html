@@ -111,6 +111,8 @@
     border-radius:8px;padding:5px 8px;font-size:12.5px;font-family:var(--mono)
   }
   select#model:focus{outline:0;border-color:var(--accent-dim)}
+  .side-card select#model{width:100%;max-width:none;height:auto;margin:0;padding:4px 6px;
+    font-family:inherit;font-size:11px;border-radius:7px;text-overflow:ellipsis}
   .pill{
     display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);
     border:1px solid var(--line);border-radius:999px;padding:3px 9px;background:#0e1011;
@@ -524,13 +526,13 @@
   .lan-gate-input:focus{border-color:var(--accent-dim)}
   /* ---------------------------- studio MOSS-TTS --------------------------- */
   .app.moss-on .thread, .app.moss-on .composer-wrap, .app.moss-on #followBtn,
-  .app.moss-on select#model, .app.moss-on #llmPill, .app.moss-on #modelUnloadTop,
+  .app.moss-on #llmPill, .app.moss-on #modelUnloadTop,
   .app.moss-on #exportPdf, .app.moss-on #termBtn, .app.moss-on #stopBtn,
   .app.ttsst-on .thread, .app.ttsst-on .composer-wrap, .app.ttsst-on #followBtn,
-  .app.ttsst-on select#model, .app.ttsst-on #llmPill, .app.ttsst-on #modelUnloadTop,
+  .app.ttsst-on #llmPill, .app.ttsst-on #modelUnloadTop,
   .app.ttsst-on #exportPdf, .app.ttsst-on #termBtn, .app.ttsst-on #stopBtn,
   .app.voice-on .thread, .app.voice-on .composer-wrap, .app.voice-on #followBtn,
-  .app.voice-on select#model, .app.voice-on #llmPill, .app.voice-on #modelUnloadTop,
+  .app.voice-on #llmPill, .app.voice-on #modelUnloadTop,
   .app.voice-on #exportPdf, .app.voice-on #termBtn, .app.voice-on #stopBtn{display:none !important}
   .moss{flex:1;min-height:0;overflow-y:auto;padding:16px 18px 28px}
   .moss[hidden]{display:none}
@@ -619,6 +621,10 @@
     <div class="side-label" data-i18n="conversations">Conversations</div>
     <div class="chats" id="chats"><div class="none" data-i18n="no_chats">No conversations</div></div>
     <div class="side-foot">
+      <div class="side-card" id="llmCard">
+        <div class="lbl" data-i18n="model">Model</div>
+        <select id="model" data-i18n-title="model_select_tip" title="Local model in use"></select>
+      </div>
       <div class="side-card" id="sideCtl">
         <button class="mini" id="stopAllBtn" data-i18n-title="stop_all_tip" title="Stop everything running">■ <span data-i18n="stop_all">Stop all</span></button>
         <div class="lbl" style="margin-top:8px" data-i18n="silence">Stop on silence</div>
@@ -722,11 +728,10 @@
       <div class="seg">
         <button id="modeChat" class="on" data-i18n="chat">Chat</button>
         <button id="modeCode" data-i18n="code">Code</button>
+        <button id="modeVoice" data-i18n="voice_tab">Discussion</button>
         <button id="modeMoss" data-i18n="moss_tab">MOSS-TTS</button>
         <button id="modeTts" data-i18n="ttsst_tab">TTS Studio</button>
-        <button id="modeVoice" data-i18n="voice_tab">Discussion</button>
       </div>
-      <select id="model" data-i18n-title="model_select_tip" title="Local model in use"></select>
       <span class="pill" id="llmPill"><i class="dot"></i><span id="llmText">—</span></span>
       <button class="ghost ico" id="modelUnloadTop"
         data-i18n-title="unload_model_tip"
