@@ -556,7 +556,10 @@
   #mossPlayerWrap a.mini, #sePlayerWrap a.mini, #ttsstPlayerWrap a.mini{text-decoration:none}
   #mossPlayer, #sePlayer, #ttsstPlayer{height:36px;flex:1;max-width:520px}
   #stopAllBtn{width:100%;background:#3a1a1a !important;border-color:#7a3a3a !important;color:#ffd7d7 !important}
-  #sideSilence{width:100%;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:4px 6px;margin-top:3px}
+  #sideSilence{width:100%;accent-color:var(--accent);margin:4px 0 2px;cursor:pointer}
+  #sideSilenceVal{font-size:11px;color:#dfe3e4;font-weight:600}
+  .sil-meter{height:8px;border-radius:99px;background:#0e1011;border:1px solid var(--line);overflow:hidden;margin-top:5px}
+  .sil-meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4ad39a,#e8d9a8 70%,#e86a6a);transition:width .06s linear}
   .moss-opts label[hidden]{display:none}
   .moss-opts input{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px;width:100%}
   #ttsstRefBox[hidden], #ttsstZonosBox[hidden], #ttsstSetup[hidden]{display:none}
@@ -612,13 +615,9 @@
     <div class="side-foot">
       <div class="side-card" id="sideCtl">
         <button class="mini" id="stopAllBtn" data-i18n-title="stop_all_tip" title="Stop everything running">■ <span data-i18n="stop_all">Stop all</span></button>
-        <div class="lbl" style="margin-top:8px" data-i18n="silence">Stop on silence</div>
-        <select id="sideSilence" data-i18n-title="silence_desc" title="Dictation stops by itself after this time without speech. 0 = off.">
-          <option value="0" data-i18n="silence_off">Off</option>
-          <option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option>
-          <option value="4">4 s</option><option value="5">5 s</option><option value="6">6 s</option>
-          <option value="8">8 s</option><option value="10">10 s</option>
-        </select>
+        <div class="lbl" style="margin-top:8px"><span data-i18n="silence">Stop on silence</span><b id="sideSilenceVal">2 s</b></div>
+        <input type="range" id="sideSilence" min="0" max="10" step="0.5" value="2" data-i18n-title="silence_desc" title="Dictation stops by itself after this time without speech. 0 = off.">
+        <div class="sil-meter" id="sideMeter" data-i18n-title="side_meter_tip" title="Microphone level"><i></i></div>
       </div>
       <div class="side-card" id="wsCard">
         <div class="lbl" data-i18n="workspace">Working folder</div>
@@ -2090,7 +2089,7 @@ const I18N = {
     se_generating: "Generating the sound effect… this can take a few minutes.",
     se_error: "Sound-effect error: {msg}",
     voice_tab: "Discussion", voice_title: "Voice conversation",
-    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", silence_off: "Off",
+    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", silence_off: "Off", side_meter_tip: "Microphone level",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Speech studio with ZONOS3-Mini, MagpieTTS and Pocket TTS, separate from the chat.",
     ttsst_engine: "Engine",
@@ -2558,7 +2557,7 @@ const I18N = {
     se_generating: "Génération de l'effet sonore… cela peut prendre quelques minutes.",
     se_error: "Erreur effets sonores : {msg}",
     voice_tab: "Discussion", voice_title: "Conversation vocale",
-    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", silence_off: "Désactivé",
+    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Studio de parole avec ZONOS3-Mini, MagpieTTS et Pocket TTS, séparé de la discussion.",
     ttsst_engine: "Moteur",
@@ -3026,7 +3025,7 @@ const I18N = {
     se_generating: "Generando el efecto de sonido… puede tardar unos minutos.",
     se_error: "Error de efectos de sonido: {msg}",
     voice_tab: "Discusión", voice_title: "Conversación por voz",
-    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", silence_off: "Desactivado",
+    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Estudio de voz con ZONOS3-Mini, MagpieTTS y Pocket TTS, separado del chat.",
     ttsst_engine: "Motor",
@@ -3494,7 +3493,7 @@ const I18N = {
     se_generating: "正在生成音效…可能需要几分钟。",
     se_error: "音效错误：{msg}",
     voice_tab: "对话", voice_title: "语音对话",
-    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", silence_off: "关闭",
+    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", silence_off: "关闭", side_meter_tip: "麦克风音量",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "语音工作室：ZONOS3-Mini、MagpieTTS 和 Pocket TTS，独立于聊天。",
     ttsst_engine: "引擎",
@@ -3599,7 +3598,7 @@ function setLang(lang){
   if (!el("firstModelSheet").hidden) paintFirstModel();
   if (state.dl.open) paintDlSheet();
   paintDlSuggest();
-  paintTtsButtons(); paintVoice();
+  paintTtsButtons(); paintVoice(); paintSideSilence();
   if (!el("stream").querySelector(".turn")) renderEmpty();
   if (!el("settings").hidden) openSettings();
   try { paintTermTabs(); } catch (e) {}
@@ -4373,6 +4372,7 @@ async function toggleDictation(button, targetId, opts){
   const stopWatch = () => {
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
     if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    setSideMeter(0);
   };
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
@@ -4418,40 +4418,40 @@ async function toggleDictation(button, targetId, opts){
     button.classList.add("rec");
     button.textContent = "■";
     setStatus(t("dict_recording"));
-    // Arret automatique : N secondes sans parole (reglage dans les settings).
-    if (silence > 0) {
-      try {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const source = audioCtx.createMediaStreamSource(stream);
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        source.connect(analyser);
-        const samples = new Uint8Array(analyser.fftSize);
-        let lastSound = performance.now();
-        const tick = () => {
-          analyser.getByteTimeDomainData(samples);
-          let sum = 0;
-          for (let i = 0; i < samples.length; i++) {
-            const value = (samples[i] - 128) / 128;
-            sum += value * value;
+    // Vu-metre du microphone + arret automatique : N secondes sans parole.
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      let lastSound = performance.now();
+      const tick = () => {
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        setSideMeter(rms * 700);
+        const now = performance.now();
+        if (rms > 0.02) lastSound = now;
+        if (silence > 0 && now - lastSound >= silence * 1000) {
+          if (recorder.state === "recording") {
+            const shown = (LANG === "en" || LANG === "zh")
+              ? String(silence) : String(silence).replace(".", ",");
+            toast(t("stt_silence_stop", {n: shown}));
+            recorder.stop();
           }
-          const now = performance.now();
-          if (Math.sqrt(sum / samples.length) > 0.02) lastSound = now;
-          if (now - lastSound >= silence * 1000) {
-            if (recorder.state === "recording") {
-              const shown = (LANG === "en" || LANG === "zh")
-                ? String(silence) : String(silence).replace(".", ",");
-              toast(t("stt_silence_stop", {n: shown}));
-              recorder.stop();
-            }
-            return;
-          }
-          frame = requestAnimationFrame(tick);
-        };
+          return;
+        }
         frame = requestAnimationFrame(tick);
-      } catch (err) {
-        stopWatch();
-      }
+      };
+      frame = requestAnimationFrame(tick);
+    } catch (err) {
+      stopWatch();
     }
   } catch (err) {
     stopWatch();
@@ -5427,6 +5427,7 @@ function voiceStop(){
   v.samples = null;
   const lvl = el("voiceLevel").firstElementChild;
   if (lvl) lvl.style.width = "0%";
+  setSideMeter(0);
   paintVoiceTab();
   voicePhase("idle");
 }
@@ -5466,6 +5467,7 @@ function voiceTick(){
   const rms = Math.sqrt(sum / v.samples.length);
   const level = el("voiceLevel").firstElementChild;
   if (level) level.style.width = Math.min(100, Math.round(rms * 700)) + "%";
+  setSideMeter(rms * 700);
   const now = performance.now();
   const loud = rms > voiceThreshold();
   if (v.phase === "listening"){
@@ -5659,6 +5661,7 @@ async function voiceAsk(text, gen){
   v.ctrl = new AbortController();
   let answer = "";
   let speakBuf = "";
+  let spokenAny = false;
   const speaker = voiceSpeaker(gen);
   try {
     if (!(state.llm.ready || state.llm.state === "ready")){
@@ -5707,7 +5710,7 @@ async function voiceAsk(text, gen){
           if (v.phase === "thinking" && /[\p{L}\p{N}]/u.test(speakBuf)){
             // On parle des la premiere phrase pour masquer la suite de la generation.
             const first = voiceNextSentence(speakBuf);
-            if (first){ speakBuf = first[1]; speaker.push(first[0]); }
+            if (first){ speakBuf = first[1]; speaker.push(first[0]); spokenAny = true; }
           }
           while (v.phase === "speaking"){
             const piece = voiceNextSentence(speakBuf);
@@ -5716,11 +5719,13 @@ async function voiceAsk(text, gen){
               const take = cut > 80 ? cut : 200;
               speaker.push(speakBuf.slice(0, take));
               speakBuf = speakBuf.slice(take);
+              spokenAny = true;
               continue;
             }
             if (!piece) break;
             speakBuf = piece[1];
             speaker.push(piece[0]);
+            spokenAny = true;
           }
         }
         else if (event === "done" && typeof data.answer === "string" && !answer) answer = data.answer;
@@ -5734,8 +5739,9 @@ async function voiceAsk(text, gen){
     if (!answer){ v.lastSound = performance.now(); voicePhase("listening"); return; }
     voiceLog("bot", voicePlain(answer));
     loadChats();
-    const rest = (speakBuf || answer).trim();
+    const rest = speakBuf.trim();
     if (rest) speaker.push(rest);
+    else if (!spokenAny) speaker.push(answer);
     speaker.end();
   } catch (err){
     if (v.gen !== gen || !v.on) return;
@@ -6029,22 +6035,33 @@ el("ttsstGo").onclick = async () => {
 };
 
 /* ------------------------------ barre laterale --------------------------- */
-function paintSideSilence(){
-  const sel = el("sideSilence");
-  if (!sel) return;
-  const val = Math.max(0, Number((state.stt || {}).silence || 0));
-  const text = String(Math.round(val * 10) / 10);
-  if (!Array.from(sel.options).some((o) => o.value === text)){
-    const opt = document.createElement("option");
-    opt.value = text;
-    opt.textContent = text + " s";
-    sel.appendChild(opt);
-  }
-  sel.value = text;
+function setSideMeter(pct){
+  const box = el("sideMeter");
+  if (!box) return;
+  const bar = box.firstElementChild;
+  if (bar) bar.style.width = Math.max(0, Math.min(100, Math.round(pct || 0))) + "%";
 }
-el("sideSilence").onchange = async () => {
+function sideSilenceLabel(value){
+  return value > 0 ? (String(Math.round(value * 10) / 10) + " s") : t("silence_off");
+}
+function paintSideSilence(){
+  const slider = el("sideSilence");
+  if (!slider) return;
+  const val = Math.max(0, Math.min(10, Number((state.stt || {}).silence || 0)));
+  slider.value = String(Math.round(val * 2) / 2);
+  el("sideSilenceVal").textContent = sideSilenceLabel(val);
+}
+el("sideSilence").addEventListener("input", () => {
   const value = Math.max(0, Math.min(10, Number(el("sideSilence").value || 0)));
   state.stt.silence = value;
+  el("sideSilenceVal").textContent = sideSilenceLabel(value);
+  const set = el("setSilence");
+  if (set) set.value = value;
+});
+el("sideSilence").addEventListener("change", async () => {
+  const value = Math.max(0, Math.min(10, Number(el("sideSilence").value || 0)));
+  state.stt.silence = value;
+  el("sideSilenceVal").textContent = sideSilenceLabel(value);
   const set = el("setSilence");
   if (set) set.value = value;
   try {
@@ -6052,7 +6069,7 @@ el("sideSilence").onchange = async () => {
       body: JSON.stringify({stt_silence: value})});
     if (data.error) toast(data.error, true);
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
-};
+});
 async function stopEverything(){
   try { if (state.voice.on) voiceStop(); } catch (e) {}
   try { if (state.rec) state.rec.stop(); } catch (e) {}
