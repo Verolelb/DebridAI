@@ -99,7 +99,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.66"
+APP_VERSION = "1.0.67"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -5703,53 +5703,152 @@ def _ttsllama_request(engine, lang, body):
     return payload, ""
 
 
-def _tts_normalize_wav(payload, target_rms_db=-20.0, peak_db=-1.0):
-    """Remet chaque phrase au meme volume : RMS des parties parlees vers -20 dBFS,
-    crete limitee a -1 dBFS. Evite les gros ecarts de volume entre phrases."""
+def _tts_kweight(samples, rate):
+    """Filtre K (ITU-R BS.1770) : deux biquades, pour un taux d'echantillonnage quelconque."""
+    f0, g, q = 1681.974450955533, 3.999843853973347, 0.7071752369554196
+    a = 10 ** (g / 40.0)
+    w0 = 2 * math.pi * f0 / rate
+    al = math.sin(w0) / (2 * q)
+    c = math.cos(w0)
+    sa = math.sqrt(a)
+    hs = [a * ((a + 1) + (a - 1) * c + 2 * sa * al), -2 * a * ((a - 1) + (a + 1) * c),
+          a * ((a + 1) + (a - 1) * c - 2 * sa * al), (a + 1) - (a - 1) * c + 2 * sa * al,
+          2 * ((a - 1) - (a + 1) * c), (a + 1) - (a - 1) * c - 2 * sa * al]
+    b0, b1, b2, a1, a2 = hs[0], hs[1], hs[2], hs[4] / hs[3], hs[5] / hs[3]
+    b0, b1, b2 = b0 / hs[3], b1 / hs[3], b2 / hs[3]
+    x1 = x2 = y1 = y2 = 0.0
+    mid = []
+    ap = mid.append
+    for v in samples:
+        y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, v, y1, y
+        ap(y)
+    f0, q = 38.13547087602444, 0.5003270373238773
+    w0 = 2 * math.pi * f0 / rate
+    al = math.sin(w0) / (2 * q)
+    c = math.cos(w0)
+    den = 1 + al
+    b0, b1, b2 = (1 + c) / 2 / den, -(1 + c) / den, (1 + c) / 2 / den
+    a1, a2 = -2 * c / den, (1 - al) / den
+    x1 = x2 = y1 = y2 = 0.0
+    out = []
+    ap = out.append
+    for v in mid:
+        y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, v, y1, y
+        ap(y)
+    return out
+
+
+def _tts_lufs(samples, rate):
+    """Volume percu (LUFS, ITU-R BS.1770) d'un signal mono 16 bits."""
+    k = _tts_kweight([v / 32768.0 for v in samples], rate)
+    n = len(k)
+    if n <= 0:
+        return -99.0
+    block = int(round(rate * 0.4))
+    step = int(round(rate * 0.1))
+    if n < block:
+        ms = sum(v * v for v in k) / n
+        return -0.691 + 10 * math.log10(max(ms, 1e-12))
+    powers = []
+    for i in range(0, n - block + 1, step):
+        seg = k[i:i + block]
+        powers.append(sum(v * v for v in seg) / block)
+    z = [-0.691 + 10 * math.log10(max(p, 1e-12)) for p in powers]
+    abs_gate = [p for p, l in zip(powers, z) if l > -70.0]
+    if not abs_gate:
+        return -99.0
+    rel = -0.691 + 10 * math.log10(sum(abs_gate) / len(abs_gate)) - 10.0
+    gated = [p for p in abs_gate if -0.691 + 10 * math.log10(max(p, 1e-12)) > rel]
+    if not gated:
+        gated = abs_gate
+    return -0.691 + 10 * math.log10(sum(gated) / len(gated))
+
+
+def _tts_normalize_wav(payload, target_lufs=-19.0, peak_db=-1.0):
+    """Uniformise le volume d'une phrase : coupe les silences et bruits de debut/fin,
+    lisse les ecarts de niveau entre mots (gain doux +-9/+12 dB), puis cale le volume
+    percu (LUFS) sur la cible avec un limiteur doux. Evite les phrases trop fortes ou trop faibles."""
     try:
         with wave.open(io.BytesIO(payload), "rb") as w:
             if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
                 return payload
             ch = w.getnchannels()
             rate = w.getframerate()
-            params = w.getparams()
-            frames = w.readframes(w.getnframes())
-        samples = array.array("h")
-        samples.frombytes(frames)
-        if not samples:
+            samples = array.array("h")
+            samples.frombytes(w.readframes(w.getnframes()))
+        n = len(samples)
+        if not n:
             return payload
-        win = max(1, int(rate * 0.1) * ch)
-        rms_win = []
-        for i in range(0, len(samples) - win + 1, win):
-            seg = samples[i:i + win]
-            rms_win.append(math.sqrt(sum(v * v for v in seg) / len(seg)))
-        if not rms_win:
+        win = max(1, int(rate * 0.05)) * ch  # trames de 50 ms
+        nfr = n // win
+        if nfr < 2:
             return payload
-        top = max(rms_win)
+        rms = []
+        for i in range(nfr):
+            seg = samples[i * win:(i + 1) * win]
+            rms.append(math.sqrt(sum(v * v for v in seg) / len(seg)))
+        ordered = sorted(rms)
+        top = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
         if top <= 0:
             return payload
-        active = [r for r in rms_win if r > top * 0.1]
-        rms_act = math.sqrt(sum(r * r for r in active) / len(active))
-        if rms_act <= 0:
+        gate_db = 20 * math.log10(top / 32768.0) - 26.0
+        speech = [(20 * math.log10(max(r, 1) / 32768.0)) > gate_db for r in rms]
+        if not any(speech):
             return payload
-        peak = max(abs(v) for v in samples)
-        target = 32768.0 * (10 ** (target_rms_db / 20.0))
-        ceiling = 32768.0 * (10 ** (peak_db / 20.0))
-        gain = target / rms_act
-        # Un gain tres proche de 1 ne change rien : on evite de retoucher l'audio.
-        if abs(gain - 1.0) < 0.01 and peak <= ceiling:
+        sp_pow = [r * r for r, ok in zip(rms, speech) if ok]
+        mean_db = 10 * math.log10(sum(sp_pow) / len(sp_pow) / (32768.0 ** 2))
+        gain = []
+        for r, ok in zip(rms, speech):
+            if not ok:
+                gain.append(0.0)
+            else:
+                gain.append(max(-9.0, min(12.0, mean_db - 20 * math.log10(max(r, 1) / 32768.0))))
+        sm = []
+        for i in range(nfr):
+            lo = max(0, i - 3)
+            hi = min(nfr, i + 4)
+            sm.append(sum(gain[lo:hi]) / (hi - lo))
+        first = next(i for i, ok in enumerate(speech) if ok)
+        last = max(i for i, ok in enumerate(speech) if ok)
+        a = max(0, (first - 3) * win)
+        b = min(n, (last + 1 + 3) * win)
+        total = (b - a) // ch
+        out = array.array("h", [0] * total)
+        ramp = max(1, int(rate * 0.01)) * ch
+        for i in range(nfr):
+            s0 = max(a, i * win)
+            s1 = min(b, (i + 1) * win)
+            if s0 >= s1:
+                continue
+            g = 10 ** (sm[i] / 20.0)
+            for j in range(s0, s1):
+                v = samples[j] * g
+                k = j - a
+                if k < ramp:
+                    v *= k / ramp
+                elif k >= (b - a) - ramp:
+                    v *= ((b - a) - k) / ramp
+                out[k] = max(-32768, min(32767, int(round(v))))
+        cur = _tts_lufs(out, rate)
+        if cur < -60.0:
+            # Resultat anormal (silence seul) : on garde l'audio d'origine.
             return payload
-        span = 32767.0 - ceiling
+        if cur > -70.0:
+            g = 10 ** ((target_lufs - cur) / 20.0)
+            ceil = 32768.0 * 10 ** (peak_db / 20.0)
+            span = 32767.0 - ceil
 
-        def _shape(v):
-            x = v * gain
-            a = abs(x)
-            if a <= ceiling:
-                return max(-32768, min(32767, int(round(x))))
-            y = ceiling + span * math.tanh((a - ceiling) / span)
-            return int(round(y if x > 0 else -y))
+            def _shape(v):
+                x = v * g
+                ax = abs(x)
+                if ax <= ceil:
+                    return max(-32768, min(32767, int(round(x))))
+                y = ceil + span * math.tanh((ax - ceil) / span)
+                return int(round(y if x > 0 else -y))
 
-        out = array.array("h", (_shape(v) for v in samples))
+            out = array.array("h", (_shape(v) for v in out))
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(ch)
@@ -5759,6 +5858,22 @@ def _tts_normalize_wav(payload, target_rms_db=-20.0, peak_db=-1.0):
         return buf.getvalue()
     except Exception:
         return payload
+
+
+def _wav_lufs(payload):
+    try:
+        with wave.open(io.BytesIO(payload), "rb") as w:
+            if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
+                return 0.0
+            rate = w.getframerate()
+            samples = array.array("h")
+            samples.frombytes(w.readframes(w.getnframes()))
+        return _tts_lufs(samples, rate)
+    except Exception:
+        return 0.0
+
+
+POCKET_SPEECH_MIN_LUFS = -58.0
 
 
 def _pocket_ref_b64(ref_path):
@@ -5778,10 +5893,26 @@ def pocket_synthesize(text, lang="en", ref_path=None):
     ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
     if not ref_b64:
         return None, "Pocket TTS a besoin d'un audio de reference : choisis-le dans l'onglet Voix."
-    wav, error = _ttsllama_request("pocket", lang, {"input": spoken, "speaker_ref_b64": ref_b64})
+    base = {"input": spoken, "speaker_ref_b64": ref_b64}
+    wav, error = _ttsllama_request("pocket", lang, base)
     if error:
         return None, error
-    return _tts_normalize_wav(wav), ""
+    best, best_l = wav, _wav_lufs(wav)
+    if best_l < POCKET_SPEECH_MIN_LUFS:
+        # Phrases tres courtes : le modele sort parfois un simple souffle. On reessaie
+        # avec un peu plus de temperature et des graines differentes.
+        for temp, seed in ((1.3, 1), (1.5, 2), (1.5, 3), (1.6, 5), (1.6, 8)):
+            body = dict(base, temperature=temp, seed=seed)
+            w2, e2 = _ttsllama_request("pocket", lang, body)
+            if e2 or not w2:
+                continue
+            l2 = _wav_lufs(w2)
+            if l2 > best_l:
+                best, best_l = w2, l2
+            if best_l >= POCKET_SPEECH_MIN_LUFS:
+                break
+        log("pocket-tts : phrase courte, souffle au lieu de parole (%.1f LUFS) -> reessais : %.1f LUFS" % (_wav_lufs(wav), best_l))
+    return _tts_normalize_wav(best), ""
 
 
 def zonos_synthesize(text, lang="en", voice=None, ref_path=None):
