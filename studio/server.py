@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import base64
+import gc
 import html as htmllib
 import importlib.util
 import io
@@ -94,7 +95,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.45"
+APP_VERSION = "1.0.46"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -2260,6 +2261,7 @@ def cleanup_orphans():
     if binary:
         llama_roots.add(os.path.normcase(os.path.abspath(str(binary.parent))))
     qwen_root = os.path.normcase(os.path.abspath(str(qwen_runtime_dir())))
+    moss_rt = os.path.normcase(os.path.abspath(str(moss_runtime_dir())))
     ps = ("Get-Process -Name 'llama-server','python' -ErrorAction SilentlyContinue | "
           "ForEach-Object { try { \"$($_.Id)|$($_.Path)\" } catch {} }")
     powershell = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -2286,7 +2288,7 @@ def cleanup_orphans():
         if name == "llama-server.exe":
             orphan = any(norm.startswith(root + os.sep) for root in llama_roots)
         elif name.startswith("python"):
-            orphan = norm.startswith(qwen_root + os.sep)
+            orphan = any(norm.startswith(root + os.sep) for root in (qwen_root, moss_rt))
         if not orphan:
             continue
         try:
@@ -2372,6 +2374,11 @@ def start_model(name, reason="demande"):
 
 
 def _start_model(name, reason="demande"):
+    if _MOSS["active"]:
+        with LLM_LOCK:
+            LLM.update({"state": "idle", "detail": "", "error": None})
+        log("chargement du modele refuse : MOSS-TTS est actif")
+        return False
     if EXTERNAL_LLM:
         ready = llm_ready()
         with LLM_LOCK:
@@ -2409,6 +2416,8 @@ def _start_model(name, reason="demande"):
         proc, alias = spawn_llm(binary, model, minimal=(attempt == "minimal"))
         deadline = time.time() + 300
         while time.time() < deadline:
+            if _MOSS["active"]:
+                break
             if proc.poll() is not None:
                 break
             if llm_ready():
@@ -2422,6 +2431,9 @@ def _start_model(name, reason="demande"):
             with LLM_LOCK:
                 if LLM["state"] == "loading":
                     LLM["detail"] = "chargement du modele (%ds)" % int(time.time() - LLM["started"])
+        if _MOSS["active"]:
+            stop_llm()
+            return False
         code = proc.poll()
         stop_llm()
         if attempt == "minimal":
@@ -3924,6 +3936,590 @@ def qwen_synthesize(text, lang="en", size=None, voice=None):
 
 
 # --------------------------------------------------------------------------- #
+# MOSS-TTS : studio audio separe et exclusif (aucun autre modele charge)
+# --------------------------------------------------------------------------- #
+
+MOSS_MODEL_REPO = "OpenMOSS-Team/MOSS-TTS-Local-Transformer"
+MOSS_CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer"
+MOSS_MODEL_FILES = [
+    (".gitattributes", 1634), ("README.md", 29478), ("__init__.py", 0),
+    ("added_tokens.json", 704), ("chat_template.jinja", 352), ("config.json", 2212),
+    ("configuration_moss_tts.py", 5997), ("generation_config.json", 121),
+    ("inference_utils.py", 5092), ("merges.txt", 1671853),
+    ("model.safetensors.index.json", 50966), ("modeling_moss_tts.py", 38194),
+    ("processing_moss_tts.py", 34730), ("processor_config.json", 145),
+    ("special_tokens_map.json", 631), ("tokenizer.json", 11422691),
+    ("tokenizer_config.json", 5501), ("vocab.json", 2776833),
+    ("model-00001-of-00002.safetensors", 4999026432),
+    ("model-00002-of-00002.safetensors", 1122255376),
+]
+MOSS_CODEC_FILES = [
+    (".gitattributes", 1826), ("README.md", 10778), ("__init__.py", 52),
+    ("config.json", 6601), ("configuration_moss_audio_tokenizer.py", 12933),
+    ("model.safetensors.index.json", 148113),
+    ("modeling_moss_audio_tokenizer.py", 70906),
+    ("model-00001-of-00002.safetensors", 4998259168),
+    ("model-00002-of-00002.safetensors", 2100202560),
+]
+MOSS_LANGS = {"": "", "en": "English", "fr": "French", "es": "Spanish", "zh": "Chinese"}
+MOSS_VQ = (8, 16, 32)
+MOSS_MAX_TEXT = 5000
+MOSS_REF_MAX = 25 * 1024 * 1024
+MOSS_TIMEOUT = 600
+
+
+def moss_root():
+    return MODELS_DIR / "moss"
+
+
+def moss_runtime_dir():
+    return moss_root() / "runtime"
+
+
+def moss_model_dir():
+    return moss_root() / "models" / "tts-local-1.7b"
+
+
+def moss_codec_dir():
+    return moss_root() / "models" / "audio-tokenizer"
+
+
+def moss_python():
+    py = moss_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    return py if py.is_file() else None
+
+
+def moss_data_dir():
+    folder = DATA / "moss"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def moss_outputs_dir():
+    folder = moss_data_dir() / "outputs"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def moss_refs_dir():
+    folder = moss_data_dir() / "refs"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def moss_total_bytes():
+    return sum(size for _, size in MOSS_MODEL_FILES) + sum(size for _, size in MOSS_CODEC_FILES)
+
+
+_MOSS = {"proc": None, "loaded": False, "starting": False, "active": False, "error": "",
+         "gen_lock": threading.Lock()}
+_MOSS_START_LOCK = threading.Lock()
+_MOSS_LOCK = threading.Lock()
+_MOSS_CANCEL = threading.Event()
+_MOSS_HIST_LOCK = threading.Lock()
+_MOSS_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
+               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
+
+
+class _MossCancelled(Exception):
+    pass
+
+
+def moss_snapshot():
+    with _MOSS_LOCK:
+        return dict(_MOSS_STATE)
+
+
+def moss_runtime_installed():
+    runtime = moss_runtime_dir()
+    return ((runtime / "venv" / "Scripts" / "python.exe").is_file()
+            and (runtime / "ready.txt").is_file())
+
+
+def moss_model_installed():
+    model = moss_model_dir()
+    codec = moss_codec_dir()
+    need_model = ("config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json",
+                  "merges.txt", "processing_moss_tts.py", "modeling_moss_tts.py",
+                  "configuration_moss_tts.py", "model.safetensors.index.json",
+                  "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors")
+    need_codec = ("config.json", "configuration_moss_audio_tokenizer.py",
+                  "modeling_moss_audio_tokenizer.py", "model.safetensors.index.json",
+                  "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors")
+    return (all((model / name).is_file() for name in need_model)
+            and all((codec / name).is_file() for name in need_codec))
+
+
+def moss_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "moss_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def moss_worker_alive():
+    proc = _MOSS["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def moss_status():
+    return {"active": bool(_MOSS["active"]), "runtime": moss_runtime_installed(),
+            "model": moss_model_installed(), "loaded": bool(_MOSS["loaded"] and moss_worker_alive()),
+            "loading": bool(_MOSS["starting"]), "error": _MOSS["error"],
+            "progress": moss_snapshot(), "model_name": "MOSS-TTS Local Transformer 1.7B",
+            "mb": round(moss_total_bytes() / 1e6), "languages": ["", "en", "fr", "es", "zh"],
+            "vq": list(MOSS_VQ)}
+
+
+def moss_history_read():
+    path = moss_data_dir() / "history.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def moss_history_write(items):
+    path = moss_data_dir() / "history.json"
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def moss_add_history(payload, meta, seconds):
+    hid = f"moss-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+    (moss_outputs_dir() / (hid + ".wav")).write_bytes(payload)
+    entry = {"id": hid, "text": str(meta.get("text") or "")[:400],
+             "language": str(meta.get("language") or ""), "clone": bool(meta.get("clone")),
+             "ref_name": str(meta.get("ref_name") or "")[:120],
+             "seconds": round(float(seconds or 0), 2), "created": time.time()}
+    with _MOSS_HIST_LOCK:
+        items = moss_history_read()
+        items.insert(0, entry)
+        keep = items[:120]
+        for old in items[120:]:
+            try:
+                (moss_outputs_dir() / (str(old.get("id") or "") + ".wav")).unlink()
+            except OSError:
+                pass
+        moss_history_write(keep)
+    return entry
+
+
+def moss_delete_history(hid):
+    hid = re.sub(r"[^0-9A-Za-z_-]", "", str(hid or ""))
+    if not hid:
+        return False
+    with _MOSS_HIST_LOCK:
+        items = moss_history_read()
+        keep = [item for item in items if item.get("id") != hid]
+        found = len(keep) != len(items)
+        moss_history_write(keep)
+    try:
+        (moss_outputs_dir() / (hid + ".wav")).unlink()
+    except OSError:
+        pass
+    return found
+
+
+def moss_clear_history():
+    with _MOSS_HIST_LOCK:
+        items = moss_history_read()
+        moss_history_write([])
+    for item in items:
+        try:
+            (moss_outputs_dir() / (str(item.get("id") or "") + ".wav")).unlink()
+        except OSError:
+            pass
+
+
+def moss_save_ref(name, data_b64):
+    data_b64 = str(data_b64 or "")
+    if data_b64.startswith("data:") and "," in data_b64:
+        data_b64 = data_b64.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(data_b64, validate=False)
+    except Exception:
+        return None, "audio de reference invalide"
+    if not raw:
+        return None, "audio de reference vide"
+    if len(raw) > MOSS_REF_MAX:
+        return None, "audio de reference trop lourd (25 Mo max)"
+    clean_name = Path(str(name or "voix.wav")).name[:120]
+    ext = Path(clean_name).suffix.lower()
+    if ext not in (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".webm"):
+        ext = ".wav"
+        clean_name = clean_name + ".wav"
+    rid = f"ref-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+    (moss_refs_dir() / (rid + ext)).write_bytes(raw)
+    (moss_refs_dir() / (rid + ".json")).write_text(
+        json.dumps({"name": clean_name}, ensure_ascii=False), encoding="utf-8")
+    return {"ref": rid, "name": clean_name}, ""
+
+
+def moss_ref_resolve(rid):
+    rid = re.sub(r"[^0-9A-Za-z_-]", "", str(rid or ""))
+    if not rid:
+        return None, ""
+    folder = moss_refs_dir()
+    name = ""
+    try:
+        name = str(json.loads((folder / (rid + ".json")).read_text(encoding="utf-8")).get("name") or "")
+    except Exception:
+        name = ""
+    for path in folder.glob(rid + ".*"):
+        if path.suffix.lower() != ".json" and path.is_file():
+            return path, name
+    return None, name
+
+
+def moss_enter():
+    """Mode exclusif : arrete le LLM, la voix Qwen, Kokoro et la dictee."""
+    with _MOSS_LOCK:
+        already = _MOSS["active"]
+        _MOSS["active"] = True
+    if already:
+        return moss_status()
+    try:
+        stop_llm()
+    except Exception:
+        pass
+    _QWEN["manual_off"] = True
+    _QWEN["starting"] = False
+    try:
+        qwen_worker_stop()
+    except Exception:
+        pass
+    try:
+        with _TTS["load_lock"]:
+            _TTS["engine"] = None
+    except Exception:
+        pass
+    try:
+        with _stt["lock"]:
+            _stt["model"] = None
+    except Exception:
+        pass
+    gc.collect()
+    log("moss-tts : mode exclusif active (modeles DebridAI decharges)")
+    return moss_status()
+
+
+def moss_leave():
+    """Quitte le studio : arrete MOSS-TTS. Le LLM reste decharge."""
+    moss_worker_stop()
+    _MOSS["starting"] = False
+    with _MOSS_LOCK:
+        was = _MOSS["active"]
+        _MOSS["active"] = False
+        _MOSS["error"] = ""
+    if was:
+        log("moss-tts : mode exclusif quitte (moteur MOSS decharge)")
+    return moss_status()
+
+
+def moss_worker_stop():
+    proc = _MOSS["proc"]
+    _MOSS["proc"] = None
+    _MOSS["loaded"] = False
+    if not proc:
+        return
+    try:
+        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def moss_worker_start():
+    with _MOSS_START_LOCK:
+        return _moss_worker_start()
+
+
+def _moss_worker_start():
+    py = moss_python()
+    script = moss_worker_script()
+    if not script:
+        return None, "Fichier du moteur MOSS-TTS absent de cette version : reinstalle DebridAI."
+    if not py or not moss_runtime_installed():
+        return None, "Le moteur MOSS-TTS n'est pas installe."
+    if not moss_model_installed():
+        return None, "Le modele MOSS-TTS n'est pas telecharge."
+    if moss_worker_alive() and _MOSS["loaded"]:
+        return _MOSS["proc"], None
+    moss_worker_stop()
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log_path = DATA / "moss_tts.log"
+    try:
+        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    try:
+        proc = subprocess.Popen([str(py), "-P", str(script), str(moss_model_dir()),
+                                 str(moss_codec_dir())],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=err_handle, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(moss_root()))
+    except Exception as exc:
+        return None, "Lancement du moteur MOSS-TTS impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
+    first = _qwen_read(proc, 600)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                     if line.strip()]
+            if lines:
+                log("moss-tts : echec du moteur : " + " | ".join(lines[-5:])[:1400])
+        except OSError:
+            pass
+        return None, "MOSS-TTS n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
+    if not _MOSS["active"]:
+        # L'utilisateur a quitte l'onglet pendant le chargement.
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return None, "Chargement annule (onglet MOSS-TTS quitte)."
+    _MOSS["proc"] = proc
+    _MOSS["loaded"] = True
+    return proc, None
+
+
+def moss_load_async():
+    if _MOSS["starting"]:
+        return False, "Chargement deja en cours."
+    if moss_worker_alive() and _MOSS["loaded"]:
+        return True, ""
+    _MOSS["starting"] = True
+    _MOSS["error"] = ""
+
+    def run():
+        started = time.time()
+        try:
+            proc, error = moss_worker_start()
+            if error:
+                _MOSS["error"] = error
+                log("moss-tts : chargement impossible : " + str(error)[:300])
+            else:
+                log("moss-tts : moteur charge en " + str(round(time.time() - started, 1)) + " s")
+        except Exception as exc:
+            _MOSS["error"] = f"{type(exc).__name__}: {exc}"
+            log("moss-tts : chargement impossible : " + repr(exc))
+        finally:
+            _MOSS["starting"] = False
+
+    threading.Thread(target=run, daemon=True, name="moss-load").start()
+    return True, ""
+
+
+def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=32):
+    proc, error = moss_worker_start()
+    if error:
+        return None, error
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-moss-")
+    os.close(fd)
+    try:
+        reply = None
+        with _MOSS["gen_lock"]:
+            if not moss_worker_alive() or _MOSS["proc"] is not proc:
+                return None, "MOSS-TTS : le moteur s'est arrete."
+            try:
+                proc.stdin.write(json.dumps({
+                    "op": "speak", "text": text, "out": path,
+                    "language": MOSS_LANGS.get(language, "") or None,
+                    "ref": str(ref_path) if ref_path else None,
+                    "tokens": tokens, "n_vq": n_vq}, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+                reply = _qwen_read(proc, MOSS_TIMEOUT)
+            except (OSError, ValueError):
+                reply = None
+        if reply is None:
+            moss_worker_stop()
+            return None, "MOSS-TTS n'a pas repondu a temps : le moteur a ete decharge, reessaie."
+        if not reply.get("ok"):
+            return None, "MOSS-TTS : " + (reply.get("error") or "pas de reponse")
+        payload = Path(path).read_bytes()
+        return {"wav": payload, "seconds": float(reply.get("seconds") or 0),
+                "sr": int(reply.get("sr") or 24000)}, ""
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def start_moss_install():
+    with _MOSS_LOCK:
+        if _MOSS_STATE["running"]:
+            return None, "Une installation ou un telechargement est deja en cours."
+        if moss_runtime_installed():
+            return dict(_MOSS_STATE), ""
+        _MOSS_CANCEL.clear()
+        _MOSS_STATE.update({"running": True, "stage": "runtime", "error": "",
+                            "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
+                            "file": "", "scope": "runtime", "started": time.time()})
+    threading.Thread(target=_moss_install_worker, daemon=True, name="moss-install").start()
+    return moss_snapshot(), ""
+
+
+def _moss_install_worker():
+    runtime = moss_runtime_dir()
+    try:
+        runtime.mkdir(parents=True, exist_ok=True)
+        uv = runtime / "uv.exe"
+        if not uv.is_file():
+            with _MOSS_LOCK:
+                _MOSS_STATE.update({"stage": "runtime", "detail": "telechargement de l'outil d'installation"})
+            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+            archive = runtime / "uv.zip"
+            with requests.get(url, stream=True, timeout=(10, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(archive, "wb") as handle:
+                    for chunk in resp.iter_content(262144):
+                        if _MOSS_CANCEL.is_set():
+                            raise _MossCancelled()
+                        if chunk:
+                            handle.write(chunk)
+            with zipfile.ZipFile(archive) as zf:
+                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
+                if not member:
+                    raise RuntimeError("uv.exe absent de l'archive")
+                uv.write_bytes(zf.read(member))
+            try:
+                archive.unlink()
+            except OSError:
+                pass
+        env = external_python_env()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
+        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
+        _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
+        py = runtime / "venv" / "Scripts" / "python.exe"
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"stage": "runtime", "detail": "PyTorch CUDA (plusieurs Go)"})
+        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
+                   "https://download.pytorch.org/whl/cu128", "torch==2.9.1", "torchaudio==2.9.1"],
+                  env, 5400)
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"stage": "runtime", "detail": "dependances MOSS-TTS"})
+        _qwen_run([uv, "pip", "install", "--python", py, "torchcodec==0.8.1",
+                   "transformers==5.0.0", "accelerate>=1.10.1", "safetensors==0.6.2",
+                   "numpy==2.1.0", "orjson==3.11.4", "tqdm==4.67.1", "PyYAML==6.0.3",
+                   "einops==0.8.1", "scipy==1.16.2", "librosa==0.11.0", "tiktoken==0.12.0",
+                   "psutil", "ninja", "soundfile"], env, 3600)
+        if not py.is_file():
+            raise RuntimeError("python du runtime MOSS-TTS introuvable apres installation")
+        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"running": False, "stage": "done", "detail": ""})
+        log("moss-tts : moteur installe dans " + str(runtime))
+    except _MossCancelled:
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
+        log("moss-tts : installation du moteur annulee")
+    except Exception as exc:
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"running": False, "stage": "error", "detail": "",
+                                "error": str(exc) or exc.__class__.__name__})
+        log("moss-tts : echec de l'installation du moteur " + repr(exc))
+
+
+def start_moss_download():
+    with _MOSS_LOCK:
+        if _MOSS_STATE["running"]:
+            return None, "Une installation ou un telechargement est deja en cours."
+        if moss_model_installed():
+            return dict(_MOSS_STATE), ""
+        total = moss_total_bytes()
+        _MOSS_CANCEL.clear()
+        _MOSS_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
+                            "done_bytes": 0, "total_bytes": total, "file": "",
+                            "scope": "model", "started": time.time()})
+    threading.Thread(target=_moss_download_worker, daemon=True, name="moss-download").start()
+    return moss_snapshot(), ""
+
+
+def _moss_download_worker():
+    jobs = ([(MOSS_MODEL_REPO, moss_model_dir(), name, size) for name, size in MOSS_MODEL_FILES]
+            + [(MOSS_CODEC_REPO, moss_codec_dir(), name, size) for name, size in MOSS_CODEC_FILES])
+    try:
+        for repo, folder, name, size in jobs:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / name
+            if target.is_file() and (not size or target.stat().st_size == size):
+                with _MOSS_LOCK:
+                    _MOSS_STATE["done_bytes"] += target.stat().st_size
+                continue
+            with _MOSS_LOCK:
+                _MOSS_STATE["file"] = name
+                _MOSS_STATE["detail"] = name
+            part = target.with_name(target.name + ".part")
+            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
+            if size > 50_000_000:
+                log("moss-tts : telechargement de " + name)
+            with requests.get(url, stream=True, timeout=(15, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(part, "wb") as handle:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        if _MOSS_CANCEL.is_set():
+                            raise _MossCancelled()
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        with _MOSS_LOCK:
+                            _MOSS_STATE["done_bytes"] += len(chunk)
+            part.replace(target)
+        if not moss_model_installed():
+            raise RuntimeError("fichiers MOSS-TTS absents apres telechargement")
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
+        log("moss-tts : modele telecharge dans " + str(moss_root() / "models"))
+    except _MossCancelled:
+        for _repo, folder, name, _size in jobs:
+            try:
+                (folder / (name + ".part")).unlink()
+            except OSError:
+                pass
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
+        log("moss-tts : telechargement du modele annule")
+    except Exception as exc:
+        with _MOSS_LOCK:
+            _MOSS_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
+                                "error": str(exc) or exc.__class__.__name__})
+        log("moss-tts : echec du telechargement " + repr(exc))
+
+
+# --------------------------------------------------------------------------- #
 # Dictee vocale (faster-whisper, CPU)
 # --------------------------------------------------------------------------- #
 
@@ -5177,6 +5773,23 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(tts_snapshot())
             return
 
+        if path == "/api/moss/status":
+            self.send_json(moss_status())
+            return
+
+        if path == "/api/moss/history":
+            self.send_json({"history": moss_history_read()})
+            return
+
+        if path.startswith("/api/moss/audio/"):
+            hid = re.sub(r"[^0-9A-Za-z_-]", "", path.rsplit("/", 1)[-1])
+            target = moss_outputs_dir() / (hid + ".wav")
+            if hid and target.is_file():
+                self.send_audio(target.read_bytes())
+            else:
+                self.send_json({"error": "audio introuvable"}, 404)
+            return
+
         if path == "/api/tts/qwen/progress":
             self.send_json(qwen_snapshot())
             return
@@ -5359,6 +5972,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/model":
             body = self.read_json()
+            if _MOSS["active"]:
+                self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour charger un modele de chat."}, 409)
+                return
             name = body.get("model")
             if not name:
                 self.send_json({"error": "modele manquant"}, 400)
@@ -5504,6 +6120,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.read_json()
             except Exception:
                 pass
+            if _MOSS["active"]:
+                self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
+                return
             if not TTS_ENABLED or TTS_ENGINE != "qwen3":
                 self.send_json({"error": "La lecture vocale naturelle (Qwen3-TTS) n'est pas activee."}, 409)
                 return
@@ -5552,6 +6171,9 @@ class Handler(BaseHTTPRequestHandler):
             if not text:
                 self.send_json({"error": "texte vide"}, 400)
                 return
+            if _MOSS["active"]:
+                self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
+                return
             if TTS_ENGINE == "qwen3" and not qwen_python():
                 self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
                                          "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
@@ -5579,6 +6201,138 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_audio(audio)
             return
+        if path == "/api/moss/enter":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            self.send_json({"ok": True, **moss_enter()})
+            return
+        if path == "/api/moss/leave":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            self.send_json({"ok": True, **moss_leave()})
+            return
+        if path == "/api/moss/install":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if moss_runtime_installed():
+                self.send_json({"ok": True, "status": moss_status()})
+                return
+            _snapshot, error = start_moss_install()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "status": moss_status()})
+            return
+        if path == "/api/moss/download":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if moss_model_installed():
+                self.send_json({"ok": True, "status": moss_status()})
+                return
+            _snapshot, error = start_moss_download()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "status": moss_status()})
+            return
+        if path == "/api/moss/load":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if not moss_runtime_installed():
+                self.send_json({"error": "Le moteur MOSS-TTS n'est pas installe."}, 409)
+                return
+            if not moss_model_installed():
+                self.send_json({"error": "Le modele MOSS-TTS n'est pas telecharge."}, 409)
+                return
+            _ok, error = moss_load_async()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "status": moss_status()})
+            return
+        if path == "/api/moss/unload":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            already = _MOSS["proc"] is None and not _MOSS["starting"]
+            moss_worker_stop()
+            _MOSS["starting"] = False
+            self.send_json({"ok": True, "already": already, "status": moss_status()})
+            return
+        if path == "/api/moss/ref":
+            body = self.read_json()
+            result, error = moss_save_ref(body.get("name") or "voix.wav", body.get("data") or "")
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            self.send_json({"ok": True, **(result or {})})
+            return
+        if path == "/api/moss/speak":
+            body = self.read_json()
+            text = str(body.get("text") or "").strip()
+            if not text:
+                self.send_json({"error": "Texte vide."}, 400)
+                return
+            if len(text) > MOSS_MAX_TEXT:
+                self.send_json({"error": "Texte trop long (5000 caracteres max)."}, 400)
+                return
+            if not moss_runtime_installed():
+                self.send_json({"error": "Le moteur MOSS-TTS n'est pas installe."}, 409)
+                return
+            if not moss_model_installed():
+                self.send_json({"error": "Le modele MOSS-TTS n'est pas telecharge."}, 409)
+                return
+            language = str(body.get("language") or "").strip().lower()
+            if language not in MOSS_LANGS:
+                language = ""
+            ref_path, ref_name = None, ""
+            rid = str(body.get("ref") or "").strip()
+            if rid:
+                ref_path, ref_name = moss_ref_resolve(rid)
+                if not ref_path:
+                    self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau."}, 400)
+                    return
+            try:
+                n_vq = int(body.get("n_vq") or 32)
+            except (TypeError, ValueError):
+                n_vq = 32
+            if n_vq not in MOSS_VQ:
+                n_vq = 32
+            tokens = body.get("tokens")
+            try:
+                tokens = int(tokens) if tokens not in (None, "", 0, "0") else None
+            except (TypeError, ValueError):
+                tokens = None
+            result, error = moss_synthesize(text, language, ref_path=ref_path,
+                                            tokens=tokens, n_vq=n_vq)
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            entry = moss_add_history(result["wav"], {
+                "text": text, "language": language, "clone": bool(ref_path),
+                "ref_name": ref_name}, result["seconds"])
+            log(f"moss-tts : {len(text)} caracteres -> {entry['seconds']} s")
+            self.send_json({"ok": True, "entry": entry})
+            return
+        if path == "/api/moss/history/clear":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            moss_clear_history()
+            self.send_json({"ok": True})
+            return
         self.send_json({"error": "not found"}, 404)
 
     def do_DELETE(self):
@@ -5594,6 +6348,10 @@ class Handler(BaseHTTPRequestHandler):
             if target.exists():
                 target.unlink()
             self.send_json({"ok": True})
+            return
+        if path.startswith("/api/moss/history/"):
+            hid = path.rsplit("/", 1)[-1]
+            self.send_json({"ok": True, "deleted": moss_delete_history(hid)})
             return
         self.send_json({"error": "not found"}, 404)
 
@@ -5620,6 +6378,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- dictee ----------------------------------------------------------- #
     def handle_transcribe(self):
+        if _MOSS["active"]:
+            self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour dicter."}, 409)
+            return
         if not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : lance une fois Start_DebridAI.bat "
                                      "(installation de faster-whisper), puis rouvre DebridAI."}, 503)
@@ -5645,6 +6406,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- chat ------------------------------------------------------------- #
     def handle_chat(self):
+        if _MOSS["active"]:
+            self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour discuter."}, 409)
+            return
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -5837,6 +6601,10 @@ def main():
         CLOSING = True
         try:
             httpd.server_close()
+        except Exception:
+            pass
+        try:
+            moss_worker_stop()
         except Exception:
             pass
         stop_llm()

@@ -328,6 +328,10 @@ def main():
                 pass
             server.log("fermeture : dechargement du modele")
             try:
+                server.moss_worker_stop()
+            except Exception:
+                pass
+            try:
                 server.stop_llm()
             except Exception:
                 pass

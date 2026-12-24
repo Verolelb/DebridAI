@@ -17,6 +17,7 @@ APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
 
 datas = [("ui.html", "."), ("assets/debridai.ico", "assets"), ("stt_worker.py", "."),
          ("qwen_tts_worker.py", "."),
+         ("moss_worker.py", "."),
          ("../models/README.md", "templates/models"),
          ("../llama-prism/README.md", "templates/llama-prism")]
 datas += collect_data_files("webview")
