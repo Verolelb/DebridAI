@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.62"
+APP_VERSION = "1.0.63"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -4982,7 +4982,7 @@ def nano_model_installed():
 
 
 _NANO = {"proc": None, "loaded": False, "starting": False, "error": "", "voices": [],
-         "device": "", "gen_lock": threading.Lock()}
+         "gen_lock": threading.Lock()}
 _NANO_LOCK = threading.Lock()
 _NANO_START_LOCK = threading.Lock()
 _NANO_CANCEL = threading.Event()
@@ -5031,19 +5031,10 @@ def nano_manifest_voices():
     return list(_NANO_VOICES)
 
 
-def nano_gpu_installed():
-    """Vrai si onnxruntime-gpu et les bibliotheques CUDA (paquets nvidia-*) sont installes."""
-    sp = nano_runtime_dir() / "venv" / "Lib" / "site-packages"
-    return ((sp / "onnxruntime" / "capi" / "onnxruntime_providers_cuda.dll").is_file()
-            and (sp / "nvidia" / "cudnn").is_dir() and (sp / "nvidia" / "cublas").is_dir())
-
-
 def nano_status():
     voices = list(_NANO["voices"]) or nano_manifest_voices()
-    gpu = nano_gpu_installed()
     return {"runtime": nano_runtime_installed(), "model": nano_model_installed(),
             "installed": nano_runtime_installed() and nano_model_installed(),
-            "gpu": gpu, "device": _NANO.get("device") or ("cuda" if gpu else "cpu"),
             "loaded": bool(_NANO["loaded"] and nano_worker_alive()),
             "loading": bool(_NANO["starting"]), "error": _NANO["error"],
             "voices": [v["voice"] for v in voices],
@@ -5055,7 +5046,6 @@ def nano_worker_stop():
     proc = _NANO["proc"]
     _NANO["proc"] = None
     _NANO["loaded"] = False
-    _NANO["device"] = ""
     if not proc:
         return
     try:
@@ -5070,57 +5060,6 @@ def nano_worker_stop():
             proc.kill()
         except Exception:
             pass
-
-
-NANO_GPU_PACKAGES = ["onnxruntime-gpu>=1.20.0", "nvidia-cudnn-cu12", "nvidia-cublas-cu12", "nvidia-cuda-nvrtc-cu12"]
-
-
-def start_nano_gpu():
-    with _NANO_LOCK:
-        if _NANO_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if not nano_runtime_installed():
-            return None, "Installe d'abord le moteur MOSS-TTS-Nano."
-        if nano_gpu_installed():
-            return dict(_NANO_STATE), ""
-        _NANO_CANCEL.clear()
-        _NANO_STATE.update({"running": True, "stage": "gpu", "error": "", "detail": "onnxruntime GPU (CUDA)",
-                            "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "gpu",
-                            "started": time.time()})
-    # Le worker en cours utilise les fichiers du runtime : on le decharge avant l'installation.
-    nano_worker_stop()
-    threading.Thread(target=_nano_gpu_worker, daemon=True, name="nano-gpu").start()
-    return nano_snapshot(), ""
-
-
-def _nano_gpu_worker():
-    runtime = nano_runtime_dir()
-    try:
-        uv = runtime / "uv.exe"
-        if not uv.is_file():
-            uv = moss_runtime_dir() / "uv.exe"
-        py = nano_python()
-        if not uv.is_file() or not py.is_file():
-            raise RuntimeError("outil d'installation ou Python du runtime absent")
-        env = external_python_env()
-        env["PYTHONUTF8"] = "1"
-        env["PYTHONIOENCODING"] = "utf-8"
-        moss_py_dir = moss_runtime_dir() / "python"
-        env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
-        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
-        with _NANO_LOCK:
-            _NANO_STATE.update({"stage": "gpu", "detail": "telechargement de onnxruntime-gpu et CUDA (~2 Go)"})
-        _qwen_run([uv, "pip", "install", "--reinstall", "--python", py] + NANO_GPU_PACKAGES, env, 3600)
-        if not nano_gpu_installed():
-            raise RuntimeError("onnxruntime-gpu installe mais bibliotheques CUDA introuvables")
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "done", "detail": ""})
-        log("moss-tts-nano : acceleration GPU installee")
-    except Exception as exc:
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "error", "detail": "",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("moss-tts-nano : echec de l'installation GPU " + repr(exc))
 
 
 def _nano_worker_start():
@@ -5169,7 +5108,6 @@ def _nano_worker_start():
     _NANO["proc"] = proc
     _NANO["loaded"] = True
     _NANO["voices"] = list(first.get("voices") or [])
-    _NANO["device"] = str(first.get("device") or "cpu")
     _NANO["error"] = ""
     return proc, None
 
@@ -5191,7 +5129,7 @@ def nano_load_async():
                 _NANO["error"] = error
                 log("moss-tts-nano : chargement impossible : " + str(error)[:300])
             else:
-                log("moss-tts-nano : moteur charge (" + str(_NANO.get("device") or "cpu") + ")")
+                log("moss-tts-nano : moteur charge (CPU)")
         except Exception as exc:
             _NANO["error"] = f"{type(exc).__name__}: {exc}"
         finally:
@@ -9556,17 +9494,6 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             snapshot, error = start_nano_download()
-            if error:
-                self.send_json({"error": error}, 409 if "cours" in error else 400)
-                return
-            self.send_json({"ok": True, "nano": nano_status()})
-            return
-        if path == "/api/nano/gpu":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            snapshot, error = start_nano_gpu()
             if error:
                 self.send_json({"error": error}, 409 if "cours" in error else 400)
                 return
