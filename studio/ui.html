@@ -1507,7 +1507,7 @@ const I18N = {
     tts_fit_ok: "Your PC can run it: {ram} GB RAM, {cpus} CPU cores.",
     tts_fit_disabled: "This PC looks too light for voice reading ({ram} GB RAM). Keep the written answers.",
     tts_dl_bg: "You can close this window: the download continues in the background.",
-    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU): fast and accurate in 25 languages, French included. First use: ~670 MB to download.",
+    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU): 25 languages, French included, fast (default). Canary-Qwen-2.5B (NVIDIA GPU): English only, very accurate. First use: ~670 MB (Parakeet) or ~4.4 GB (Canary).",
     stt_lang: "Spoken language", stt_lang_desc: "Expected spoken language, or automatic detection.",
     auto_detect: "automatic detection", silence: "Stop on silence",
     silence_desc: "Dictation stops by itself after this time without speech. 0 = off.",
@@ -1538,6 +1538,7 @@ const I18N = {
     update_error: "Cannot check for updates right now",
     update_version: "Version v{current}",
     stt_parakeet: "Parakeet TDT 0.6B v3 (int8, CPU)",
+    stt_canary: "Canary-Qwen-2.5B (English, NVIDIA GPU)",
     stt_tiny: "tiny · very fast, less accurate", stt_base: "base · fast",
     stt_small: "small · balanced", stt_medium: "medium · accurate",
     stt_large_turbo: "large-v3-turbo · very accurate and fast",
@@ -1756,8 +1757,8 @@ const I18N = {
     profile_first_title: "A profile is ready for your PC",
     profile_first_sub: "DebridAI picked settings from your graphics card and memory. You can change them later in Settings.",
     profile_first_p1t: "Context {ctx} · {ngl} GPU layers · {steps} max steps",
-    profile_first_p2t: "Local dictation: Parakeet TDT 0.6B v3",
-    profile_whisper_dl: "Parakeet TDT 0.6B v3 is downloaded once from Hugging Face (about {size}).",
+    profile_first_p2t: "Local dictation: {stt}",
+    profile_whisper_dl: "{stt} is downloaded once from Hugging Face (about {size}).",
     profile_first_p3t: "Web search: {sources} sources max, {page} characters per page",
     profile_first_p4t: "Model size for your PC",
     profile_first_p4d: "For this machine: {hint}.",
@@ -1893,7 +1894,7 @@ const I18N = {
     tts_fit_ok: "Votre PC peut le faire : {ram} Go de RAM, {cpus} cœurs.",
     tts_fit_disabled: "Ce PC semble trop juste pour la lecture vocale ({ram} Go de RAM). Gardez les réponses écrites.",
     tts_dl_bg: "Vous pouvez fermer cette fenêtre : le téléchargement continue en arrière-plan.",
-    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU) : rapide et précis en 25 langues, français compris. Premier usage : ~670 Mo à télécharger.",
+    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU) : 25 langues, français compris, rapide (par défaut). Canary-Qwen-2.5B (GPU NVIDIA) : anglais uniquement, très précis. Premier usage : ~670 Mo (Parakeet) ou ~4,4 Go (Canary).",
     stt_lang: "Langue", stt_lang_desc: "Langue parlée attendue, ou détection automatique.",
     auto_detect: "détection automatique", silence: "Arrêt sur silence",
     silence_desc: "La dictée s'arrête seule après ce temps sans parole. 0 = désactivé.",
@@ -1924,6 +1925,7 @@ const I18N = {
     update_error: "Vérification des mises à jour impossible pour le moment",
     update_version: "Version v{current}",
     stt_parakeet: "Parakeet TDT 0.6B v3 (int8, CPU)",
+    stt_canary: "Canary-Qwen-2.5B (anglais, GPU NVIDIA)",
     stt_tiny: "tiny · très rapide, moins juste", stt_base: "base · rapide",
     stt_small: "small · équilibré", stt_medium: "medium · précis",
     stt_large_turbo: "large-v3-turbo · très précis et rapide",
@@ -2142,8 +2144,8 @@ const I18N = {
     profile_first_title: "Un profil est prêt pour ton PC",
     profile_first_sub: "DebridAI a choisi les réglages selon ta carte graphique et ta mémoire. Tu peux les changer plus tard dans Réglages.",
     profile_first_p1t: "Contexte {ctx} · {ngl} couches GPU · {steps} étapes max",
-    profile_first_p2t: "Dictée locale : Parakeet TDT 0.6B v3",
-    profile_whisper_dl: "Parakeet TDT 0.6B v3 est téléchargé une seule fois depuis Hugging Face (environ {size}).",
+    profile_first_p2t: "Dictée locale : {stt}",
+    profile_whisper_dl: "{stt} est téléchargé une seule fois depuis Hugging Face (environ {size}).",
     profile_first_p3t: "Recherche Web : {sources} sources max, {page} caractères par page",
     profile_first_p4t: "Taille de modèle pour ton PC",
     profile_first_p4d: "Pour cette machine : {hint}.",
@@ -2279,7 +2281,7 @@ const I18N = {
     tts_fit_ok: "Tu PC puede hacerlo: {ram} GB de RAM, {cpus} núcleos.",
     tts_fit_disabled: "Este PC parece demasiado justo para la lectura en voz alta ({ram} GB de RAM). Conserva las respuestas escritas.",
     tts_dl_bg: "Puedes cerrar esta ventana: la descarga continúa en segundo plano.",
-    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU): rápido y preciso en 25 idiomas, francés incluido. Primer uso: ~670 MB para descargar.",
+    whisper_desc: "Parakeet TDT 0.6B v3 (int8, CPU): 25 idiomas, francés incluido, rápido (predeterminado). Canary-Qwen-2.5B (GPU NVIDIA): solo inglés, muy preciso. Primer uso: ~670 MB (Parakeet) o ~4,4 GB (Canary).",
     stt_lang: "Idioma hablado", stt_lang_desc: "Idioma hablado esperado, o detección automática.",
     auto_detect: "detección automática", silence: "Parar por silencio",
     silence_desc: "El dictado se detiene solo tras este tiempo sin hablar. 0 = desactivado.",
@@ -2310,6 +2312,7 @@ const I18N = {
     update_error: "No se pueden buscar actualizaciones ahora",
     update_version: "Versión v{current}",
     stt_parakeet: "Parakeet TDT 0.6B v3 (int8, CPU)",
+    stt_canary: "Canary-Qwen-2.5B (inglés, GPU NVIDIA)",
     stt_tiny: "tiny · muy rápido, menos preciso", stt_base: "base · rápido",
     stt_small: "small · equilibrado", stt_medium: "medium · preciso",
     stt_large_turbo: "large-v3-turbo · muy preciso y rápido",
@@ -2528,8 +2531,8 @@ const I18N = {
     profile_first_title: "Hay un perfil listo para tu PC",
     profile_first_sub: "DebridAI eligió los ajustes según tu tarjeta gráfica y tu memoria. Puedes cambiarlos más tarde en Ajustes.",
     profile_first_p1t: "Contexto {ctx} · {ngl} capas GPU · {steps} pasos máx.",
-    profile_first_p2t: "Dictado local: Parakeet TDT 0.6B v3",
-    profile_whisper_dl: "Parakeet TDT 0.6B v3 se descarga una sola vez desde Hugging Face (unos {size}).",
+    profile_first_p2t: "Dictado local: {stt}",
+    profile_whisper_dl: "{stt} se descarga una sola vez desde Hugging Face (unos {size}).",
     profile_first_p3t: "Búsqueda Web: {sources} fuentes máx., {page} caracteres por página",
     profile_first_p4t: "Tamaño de modelo para tu PC",
     profile_first_p4d: "Para esta máquina: {hint}.",
@@ -2665,7 +2668,7 @@ const I18N = {
     tts_fit_ok: "你的电脑可以运行：{ram} GB 内存，{cpus} 个处理器核心。",
     tts_fit_disabled: "这台电脑运行语音朗读比较吃力（{ram} GB 内存）。建议保留文字回答。",
     tts_dl_bg: "可以关闭此窗口：下载会在后台继续。",
-    whisper_desc: "Parakeet TDT 0.6B v3（int8，CPU）：支持 25 种语言（含法语），快速且准确。首次使用需下载约 670 MB。",
+    whisper_desc: "Parakeet TDT 0.6B v3（int8，CPU）：支持 25 种语言（含法语），快速（默认）。Canary-Qwen-2.5B（NVIDIA 显卡）：仅英语，非常准确。首次使用需下载约 670 MB（Parakeet）或约 4.4 GB（Canary）。",
     stt_lang: "语音语言", stt_lang_desc: "预期的语音语言，或自动检测。",
     auto_detect: "自动检测", silence: "静音自动停止",
     silence_desc: "超过这段时间没有声音，语音输入会自动停止。0 = 关闭。",
@@ -2696,6 +2699,7 @@ const I18N = {
     update_error: "暂时无法检查更新",
     update_version: "版本 v{current}",
     stt_parakeet: "Parakeet TDT 0.6B v3（int8，CPU）",
+    stt_canary: "Canary-Qwen-2.5B（英语，NVIDIA 显卡）",
     stt_tiny: "tiny · 很快，准确度较低", stt_base: "base · 快速",
     stt_small: "small · 均衡", stt_medium: "medium · 准确",
     stt_large_turbo: "large-v3-turbo · 准确又快速",
@@ -2914,8 +2918,8 @@ const I18N = {
     profile_first_title: "已为你的电脑准备好配置",
     profile_first_sub: "DebridAI 根据你的显卡和内存选择了设置。之后可在“设置”中修改。",
     profile_first_p1t: "上下文 {ctx} · GPU 层数 {ngl} · 最多 {steps} 步",
-    profile_first_p2t: "本地语音输入：Parakeet TDT 0.6B v3",
-    profile_whisper_dl: "Parakeet TDT 0.6B v3 首次使用时从 Hugging Face 下载（约 {size}）。",
+    profile_first_p2t: "本地语音输入：{stt}",
+    profile_whisper_dl: "{stt} 首次使用时从 Hugging Face 下载（约 {size}）。",
     profile_first_p3t: "网页搜索：最多 {sources} 个来源，每页 {page} 个字符",
     profile_first_p4t: "适合你电脑的模型大小",
     profile_first_p4d: "对于这台电脑：{hint}。",
@@ -3876,6 +3880,7 @@ async function toggleDictation(button, targetId, opts){
 function sttLabels(){
   return {
     "parakeet-tdt-0.6b-v3-int8": t("stt_parakeet"),
+    "canary-qwen-2.5b": t("stt_canary"),
   };
 }
 
@@ -5024,7 +5029,7 @@ el("welcomeSheet").addEventListener("mousedown", (event) => {
 });
 /* ------------------------- profil conseille (VRAM/RAM) ------------------- */
 const PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources", "page_chars", "run_timeout"];
-const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB"};
+const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB", "canary-qwen-2.5b": "4.4 GB"};
 async function loadProfile(refresh){
   try {
     const data = await api("/api/profile" + (refresh ? "?refresh=1" : ""), {cache: "no-store"});
@@ -5067,9 +5072,10 @@ function paintProfile(){
   el("profFirst1t").textContent = t("profile_first_p1t",
     {ctx: d.params.ctx, ngl: d.params.ngl, steps: d.params.max_steps});
   el("profFirst1d").textContent = t("profile_w_" + d.tier);
-  el("profFirst2t").textContent = t("profile_first_p2t", {stt: d.params.stt_model});
+  const sttName = sttLabels()[d.params.stt_model] || d.params.stt_model;
+  el("profFirst2t").textContent = t("profile_first_p2t", {stt: sttName});
   el("profFirst2d").textContent = t("profile_whisper_dl",
-    {stt: d.params.stt_model, size: WHISPER_SIZE[d.params.stt_model] || ""});
+    {stt: sttName, size: WHISPER_SIZE[d.params.stt_model] || ""});
   el("profFirst3t").textContent = t("profile_first_p3t",
     {sources: d.params.max_sources, page: d.params.page_chars});
   el("profFirst3d").textContent = t("profile_w_" + d.tier);

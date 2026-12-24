@@ -95,7 +95,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.48"
+APP_VERSION = "1.0.50"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -246,12 +246,17 @@ RUN_TIMEOUT = 120
 PAGE_CHARS = 6000
 MAX_SOURCES = 8
 
-# Dictee : Parakeet TDT 0.6B v3 int8 (sherpa-onnx, CPU, 25 langues, sans choix de langue).
+# Dictee : Parakeet TDT 0.6B v3 int8 (sherpa-onnx, CPU, 25 langues) par defaut,
+# ou Canary-Qwen-2.5B (CrispASR CUDA, GPU, anglais seulement).
 STT_ENGINE = "parakeet-tdt-0.6b-v3-int8"
+CANARY_ENGINE = "canary-qwen-2.5b"
 STT_MODEL = STT_ENGINE
 STT_REPO = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 STT_FILES = [("encoder.int8.onnx", 653312901), ("decoder.int8.onnx", 11845274),
              ("joiner.int8.onnx", 6355277), ("tokens.txt", 93939)]
+CANARY_REPO = "cstr/canary-qwen-2.5b-GGUF"
+CANARY_FILE = "canary-qwen-2.5b-q8_0.gguf"
+CANARY_SIZE = 4376615264
 STT_LANG = os.environ.get("DEBRIDAI_STT_LANG", "fr")
 # Role de l'IA defini par l'utilisateur (prompt systeme). Vide = comportement par defaut.
 # Mode "add" : remplace la phrase de role, garde les regles internes.
@@ -1213,7 +1218,7 @@ SETTING_DEFAULTS = {
     "reddit_password": "",
 }
 CTX_CHOICES = [8192, 16384, 32768, 49152, 65536, 98304, 131072]
-STT_CHOICES = [STT_ENGINE]
+STT_CHOICES = [STT_ENGINE, CANARY_ENGINE]
 STT_LANG_CHOICES = ["fr", "en", "auto"]
 
 
@@ -1392,7 +1397,11 @@ def apply_settings(values=None):
     PAGE_CHARS = int(values["page_chars"])
     MAX_STEPS = int(values["max_steps"])
     RUN_TIMEOUT = int(values["run_timeout"])
+    stt_prev = STT_MODEL
     STT_MODEL = values["stt_model"] if values.get("stt_model") in STT_CHOICES else STT_ENGINE
+    if stt_prev == CANARY_ENGINE and STT_MODEL != CANARY_ENGINE and globals().get("canary_worker_stop"):
+        # Retour a Parakeet : on libere la memoire graphique de Canary-Qwen.
+        canary_worker_stop()
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
     STT_AUTOSEND = bool(values["stt_autosend"])
@@ -4203,6 +4212,10 @@ def moss_enter():
             _stt["recognizer"] = None
     except Exception:
         pass
+    try:
+        canary_worker_stop()
+    except Exception:
+        pass
     gc.collect()
     log("moss-tts : mode exclusif active (modeles DebridAI decharges)")
     return moss_status()
@@ -4558,11 +4571,21 @@ def stt_snapshot():
 
 
 def stt_status():
-    available = importlib.util.find_spec("sherpa_onnx") is not None
-    return {"available": available, "engine": "parakeet", "model": STT_MODEL,
+    parakeet_avail = importlib.util.find_spec("sherpa_onnx") is not None
+    selected = STT_MODEL
+    return {"available": True if selected == CANARY_ENGINE else parakeet_avail,
+            "engine": selected, "model": selected,
             "lang": STT_LANG, "silence": STT_SILENCE, "autosend": STT_AUTOSEND,
-            "installed": stt_installed(),
-            "loaded": _stt["recognizer"] is not None, "progress": stt_snapshot()}
+            "installed": (canary_installed() if selected == CANARY_ENGINE else stt_installed()),
+            "loaded": (_stt["recognizer"] is not None) or canary_worker_alive(),
+            "progress": stt_snapshot(),
+            "models": {
+                STT_ENGINE: {"label": "Parakeet TDT 0.6B v3 (int8, CPU)", "installed": stt_installed(),
+                             "mb": 671, "languages": "25", "loaded": _stt["recognizer"] is not None},
+                CANARY_ENGINE: {"label": "Canary-Qwen-2.5B (English, GPU)", "installed": canary_installed(),
+                               "mb": 4377, "languages": "en", "runtime": canary_python().is_file(),
+                               "loaded": canary_worker_alive(), "progress": canary_snapshot()},
+            }}
 
 
 def stt_download_model():
@@ -4689,11 +4712,13 @@ def _split_at_silences(audio, sr=16000, max_s=15.0, min_s=4.0):
 
 def transcribe_audio(data, content_type):
     import numpy as np
-    recognizer = get_stt_model()
     audio = _decode_audio_16k(data)
     if audio.size == 0:
         raise RuntimeError("audio vide")
     duration = len(audio) / 16000.0
+    if STT_MODEL == CANARY_ENGINE:
+        return transcribe_canary(audio), duration
+    recognizer = get_stt_model()
     parts = []
     for chunk in _split_at_silences(audio):
         if chunk.size < 800:
@@ -4705,6 +4730,294 @@ def transcribe_audio(data, content_type):
         if text:
             parts.append(text)
     return " ".join(parts).strip(), duration
+
+
+# --------------------------------------------------------------------------- #
+# Dictee Canary-Qwen-2.5B (optionnel, CrispASR CUDA, GPU, anglais)
+# --------------------------------------------------------------------------- #
+
+_CANARY = {"proc": None, "loaded": False, "progress": {"stage": "idle", "detail": "",
+                                                        "done_bytes": 0, "total_bytes": CANARY_SIZE,
+                                                        "error": ""}}
+_CANARY_START_LOCK = threading.Lock()
+_CANARY_INSTALL_LOCK = threading.Lock()
+_CANARY_PROGRESS_LOCK = threading.Lock()
+
+
+def canary_dir():
+    return MODELS_DIR / "stt" / "canary-qwen-2.5b"
+
+
+def canary_model_path():
+    return canary_dir() / CANARY_FILE
+
+
+def canary_runtime_dir():
+    return canary_dir() / "runtime"
+
+
+def canary_python():
+    py = canary_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    return py if py.is_file() else None
+
+
+def canary_snapshot():
+    with _CANARY_PROGRESS_LOCK:
+        return dict(_CANARY["progress"])
+
+
+def _canary_progress(**patch):
+    with _CANARY_PROGRESS_LOCK:
+        _CANARY["progress"].update(patch)
+
+
+def canary_model_ok():
+    path = canary_model_path()
+    try:
+        return path.is_file() and path.stat().st_size == CANARY_SIZE
+    except OSError:
+        return False
+
+
+def canary_installed():
+    return canary_python() is not None and canary_model_ok()
+
+
+def _canary_uv():
+    runtime = canary_runtime_dir()
+    runtime.mkdir(parents=True, exist_ok=True)
+    uv_exe = runtime / "uv.exe"
+    if uv_exe.is_file():
+        return uv_exe
+    donor = qwen_runtime_dir() / "uv.exe"
+    if donor.is_file():
+        try:
+            uv_exe.write_bytes(donor.read_bytes())
+            return uv_exe
+        except OSError:
+            pass
+    _canary_progress(stage="runtime", detail="telechargement de l'outil d'installation")
+    url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+    archive = runtime / "uv.zip"
+    with requests.get(url, stream=True, timeout=(10, 120),
+                      headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+        resp.raise_for_status()
+        with open(archive, "wb") as handle:
+            for chunk in resp.iter_content(262144):
+                if chunk:
+                    handle.write(chunk)
+    with zipfile.ZipFile(archive) as zf:
+        member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
+        if not member:
+            raise RuntimeError("uv.exe absent de l'archive")
+        uv_exe.write_bytes(zf.read(member))
+    try:
+        archive.unlink()
+    except OSError:
+        pass
+    return uv_exe
+
+
+def canary_install_runtime():
+    """Installe Python 3.12 + crispasr (CUDA) dans models\\stt\\canary-qwen-2.5b\\runtime."""
+    runtime = canary_runtime_dir()
+    py = runtime / "venv" / "Scripts" / "python.exe"
+    if py.is_file():
+        return py
+    uv_exe = _canary_uv()
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
+    _canary_progress(stage="runtime", detail="Python 3.12")
+    log("canary-qwen : installation du runtime (Python 3.12)")
+    _qwen_run([uv_exe, "venv", "--python", "3.12", runtime / "venv"], env, 900)
+    _canary_progress(stage="runtime", detail="moteur CrispASR CUDA (plusieurs centaines de Mo)")
+    log("canary-qwen : installation de crispasr (CUDA)")
+    _qwen_run([uv_exe, "pip", "install", "--python", py, "numpy"], env, 600)
+    _qwen_run([uv_exe, "pip", "install", "--python", py,
+               "--extra-index-url", "https://crispstrobe.github.io/CrispASR/whl/cuda/",
+               "--index-strategy", "unsafe-best-match", "crispasr"], env, 1800)
+    if not py.is_file():
+        raise RuntimeError("python du runtime introuvable apres installation")
+    log("canary-qwen : runtime installe")
+    return py
+
+
+def canary_download_model():
+    """Telecharge le GGUF q8_0 de Canary-Qwen-2.5B (~4,4 Go) depuis Hugging Face."""
+    folder = canary_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    target = canary_model_path()
+    if canary_model_ok():
+        return target
+    part = target.with_name(target.name + ".part")
+    url = HF_RESOLVE.format(repo=CANARY_REPO, path=up.quote(CANARY_FILE))
+    _canary_progress(stage="model", detail="Canary-Qwen-2.5B q8_0 (~4,4 Go)",
+                     done_bytes=0, total_bytes=CANARY_SIZE)
+    log("canary-qwen : telechargement de " + CANARY_FILE)
+    done = 0
+    try:
+        with requests.get(url, stream=True, timeout=(15, 120),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(part, "wb") as handle:
+                for chunk in resp.iter_content(4 * 1024 * 1024):
+                    if not chunk:
+                        continue
+                    handle.write(chunk)
+                    done += len(chunk)
+                    _canary_progress(done_bytes=done)
+        if done != CANARY_SIZE:
+            raise RuntimeError(f"taille inattendue ({done} octets au lieu de {CANARY_SIZE})")
+        part.replace(target)
+    except Exception:
+        try:
+            part.unlink()
+        except OSError:
+            pass
+        raise
+    log("canary-qwen : modele telecharge dans " + str(folder))
+    return target
+
+
+def canary_ensure():
+    """Installe le runtime et telecharge le modele au premier usage."""
+    if canary_installed():
+        return
+    with _CANARY_INSTALL_LOCK:
+        try:
+            if canary_python() is None:
+                canary_install_runtime()
+            if not canary_model_ok():
+                canary_download_model()
+            _canary_progress(stage="done", detail="", error="")
+        except Exception as exc:
+            _canary_progress(stage="error", error=str(exc) or exc.__class__.__name__)
+            raise
+
+
+def canary_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "canary_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def canary_worker_alive():
+    proc = _CANARY["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def canary_worker_stop():
+    proc = _CANARY["proc"]
+    _CANARY["proc"] = None
+    _CANARY["loaded"] = False
+    if not proc:
+        return
+    try:
+        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def canary_worker_start():
+    with _CANARY_START_LOCK:
+        return _canary_worker_start()
+
+
+def _canary_worker_start():
+    script = canary_worker_script()
+    if not script:
+        return None, "Fichier du moteur Canary-Qwen absent de cette version : reinstalle DebridAI."
+    try:
+        canary_ensure()
+    except Exception as exc:
+        return None, ("Installation de Canary-Qwen impossible : " + str(exc) +
+                      " (verifie la connexion Internet).")
+    if canary_worker_alive():
+        return _CANARY["proc"], None
+    canary_worker_stop()
+    py = canary_python()
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log_path = DATA / "canary_stt.log"
+    try:
+        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    try:
+        # -P : retire le dossier du script (_MEI PyInstaller, avec python311.dll)
+        # de sys.path, sinon le Python 3.12 du runtime echoue a l'import.
+        proc = subprocess.Popen([str(py), "-P", str(script), str(canary_model_path())],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=err_handle, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(canary_dir()))
+    except Exception as exc:
+        return None, "Lancement du moteur Canary-Qwen impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
+    first = _qwen_read(proc, 300)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                     if line.strip()]
+            if lines:
+                log("canary-qwen : echec du moteur : " + " | ".join(lines[-5:])[:1200])
+        except OSError:
+            pass
+        return None, "Canary-Qwen n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
+    _CANARY["proc"] = proc
+    _CANARY["loaded"] = True
+    log("canary-qwen : moteur charge sur le GPU")
+    return proc, None
+
+
+def transcribe_canary(audio):
+    import base64
+    import numpy as np
+    chunks = [c for c in _split_at_silences(audio, sr=16000, max_s=30.0, min_s=8.0) if c.size >= 800]
+    if not chunks:
+        return ""
+    proc, error = canary_worker_start()
+    if not proc:
+        raise RuntimeError(error)
+    payload = {"op": "transcribe", "chunks": [
+        base64.b64encode(np.ascontiguousarray(c, dtype=np.float32).tobytes()).decode("ascii")
+        for c in chunks]}
+    try:
+        proc.stdin.write(json.dumps(payload) + "\n")
+        proc.stdin.flush()
+    except Exception as exc:
+        canary_worker_stop()
+        raise RuntimeError("moteur Canary-Qwen arrete : " + str(exc)) from exc
+    resp = _qwen_read(proc, 240)
+    if not resp:
+        canary_worker_stop()
+        raise RuntimeError("Canary-Qwen n'a pas repondu a temps")
+    if not resp.get("ok"):
+        raise RuntimeError("Canary-Qwen : " + str(resp.get("error") or "echec"))
+    return str(resp.get("text") or "").strip()
 
 
 # --------------------------------------------------------------------------- #
@@ -6465,8 +6778,12 @@ class Handler(BaseHTTPRequestHandler):
     # -- dictee ----------------------------------------------------------- #
     def handle_transcribe(self):
         # Parakeet tourne sur CPU : la dictee reste disponible meme quand
-        # MOSS-TTS occupe le GPU (onglet MOSS-TTS).
-        if not stt_status()["available"]:
+        # MOSS-TTS occupe le GPU. Canary-Qwen, lui, a besoin du GPU.
+        if _MOSS["active"] and STT_MODEL == CANARY_ENGINE:
+            self.send_json({"error": "MOSS-TTS est actif : la dictee Canary-Qwen utilise le GPU. "
+                                     "Quittez l'onglet MOSS-TTS ou choisissez Parakeet dans les reglages."}, 409)
+            return
+        if STT_MODEL != CANARY_ENGINE and not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)
             return

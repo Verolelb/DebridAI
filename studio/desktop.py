@@ -332,6 +332,10 @@ def main():
             except Exception:
                 pass
             try:
+                server.canary_worker_stop()
+            except Exception:
+                pass
+            try:
                 server.stop_llm()
             except Exception:
                 pass
