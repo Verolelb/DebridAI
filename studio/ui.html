@@ -544,7 +544,10 @@
   /* ---------------------------- studio MOSS-TTS --------------------------- */
   .app.moss-on .thread, .app.moss-on .composer-wrap, .app.moss-on #followBtn,
   .app.moss-on select#model, .app.moss-on #llmPill, .app.moss-on #modelUnloadTop,
-  .app.moss-on #exportPdf, .app.moss-on #termBtn, .app.moss-on #stopBtn{display:none !important}
+  .app.moss-on #exportPdf, .app.moss-on #termBtn, .app.moss-on #stopBtn,
+  .app.plex-on .thread, .app.plex-on .composer-wrap, .app.plex-on #followBtn,
+  .app.plex-on select#model, .app.plex-on #llmPill, .app.plex-on #modelUnloadTop,
+  .app.plex-on #exportPdf, .app.plex-on #termBtn, .app.plex-on #stopBtn{display:none !important}
   .moss{flex:1;min-height:0;overflow-y:auto;padding:16px 18px 28px}
   .moss[hidden]{display:none}
   .moss-wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
@@ -568,6 +571,10 @@
   #mossPlayerWrap[hidden]{display:none}
   #mossPlayerWrap a.mini{text-decoration:none}
   #mossPlayer{height:36px;flex:1;max-width:520px}
+  #plexInputWrap{display:flex;align-items:center;gap:8px;margin-top:8px}
+  #plexInputWrap[hidden]{display:none}
+  #plexInputPlayer,#plexPlayer{height:36px;flex:1;max-width:520px}
+  .moss-rec{background:#3a1a1a !important;border-color:#7a3a3a !important;color:#ffd7d7 !important}
   .moss-hist{display:flex;align-items:center;gap:7px;padding:6px 0;border-top:1px solid var(--line)}
   .moss-hist:first-child{border-top:0}
   .moss-hist-txt{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -680,6 +687,7 @@
         <button id="modeChat" class="on" data-i18n="chat">Chat</button>
         <button id="modeCode" data-i18n="code">Code</button>
         <button id="modeMoss" data-i18n="moss_tab">MOSS-TTS</button>
+        <button id="modePlex" data-i18n="plex_tab">PersonaPlex</button>
       </div>
       <select id="model" data-i18n-title="model_select_tip" title="Local model in use"></select>
       <span class="pill" id="llmPill"><i class="dot"></i><span id="llmText">—</span></span>
@@ -802,6 +810,76 @@
           <div class="lbl"><span data-i18n="moss_history">History</span>
             <button class="mini" id="mossHistClear" data-i18n="moss_clear">Clear</button></div>
           <div id="mossHistory"><div class="hint" data-i18n="moss_history_empty">No audio yet.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="moss" id="plexStudio" hidden>
+      <div class="moss-wrap">
+        <div class="moss-head">
+          <div>
+            <b data-i18n="plex_title">PersonaPlex Studio</b>
+            <span class="hint" data-i18n="plex_sub">English voice-to-voice conversation test, separate from the chat.</span>
+          </div>
+          <span class="pill" id="plexPill"><i class="dot"></i><span id="plexPillText">—</span></span>
+        </div>
+        <div class="moss-warn" data-i18n="plex_exclusive">Exclusive space: entering this tab stops the chat model, the chat voice, MOSS-TTS and dictation. GPU memory is kept for PersonaPlex. Leaving the tab unloads PersonaPlex; the chat model stays unloaded until you load it again.</div>
+
+        <div class="side-card moss-card" id="plexSetup">
+          <div class="lbl"><span data-i18n="plex_setup">Setup</span></div>
+          <div class="moss-row"><span data-i18n="plex_runtime_label">Engine (Python, PyTorch CUDA, ~4 GB)</span><b id="plexRtState">—</b></div>
+          <div class="moss-bar"><i id="plexRtBar"></i></div>
+          <div class="moss-row"><span data-i18n="plex_model_label">Model PersonaPlex 7B v1 INT8 + audio codec + voices (~10.6 GB)</span><b id="plexMdState">—</b></div>
+          <div class="moss-bar"><i id="plexMdBar"></i></div>
+          <div class="hint" id="plexProgressText" style="margin-top:2px"></div>
+          <div class="wsrow" style="margin-top:8px">
+            <button class="mini" id="plexInstRt" data-i18n="plex_install_rt">Install the engine</button>
+            <button class="mini" id="plexDlModel" data-i18n="plex_download_model">Download the model</button>
+          </div>
+          <div class="wsrow" style="margin-top:8px;align-items:center">
+            <input type="password" id="plexToken" autocomplete="off" spellcheck="false" data-i18n-placeholder="plex_token_ph" placeholder="Hugging Face token hf_..." style="flex:1;min-width:180px;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px">
+            <button class="mini" id="plexTokenSave" data-i18n="plex_token_save">Save token</button>
+            <span class="hint" id="plexTokenState"></span>
+          </div>
+          <div class="hint" data-i18n="plex_token_hint" style="margin-top:4px"></div>
+          <div class="wsrow" id="plexLoadRow" style="margin-top:6px">
+            <button class="mini pri" id="plexLoad" data-i18n="load">Load</button>
+            <button class="mini" id="plexUnload" data-i18n="unload_voice">Unload</button>
+          </div>
+        </div>
+
+        <div class="side-card moss-card">
+          <div class="lbl"><span data-i18n="plex_prompt_label">Role / persona prompt (English)</span></div>
+          <textarea id="plexPrompt" rows="3" maxlength="2000" data-i18n-placeholder="plex_prompt_ph" placeholder="You are a wise and friendly teacher..."></textarea>
+          <div class="lbl" style="margin-top:10px"><span data-i18n="plex_input_label">Your question (English audio)</span></div>
+          <div class="moss-opts">
+            <label><span data-i18n="plex_voice">Voice</span><select id="plexVoice"></select></label>
+            <label><span data-i18n="plex_silence">Silence after your message</span>
+              <select id="plexSilence"><option value="0">0 s</option><option value="2">2 s</option><option value="4" selected>4 s</option><option value="6">6 s</option><option value="8">8 s</option></select></label>
+          </div>
+          <div class="moss-refrow">
+            <input type="file" id="plexFile" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm audio/*" hidden>
+            <button class="mini" id="plexRec" data-i18n="plex_rec">Record with the microphone</button>
+            <button class="mini" id="plexFilePick" data-i18n="plex_file_pick">Choose an audio file</button>
+            <span class="hint" id="plexInputName"></span>
+          </div>
+          <div class="hint" data-i18n="plex_input_hint">Speak English. The reply has the same length as your audio: leave a few seconds of silence after your question so the model can answer.</div>
+          <div id="plexInputWrap" hidden><audio id="plexInputPlayer" controls></audio></div>
+          <div class="moss-actions">
+            <button class="mini pri" id="plexSend" data-i18n="plex_send">Generate reply</button>
+            <span class="hint" id="plexSendHint"></span>
+          </div>
+          <div id="plexPlayerWrap" hidden>
+            <audio id="plexPlayer" controls></audio>
+            <a class="mini" id="plexDownload" download data-i18n="plex_export">Save</a>
+          </div>
+          <div class="hint" id="plexAnswer" style="margin-top:8px;white-space:pre-wrap"></div>
+        </div>
+
+        <div class="side-card moss-card">
+          <div class="lbl"><span data-i18n="plex_history">History</span>
+            <button class="mini" id="plexHistClear" data-i18n="plex_clear">Clear</button></div>
+          <div id="plexHistory"><div class="hint" data-i18n="plex_history_empty">No conversation yet.</div></div>
         </div>
       </div>
     </section>
@@ -1813,6 +1891,30 @@ const I18N = {
     moss_clear: "Clear", moss_clone_tag: "cloned voice",
     moss_done_toast: "Audio ready ({s} s)", moss_no_text: "Type a text first.",
     moss_stopping_models: "Stopping DebridAI models to free the GPU…",
+    plex_tab: "PersonaPlex", plex_title: "PersonaPlex Studio",
+    plex_sub: "English voice-to-voice conversation test, separate from the chat.",
+    plex_exclusive: "Exclusive space: entering this tab stops the chat model, the chat voice, MOSS-TTS and dictation. GPU memory is kept for PersonaPlex. Leaving the tab unloads PersonaPlex; the chat model stays unloaded until you load it again.",
+    plex_setup: "Setup", plex_runtime_label: "Engine (Python, PyTorch CUDA, ~4 GB)",
+    plex_model_label: "Model PersonaPlex 7B v1 INT8 + audio codec + voices (~10.6 GB)",
+    plex_install_rt: "Install the engine", plex_download_model: "Download the model",
+    plex_token_ph: "Hugging Face token hf_...", plex_token_save: "Save token",
+    plex_token_hint: "Required for the audio codec and voices: accept the license on huggingface.co/nvidia/personaplex-7b-v1, then paste a read token here. It is stored only on this PC.",
+    plex_token_present: "Token saved", plex_token_missing: "Token missing", plex_token_ok: "Token saved.",
+    plex_progress_runtime: "Installation: {detail}", plex_progress_model: "Download: {pct}% · {file}",
+    plex_done: "Done.", plex_error: "PersonaPlex error: {msg}",
+    plex_loaded: "Loaded", plex_loading: "Loading…", plex_unloaded: "Unloaded", plex_error_pill: "Error",
+    plex_prompt_label: "Role / persona prompt (English)",
+    plex_prompt_ph: "You are a wise and friendly teacher. Answer questions or provide advice in a clear and engaging way.",
+    plex_input_label: "Your question (English audio)", plex_voice: "Voice", plex_silence: "Silence after your message",
+    plex_rec: "Record with the microphone", plex_file_pick: "Choose an audio file",
+    plex_input_hint: "Speak English. The reply has the same length as your audio: leave a few seconds of silence after your question so the model can answer.",
+    plex_input_ready: "{name} · {s} s", plex_rec_started: "Recording… speak now.",
+    plex_send: "Generate reply", plex_sending: "Generating the spoken reply…", plex_export: "Save",
+    plex_answer_label: "Spoken reply (text):", plex_answer_none: "(no text)",
+    plex_history: "History", plex_history_empty: "No conversation yet.", plex_clear: "Clear",
+    plex_no_audio: "Record your voice or choose an audio file first.",
+    plex_too_long: "Audio too long: 30 seconds max.", plex_too_big: "Audio file too big (30 MB max.).",
+    plex_done_toast: "Reply ready ({s} s)",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -2208,6 +2310,30 @@ const I18N = {
     moss_clear: "Vider", moss_clone_tag: "voix clonée",
     moss_done_toast: "Audio prêt ({s} s)", moss_no_text: "Écris d'abord un texte.",
     moss_stopping_models: "Arrêt des modèles DebridAI pour libérer la carte graphique…",
+    plex_tab: "PersonaPlex", plex_title: "Studio PersonaPlex",
+    plex_sub: "Test de conversation vocale en anglais, séparé du chat.",
+    plex_exclusive: "Espace exclusif : entrer dans cet onglet arrête le modèle du chat, la voix du chat, MOSS-TTS et la dictée. La mémoire du GPU est réservée à PersonaPlex. Quitter l'onglet décharge PersonaPlex ; le modèle du chat reste déchargé jusqu'à ce que tu le recharges.",
+    plex_setup: "Installation", plex_runtime_label: "Moteur (Python, PyTorch CUDA, ~4 Go)",
+    plex_model_label: "Modèle PersonaPlex 7B v1 INT8 + codec audio + voix (~10,6 Go)",
+    plex_install_rt: "Installer le moteur", plex_download_model: "Télécharger le modèle",
+    plex_token_ph: "Jeton Hugging Face hf_...", plex_token_save: "Enregistrer le jeton",
+    plex_token_hint: "Nécessaire pour le codec audio et les voix : accepte la licence sur huggingface.co/nvidia/personaplex-7b-v1, puis colle un jeton de lecture ici. Il est enregistré uniquement sur ce PC.",
+    plex_token_present: "Jeton enregistré", plex_token_missing: "Jeton manquant", plex_token_ok: "Jeton enregistré.",
+    plex_progress_runtime: "Installation : {detail}", plex_progress_model: "Téléchargement : {pct} % · {file}",
+    plex_done: "Terminé.", plex_error: "Erreur PersonaPlex : {msg}",
+    plex_loaded: "Chargé", plex_loading: "Chargement…", plex_unloaded: "Déchargé", plex_error_pill: "Erreur",
+    plex_prompt_label: "Consigne de rôle / personnage (en anglais)",
+    plex_prompt_ph: "You are a wise and friendly teacher. Answer questions or provide advice in a clear and engaging way.",
+    plex_input_label: "Ta question (audio en anglais)", plex_voice: "Voix", plex_silence: "Silence après ton message",
+    plex_rec: "Enregistrer avec le micro", plex_file_pick: "Choisir un fichier audio",
+    plex_input_hint: "Parle en anglais. La réponse dure aussi longtemps que ton audio : laisse quelques secondes de silence après ta question pour que le modèle puisse répondre.",
+    plex_input_ready: "{name} · {s} s", plex_rec_started: "Enregistrement… parle maintenant.",
+    plex_send: "Générer la réponse", plex_sending: "Génération de la réponse parlée…", plex_export: "Enregistrer",
+    plex_answer_label: "Réponse parlée (texte) :", plex_answer_none: "(aucun texte)",
+    plex_history: "Historique", plex_history_empty: "Aucune conversation pour l'instant.", plex_clear: "Vider",
+    plex_no_audio: "Enregistre ta voix ou choisis d'abord un fichier audio.",
+    plex_too_long: "Audio trop long : 30 secondes maximum.", plex_too_big: "Fichier audio trop lourd (30 Mo maximum).",
+    plex_done_toast: "Réponse prête ({s} s)",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -2603,6 +2729,30 @@ const I18N = {
     moss_clear: "Vaciar", moss_clone_tag: "voz clonada",
     moss_done_toast: "Audio listo ({s} s)", moss_no_text: "Escribe un texto primero.",
     moss_stopping_models: "Deteniendo los modelos de DebridAI para liberar la GPU…",
+    plex_tab: "PersonaPlex", plex_title: "Studio PersonaPlex",
+    plex_sub: "Prueba de conversación por voz en inglés, separada del chat.",
+    plex_exclusive: "Espacio exclusivo: entrar en esta pestaña detiene el modelo del chat, la voz del chat, MOSS-TTS y el dictado. La memoria de la GPU queda para PersonaPlex. Al salir de la pestaña se descarga PersonaPlex; el modelo del chat sigue descargado hasta que lo vuelvas a cargar.",
+    plex_setup: "Instalación", plex_runtime_label: "Motor (Python, PyTorch CUDA, ~4 GB)",
+    plex_model_label: "Modelo PersonaPlex 7B v1 INT8 + códec de audio + voces (~10,6 GB)",
+    plex_install_rt: "Instalar el motor", plex_download_model: "Descargar el modelo",
+    plex_token_ph: "Token de Hugging Face hf_...", plex_token_save: "Guardar token",
+    plex_token_hint: "Necesario para el códec de audio y las voces: acepta la licencia en huggingface.co/nvidia/personaplex-7b-v1 y pega aquí un token de lectura. Solo se guarda en este PC.",
+    plex_token_present: "Token guardado", plex_token_missing: "Falta el token", plex_token_ok: "Token guardado.",
+    plex_progress_runtime: "Instalación: {detail}", plex_progress_model: "Descarga: {pct} % · {file}",
+    plex_done: "Hecho.", plex_error: "Error de PersonaPlex: {msg}",
+    plex_loaded: "Cargado", plex_loading: "Cargando…", plex_unloaded: "Descargado", plex_error_pill: "Error",
+    plex_prompt_label: "Indicación de rol / personaje (en inglés)",
+    plex_prompt_ph: "You are a wise and friendly teacher. Answer questions or provide advice in a clear and engaging way.",
+    plex_input_label: "Tu pregunta (audio en inglés)", plex_voice: "Voz", plex_silence: "Silencio después de tu mensaje",
+    plex_rec: "Grabar con el micrófono", plex_file_pick: "Elegir un archivo de audio",
+    plex_input_hint: "Habla en inglés. La respuesta dura lo mismo que tu audio: deja unos segundos de silencio después de tu pregunta para que el modelo pueda responder.",
+    plex_input_ready: "{name} · {s} s", plex_rec_started: "Grabando… habla ahora.",
+    plex_send: "Generar respuesta", plex_sending: "Generando la respuesta hablada…", plex_export: "Guardar",
+    plex_answer_label: "Respuesta hablada (texto):", plex_answer_none: "(sin texto)",
+    plex_history: "Historial", plex_history_empty: "Aún no hay conversación.", plex_clear: "Vaciar",
+    plex_no_audio: "Graba tu voz o elige primero un archivo de audio.",
+    plex_too_long: "Audio demasiado largo: 30 segundos máximo.", plex_too_big: "Archivo de audio demasiado grande (30 MB máx.).",
+    plex_done_toast: "Respuesta lista ({s} s)",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -2998,6 +3148,30 @@ const I18N = {
     moss_clear: "清空", moss_clone_tag: "克隆声音",
     moss_done_toast: "音频已就绪（{s} 秒）", moss_no_text: "请先输入文字。",
     moss_stopping_models: "正在停止 DebridAI 模型以释放显卡…",
+    plex_tab: "PersonaPlex", plex_title: "PersonaPlex 工作室",
+    plex_sub: "英语语音对话测试，与聊天分开。",
+    plex_exclusive: "独立空间：进入此标签页会停止聊天模型、聊天语音、MOSS-TTS 和语音输入。显存留给 PersonaPlex。离开标签页时会卸载 PersonaPlex；聊天模型保持卸载状态，直到你再次加载。",
+    plex_setup: "安装", plex_runtime_label: "引擎（Python、PyTorch CUDA，约 4 GB）",
+    plex_model_label: "PersonaPlex 7B v1 INT8 模型 + 音频编解码器 + 声音（约 10.6 GB）",
+    plex_install_rt: "安装引擎", plex_download_model: "下载模型",
+    plex_token_ph: "Hugging Face 令牌 hf_...", plex_token_save: "保存令牌",
+    plex_token_hint: "音频编解码器和声音需要令牌：在 huggingface.co/nvidia/personaplex-7b-v1 接受许可，然后在此粘贴读取令牌。令牌只保存在本机。",
+    plex_token_present: "已保存令牌", plex_token_missing: "缺少令牌", plex_token_ok: "令牌已保存。",
+    plex_progress_runtime: "安装：{detail}", plex_progress_model: "下载：{pct}% · {file}",
+    plex_done: "完成。", plex_error: "PersonaPlex 错误：{msg}",
+    plex_loaded: "已加载", plex_loading: "加载中…", plex_unloaded: "已卸载", plex_error_pill: "错误",
+    plex_prompt_label: "角色 / 人设提示（英语）",
+    plex_prompt_ph: "You are a wise and friendly teacher. Answer questions or provide advice in a clear and engaging way.",
+    plex_input_label: "你的问题（英语音频）", plex_voice: "声音", plex_silence: "消息后的静音",
+    plex_rec: "用麦克风录音", plex_file_pick: "选择音频文件",
+    plex_input_hint: "请说英语。回复时长与音频相同：问题后留几秒静音，让模型有时间回答。",
+    plex_input_ready: "{name} · {s} 秒", plex_rec_started: "录音中…请说话。",
+    plex_send: "生成回复", plex_sending: "正在生成语音回复…", plex_export: "保存",
+    plex_answer_label: "语音回复（文字）：", plex_answer_none: "（无文字）",
+    plex_history: "历史记录", plex_history_empty: "还没有对话。", plex_clear: "清空",
+    plex_no_audio: "请先录音或选择音频文件。",
+    plex_too_long: "音频过长：最多 30 秒。", plex_too_big: "音频文件过大（最多 30 MB）。",
+    plex_done_toast: "回复已就绪（{s} 秒）",
   },
 };
 let LANG = (() => {
@@ -3026,8 +3200,9 @@ function setLang(lang){
   try { localStorage.setItem("debridai.lang", lang); } catch (e) {}
   el("langSel").value = lang;
   applyI18n();
-  if ((state.tab || "chat") !== "moss") setMode(state.mode, true);
-  else { paintMoss(); paintMossHistory(); if (state.moss.history.length) loadMossHistory(); }
+  if ((state.tab || "chat") === "moss") { paintMoss(); paintMossHistory(); if (state.moss.history.length) loadMossHistory(); }
+  else if ((state.tab || "chat") === "plex") { paintPlex(); paintPlexHistory(); if (state.plex.history.length) loadPlexHistory(); }
+  else setMode(state.mode, true);
   paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats();
   paintLlamaCard(); if (state.llama.open) paintLlamaSheet();
   paintProfile();
@@ -3050,6 +3225,8 @@ const state = {
   updateJob: null,
   tab: "chat",
   moss: {status: null, history: [], ref: null, timer: null, busy: false},
+  plex: {status: null, history: [], timer: null, busy: false, audioData: null, audioName: "",
+         audioSecs: 0, mediaRec: null, recStream: null, recChunks: [], recTimer: null, recStart: 0},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false,
        suggest: null, preferModel: ""}
@@ -4230,11 +4407,17 @@ function switchTab(tab){
   el("modeChat").classList.toggle("on", tab === "chat");
   el("modeCode").classList.toggle("on", tab === "code");
   el("modeMoss").classList.toggle("on", tab === "moss");
-  document.querySelector(".app").classList.toggle("moss-on", tab === "moss");
+  el("modePlex").classList.toggle("on", tab === "plex");
+  const app = document.querySelector(".app");
+  app.classList.toggle("moss-on", tab === "moss");
+  app.classList.toggle("plex-on", tab === "plex");
   el("mossStudio").hidden = tab !== "moss";
-  el("term").style.display = tab === "moss" ? "none" : "";
+  el("plexStudio").hidden = tab !== "plex";
+  el("term").style.display = (tab === "moss" || tab === "plex") ? "none" : "";
   if (tab === "moss" && prev !== "moss") enterMoss();
   if (tab !== "moss" && prev === "moss") leaveMoss();
+  if (tab === "plex" && prev !== "plex") enterPlex();
+  if (tab !== "plex" && prev === "plex") leavePlex();
 }
 function mossPct(prog){
   return prog && prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
@@ -4438,12 +4621,307 @@ el("mossHistClear").onclick = async () => {
   } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
 };
 
+/* ------------------------------ PersonaPlex ------------------------------ */
+function plexPct(prog){
+  return prog && prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
+}
+function paintPlex(){
+  const st = state.plex.status || {};
+  const prog = st.progress || {};
+  const loaded = !!st.loaded, loading = !!st.loading;
+  const pill = el("plexPill");
+  if (pill) pill.className = "pill " + (loaded ? "ready" : (loading || prog.running) ? "loading" : st.error ? "error" : "");
+  el("plexPillText").textContent = loaded ? t("plex_loaded") : loading ? t("plex_loading")
+    : st.error ? t("plex_error_pill") : t("plex_unloaded");
+  el("plexRtState").textContent = st.runtime ? t("moss_installed") : t("moss_missing");
+  el("plexMdState").textContent = (st.model && st.source) ? t("moss_installed") : t("moss_missing");
+  el("plexRtBar").style.width = st.runtime ? "100%" : "0%";
+  el("plexMdBar").style.width = (st.model && st.source) ? "100%"
+    : (prog.scope === "model" && prog.running ? plexPct(prog) + "%" : "0%");
+  const busyProg = !!prog.running;
+  el("plexInstRt").disabled = !!st.runtime || busyProg || loading;
+  el("plexDlModel").disabled = (!!st.model && !!st.source) || busyProg || loading || !st.token;
+  el("plexTokenState").textContent = st.token ? t("plex_token_present") : t("plex_token_missing");
+  el("plexTokenState").style.color = st.token ? "#cfe6da" : "#e8d9a8";
+  const ready = !!(st.runtime && st.model && st.source);
+  el("plexLoadRow").hidden = !ready;
+  el("plexLoad").disabled = !ready || loaded || loading;
+  el("plexUnload").disabled = (!loaded && !loading) || busyProg;
+  el("plexSend").disabled = !ready || state.plex.busy || busyProg || loading;
+  el("plexRec").disabled = state.plex.busy || !!state.plex.mediaRec;
+  el("plexFilePick").disabled = state.plex.busy || !!state.plex.mediaRec;
+  if (!state.plex.mediaRec) el("plexSendHint").textContent = state.plex.busy ? t("plex_sending") : "";
+  const voices = st.voices || [];
+  const sel = el("plexVoice");
+  if (voices.length && sel.dataset.sig !== voices.join(",")){
+    sel.innerHTML = voices.map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>").join("");
+    sel.dataset.sig = voices.join(",");
+    sel.value = st.default_voice || "NATF2";
+  }
+  let ptext = "";
+  if (busyProg){
+    if (prog.scope === "runtime") ptext = t("plex_progress_runtime", {detail: prog.detail || "…"});
+    else ptext = t("plex_progress_model", {pct: plexPct(prog), file: prog.file || ""});
+  } else if (prog.stage === "error" && prog.error) ptext = t("plex_error", {msg: prog.error});
+  else if (prog.stage === "done" && prog.scope) ptext = t("plex_done");
+  else if (st.error) ptext = t("plex_error", {msg: st.error});
+  el("plexProgressText").textContent = ptext;
+}
+function paintPlexHistory(){
+  const box = el("plexHistory");
+  if (!box) return;
+  const items = state.plex.history || [];
+  if (!items.length){
+    box.innerHTML = '<div class="hint">' + esc(t("plex_history_empty")) + '</div>';
+    return;
+  }
+  box.innerHTML = items.map((item) => {
+    const id = esc(item.id || "");
+    const secs = Number(item.seconds || 0).toFixed(1);
+    const txt = item.answer ? esc(item.answer) : esc(t("plex_answer_none"));
+    return '<div class="moss-hist">' +
+      '<button class="mini" data-plex-play="' + id + '" title="' + esc(t("plex_tab")) + '">▶</button>' +
+      '<div class="moss-hist-txt"><b>' + txt + '</b><span>' +
+      esc(mossDate(item.created)) + " · " + esc(secs) + " s · " + esc(item.voice || "") +
+      '</span></div>' +
+      '<a class="mini" href="/api/plex/audio/' + encodeURIComponent(item.id || "") + '" download="' + id + '.wav" title="' + esc(t("plex_export")) + '">⤓</a>' +
+      '<button class="mini" data-plex-del="' + id + '" title="' + esc(t("delete")) + '">×</button>' +
+      '</div>';
+  }).join("");
+}
+function pollPlex(){
+  clearTimeout(state.plex.timer);
+  state.plex.timer = setTimeout(async () => {
+    if (state.tab !== "plex") return;
+    await loadPlex();
+  }, 1200);
+}
+async function loadPlex(){
+  try {
+    const data = await api("/api/plex/status", {cache: "no-store"});
+    if (!data || data.error) return;
+    state.plex.status = data;
+    paintPlex();
+    const prog = data.progress || {};
+    if (data.loading || prog.running) pollPlex();
+  } catch (err) {}
+}
+async function loadPlexHistory(){
+  try {
+    const data = await api("/api/plex/history", {cache: "no-store"});
+    if (data && Array.isArray(data.history)) { state.plex.history = data.history; paintPlexHistory(); }
+  } catch (err) {}
+}
+async function enterPlex(){
+  state.plex.busy = false;
+  state.plex.status = state.plex.status || {};
+  const ta = el("plexPrompt");
+  if (!ta.value) ta.value = state.plex.status.default_prompt || "";
+  paintPlex();
+  try {
+    const data = await api("/api/plex/enter", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (state.tab === "plex") {
+      state.plex.status = data;
+      if (!ta.value) ta.value = data.default_prompt || "";
+      paintPlex();
+    }
+  } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+  loadStatus(); loadTts();
+  await loadPlexHistory();
+  if (state.tab === "plex") await loadPlex();
+}
+async function leavePlex(){
+  plexStopRec();
+  clearTimeout(state.plex.timer);
+  state.plex.busy = false;
+  try {
+    await api("/api/plex/leave", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  } catch (err) {}
+  loadStatus(); loadTts();
+}
+async function plexAction(path){
+  try {
+    const data = await api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.error) { toast(t("plex_error", {msg: data.error}), true); return; }
+    if (data.status) { state.plex.status = data.status; paintPlex(); }
+    const prog = (state.plex.status || {}).progress || {};
+    if ((state.plex.status || {}).loading || prog.running) pollPlex();
+  } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+}
+function plexSetAudio(dataUrl, name, secs){
+  state.plex.audioData = dataUrl;
+  state.plex.audioName = name || "audio";
+  state.plex.audioSecs = Number(secs || 0);
+  el("plexInputPlayer").src = dataUrl;
+  el("plexInputWrap").hidden = false;
+  el("plexInputName").textContent = t("plex_input_ready", {name: state.plex.audioName, s: state.plex.audioSecs.toFixed(1)});
+}
+function plexStopRec(){
+  const rec = state.plex.mediaRec;
+  if (!rec) return;
+  try { rec.stop(); } catch (err) {}
+}
+async function plexToggleRec(){
+  if (state.plex.mediaRec) { plexStopRec(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    toast(t("plex_error", {msg: "micro indisponible"}), true);
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    recorder.onstop = () => {
+      try { stream.getTracks().forEach((track) => track.stop()); } catch (err) {}
+      clearInterval(state.plex.recTimer);
+      state.plex.recTimer = null;
+      const secs = (Date.now() - state.plex.recStart) / 1000;
+      state.plex.mediaRec = null;
+      state.plex.recStream = null;
+      el("plexRec").classList.remove("moss-rec");
+      el("plexRec").textContent = t("plex_rec");
+      const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+      if (blob.size){
+        const reader = new FileReader();
+        reader.onload = () => {
+          plexSetAudio(String(reader.result || ""), "micro.webm", secs);
+          paintPlex();
+        };
+        reader.readAsDataURL(blob);
+      }
+      paintPlex();
+    };
+    recorder.start();
+    state.plex.mediaRec = recorder;
+    state.plex.recStream = stream;
+    state.plex.recStart = Date.now();
+    el("plexRec").classList.add("moss-rec");
+    el("plexRec").textContent = "■ 0 s";
+    el("plexSendHint").textContent = t("plex_rec_started");
+    state.plex.recTimer = setInterval(() => {
+      const secs = Math.floor((Date.now() - state.plex.recStart) / 1000);
+      if (secs >= 30) { plexStopRec(); return; }
+      el("plexRec").textContent = "■ " + secs + " s";
+    }, 250);
+    paintPlex();
+  } catch (err) {
+    toast(t("plex_error", {msg: (err && err.message) || String(err)}), true);
+  }
+}
+el("plexInstRt").onclick = () => plexAction("/api/plex/install");
+el("plexDlModel").onclick = () => plexAction("/api/plex/download");
+el("plexLoad").onclick = () => plexAction("/api/plex/load");
+el("plexUnload").onclick = async () => {
+  try {
+    const data = await api("/api/plex/unload", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.status) { state.plex.status = data.status; paintPlex(); }
+  } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+};
+el("plexTokenSave").onclick = async () => {
+  const token = (el("plexToken").value || "").trim();
+  if (!token) return;
+  try {
+    const data = await api("/api/plex/token", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token})});
+    if (data.error) { toast(t("plex_error", {msg: data.error}), true); return; }
+    el("plexToken").value = "";
+    if (data.status) { state.plex.status = data.status; paintPlex(); }
+    toast(t("plex_token_ok"));
+  } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+};
+el("plexRec").onclick = () => plexToggleRec();
+el("plexFilePick").onclick = () => el("plexFile").click();
+el("plexFile").onchange = (event) => {
+  const file = (event.target.files || [])[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 30 * 1024 * 1024) { toast(t("plex_too_big"), true); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || "");
+    const probe = new Audio();
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => {
+      const secs = isFinite(probe.duration) ? probe.duration : 0;
+      if (secs > 30.05) { toast(t("plex_too_long"), true); return; }
+      plexSetAudio(dataUrl, file.name, secs);
+      paintPlex();
+    };
+    probe.onerror = () => { plexSetAudio(dataUrl, file.name, 0); paintPlex(); };
+    probe.src = dataUrl;
+  };
+  reader.onerror = () => toast(t("plex_error", {msg: file.name}), true);
+  reader.readAsDataURL(file);
+};
+el("plexSend").onclick = async () => {
+  if (!state.plex.audioData) { toast(t("plex_no_audio"), true); return; }
+  if (state.plex.busy) return;
+  plexStopRec();
+  state.plex.busy = true;
+  paintPlex();
+  try {
+    const data = await api("/api/plex/speak", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({audio: state.plex.audioData, text_prompt: el("plexPrompt").value,
+        voice: el("plexVoice").value, silence: Number(el("plexSilence").value || 0)})});
+    if (data.error) { toast(t("plex_error", {msg: data.error}), true); return; }
+    if (data.entry) {
+      const url = "/api/plex/audio/" + encodeURIComponent(data.entry.id) + "?t=" + Date.now();
+      el("plexPlayer").src = url;
+      el("plexDownload").href = url;
+      el("plexDownload").download = data.entry.id + ".wav";
+      el("plexPlayerWrap").hidden = false;
+      el("plexAnswer").textContent = data.entry.answer
+        ? t("plex_answer_label") + " " + data.entry.answer
+        : t("plex_answer_none");
+      try { el("plexPlayer").play(); } catch (err) {}
+      state.plex.history.unshift(data.entry);
+      paintPlexHistory();
+      toast(t("plex_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
+    }
+  } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+  finally { state.plex.busy = false; paintPlex(); loadPlex(); }
+};
+el("plexHistory").addEventListener("click", async (event) => {
+  const play = event.target.closest("[data-plex-play]");
+  if (play) {
+    const id = play.dataset.plexPlay;
+    const url = "/api/plex/audio/" + encodeURIComponent(id) + "?t=" + Date.now();
+    el("plexPlayer").src = url;
+    el("plexDownload").href = url;
+    el("plexDownload").download = id + ".wav";
+    el("plexPlayerWrap").hidden = false;
+    const item = (state.plex.history || []).find((it) => it.id === id);
+    el("plexAnswer").textContent = item ? (item.answer ? t("plex_answer_label") + " " + item.answer : t("plex_answer_none")) : "";
+    try { el("plexPlayer").play(); } catch (err) {}
+    return;
+  }
+  const del = event.target.closest("[data-plex-del]");
+  if (del) {
+    const id = del.dataset.plexDel;
+    try {
+      await api("/api/plex/history/" + encodeURIComponent(id), {method: "DELETE"});
+      state.plex.history = state.plex.history.filter((item) => item.id !== id);
+      paintPlexHistory();
+    } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+  }
+});
+el("plexHistClear").onclick = async () => {
+  if (!(state.plex.history || []).length) return;
+  try {
+    await api("/api/plex/history/clear", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    state.plex.history = [];
+    paintPlexHistory();
+  } catch (err) { toast(t("plex_error", {msg: err.message}), true); }
+};
+
 /* --------------------------------- events -------------------------------- */
 el("newChat").onclick = newChat;
 el("exportPdf").onclick = exportPdf;
 el("modeChat").onclick = () => setMode("chat");
 el("modeCode").onclick = () => setMode("code");
 el("modeMoss").onclick = () => switchTab("moss");
+el("modePlex").onclick = () => switchTab("plex");
 el("send").onclick = send;
 el("stopBtn").onclick = stopRun;
 el("mic").onclick = toggleMic;
