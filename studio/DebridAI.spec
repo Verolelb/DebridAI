@@ -16,11 +16,9 @@ APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
                         re.M).group(1)
 
 datas = [("ui.html", "."), ("assets/debridai.ico", "assets"),
-         ("qwen_tts_worker.py", "."),
          ("moss_worker.py", "."),
          ("se_worker.py", "."),
          ("mt_worker.py", "."),
-         ("plex_worker.py", "."),
          ("canary_worker.py", "."),
          ("nano_worker.py", "."),
          ("diar_worker.py", "."),

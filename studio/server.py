@@ -99,7 +99,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.67"
+APP_VERSION = "1.0.68"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -240,6 +240,7 @@ OPEN_BROWSER = os.environ.get("DEBRIDAI_NO_BROWSER") != "1"
 NO_AUTOLOAD = os.environ.get("DEBRIDAI_NO_AUTOLOAD") == "1"
 # Passe a True pendant la fermeture : une nouvelle instance ne doit pas s'y connecter.
 CLOSING = False
+STOP_ALL = threading.Event()
 
 CTX = int(os.environ.get("DEBRIDAI_CTX", "32768"))
 MAX_STEPS = 12
@@ -276,8 +277,8 @@ STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
 TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
 TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
 TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
-# Moteur de lecture vocale : "kokoro" (CPU), "qwen3" (voix naturelle, GPU NVIDIA)
-# ou "magpie" (MagpieTTS Multilingual 357M via NeMo-Speech.cpp, GPU NVIDIA).
+# Moteur de lecture vocale : "kokoro" (CPU), "magpie" (MagpieTTS via NeMo-Speech.cpp, GPU),
+# "pocket" (Pocket TTS) ou "zonos3" (ZONOS3-Mini).
 TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "kokoro")
 MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo", "sofia": "Sofia"}
 # Le GGUF v2607 publie contient l'ancienne table de noms v2602 (John=0, Sofia=1, Aria=2, ...)
@@ -296,9 +297,6 @@ ZONOS_REF = ""
 ZONOS_REF_NAME = ""
 ZONOS_VOICE = "auto"
 MAGPIE_PORT = 9974
-QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
-# Voix Qwen3-TTS : "auto" (une voix selon la langue) ou un identifiant de QWEN_VOICE_NAMES.
-QWEN_VOICE = os.environ.get("DEBRIDAI_QWEN_VOICE", "auto")
 STT_PROMPT = ("Discussion avec un assistant. Mots frequents : DebridAI, llama, modele, "
               "dossier, fichier, dossier de travail, Python, Windows.")
 AUDIO_SUFFIX = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav",
@@ -1226,8 +1224,6 @@ SETTING_DEFAULTS = {
     "stt_autosend": STT_AUTOSEND,
     "tts_enabled": TTS_ENABLED,
     "tts_engine": TTS_ENGINE,
-    "qwen_size": QWEN_SIZE,
-    "qwen_voice": QWEN_VOICE,
     "magpie_voice": MAGPIE_VOICE,
     "nano_voice": NANO_VOICE,
     "nano_ref": NANO_REF,
@@ -1313,19 +1309,9 @@ def clean_settings(patch):
         clean["tts_enabled"] = bool(patch["tts_enabled"])
     if "tts_engine" in patch:
         engine = str(patch["tts_engine"] or "kokoro").strip().lower()
-        if engine not in ("kokoro", "qwen3", "magpie", "pocket", "zonos3"):
+        if engine not in ("kokoro", "magpie", "pocket", "zonos3"):
             return None, "Moteur de voix inconnu."
         clean["tts_engine"] = engine
-    if "qwen_size" in patch:
-        size = str(patch["qwen_size"] or "0.6b").strip().lower()
-        if size not in ("0.6b", "1.7b"):
-            return None, "Taille Qwen3-TTS inconnue."
-        clean["qwen_size"] = size
-    if "qwen_voice" in patch:
-        qv = str(patch["qwen_voice"] or "auto").strip().lower()
-        if qv != "auto" and qv not in QWEN_VOICE_NAMES:
-            return None, "Voix Qwen inconnue."
-        clean["qwen_voice"] = qv
     if "tts_voice" in patch:
         voice = str(patch["tts_voice"] or "auto").strip()
         if voice != "auto" and voice not in TTS_VOICES:
@@ -1439,7 +1425,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
-    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE, QWEN_VOICE, MAGPIE_VOICE
+    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, MAGPIE_VOICE
     global NANO_VOICE, NANO_REF, NANO_REF_NAME
     global POCKET_REF, POCKET_REF_NAME, ZONOS_REF, ZONOS_REF_NAME, ZONOS_VOICE
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
@@ -1476,14 +1462,7 @@ def apply_settings(values=None):
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
     prev_engine = TTS_ENGINE
     engine = str(values.get("tts_engine") or "kokoro")
-    TTS_ENGINE = engine if engine in ("kokoro", "qwen3", "magpie", "pocket", "zonos3") else "kokoro"
-    if prev_engine == "qwen3" and TTS_ENGINE != "qwen3" and globals().get("qwen_worker_stop"):
-        # Retour a Kokoro : on libere la memoire graphique du moteur Qwen.
-        qwen_worker_stop()
-        qw = globals().get("_QWEN")
-        if qw is not None:
-            qw["manual_off"] = True
-            qw["starting"] = False
+    TTS_ENGINE = engine if engine in ("kokoro", "magpie", "pocket", "zonos3") else "kokoro"
     if prev_engine == "magpie" and TTS_ENGINE != "magpie" and globals().get("magpie_worker_stop"):
         # On quitte MagpieTTS : on libere sa memoire graphique.
         magpie_worker_stop()
@@ -1504,14 +1483,6 @@ def apply_settings(values=None):
     ZONOS_REF = str(values.get("zonos_ref") or "").strip()[:120]
     ZONOS_REF_NAME = str(values.get("zonos_ref_name") or "").strip()[:120]
     ZONOS_VOICE = str(values.get("zonos_voice") or "auto").strip() or "auto"
-    size = str(values.get("qwen_size") or "0.6b")
-    if size not in ("0.6b", "1.7b"):
-        size = "0.6b"
-    if size != QWEN_SIZE and globals().get("qwen_worker_stop"):
-        qwen_worker_stop()
-    QWEN_SIZE = size
-    qv = str(values.get("qwen_voice") or "auto").strip().lower()
-    QWEN_VOICE = qv if qv in (globals().get("QWEN_VOICE_NAMES") or {}) else "auto"
     SYSTEM_PROMPT = str(values.get("system_prompt") or "").strip()
     SYSTEM_PROMPT_MODE = "replace" if values.get("system_prompt_mode") == "replace" else "add"
     DEFAULT_ENGINES = list(values["engines"])
@@ -2354,13 +2325,13 @@ def stop_llm():
 def cleanup_orphans():
     """Arrete les processus restes d'une session precedente (application fermee
     en force, plantage) : un llama-server orphelin garde toute la memoire
-    graphique et le moteur Qwen3-TTS n'a plus assez de VRAM pour lire.
+    graphique et les moteurs de voix n'ont plus assez de VRAM pour lire.
     Ne touche qu'aux executables de DebridAI ; a appeler au demarrage, avant
     de lancer le moindre processus (quand on possede le serveur)."""
     if os.name != "nt":
         return
     llama_roots = set()
-    for folder in (ROOT, BUNDLED_BIN, QWEN4_BIN, qwen_runtime_dir()):
+    for folder in (ROOT, BUNDLED_BIN, QWEN4_BIN):
         try:
             llama_roots.add(os.path.normcase(os.path.abspath(str(folder))))
         except OSError:
@@ -2368,9 +2339,7 @@ def cleanup_orphans():
     binary = find_llama_bin()
     if binary:
         llama_roots.add(os.path.normcase(os.path.abspath(str(binary.parent))))
-    qwen_root = os.path.normcase(os.path.abspath(str(qwen_runtime_dir())))
     moss_rt = os.path.normcase(os.path.abspath(str(moss_runtime_dir())))
-    plex_rt = os.path.normcase(os.path.abspath(str(plex_runtime_dir())))
     ps = ("Get-Process -Name 'llama-server','python' -ErrorAction SilentlyContinue | "
           "ForEach-Object { try { \"$($_.Id)|$($_.Path)\" } catch {} }")
     powershell = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -2397,7 +2366,7 @@ def cleanup_orphans():
         if name == "llama-server.exe":
             orphan = any(norm.startswith(root + os.sep) for root in llama_roots)
         elif name.startswith("python"):
-            orphan = any(norm.startswith(root + os.sep) for root in (qwen_root, moss_rt, plex_rt))
+            orphan = any(norm.startswith(root + os.sep) for root in (moss_rt,))
         if not orphan:
             continue
         try:
@@ -2478,12 +2447,17 @@ def tail_log(lines=14):
 
 def start_model(name, reason="demande"):
     """Demarre le modele demande (bloquant : a appeler dans un thread)."""
+    STOP_ALL.clear()
     with START_LOCK:
+        if STOP_ALL.is_set():
+            with LLM_LOCK:
+                LLM.update({"state": "idle", "detail": "", "error": None})
+            return False
         return _start_model(name, reason)
 
 
 def _start_model(name, reason="demande"):
-    if _MOSS["active"] or _PLEX["active"]:
+    if _MOSS["active"]:
         with LLM_LOCK:
             LLM.update({"state": "idle", "detail": "", "error": None})
         log("chargement du modele refuse : studio audio exclusif actif")
@@ -2525,7 +2499,7 @@ def _start_model(name, reason="demande"):
         proc, alias = spawn_llm(binary, model, minimal=(attempt == "minimal"))
         deadline = time.time() + 300
         while time.time() < deadline:
-            if _MOSS["active"] or _PLEX["active"]:
+            if _MOSS["active"] or STOP_ALL.is_set():
                 break
             if proc.poll() is not None:
                 break
@@ -2540,7 +2514,7 @@ def _start_model(name, reason="demande"):
             with LLM_LOCK:
                 if LLM["state"] == "loading":
                     LLM["detail"] = "chargement du modele (%ds)" % int(time.time() - LLM["started"])
-        if _MOSS["active"] or _PLEX["active"]:
+        if _MOSS["active"] or STOP_ALL.is_set():
             stop_llm()
             return False
         code = proc.poll()
@@ -3504,7 +3478,7 @@ def tts_status():
             "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
             "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
-            "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status(),
+            "engine": TTS_ENGINE,
             "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status(),
             "nano_voice": NANO_VOICE, "nano_ref": NANO_REF, "nano_ref_name": NANO_REF_NAME,
             "nano": nano_status(),
@@ -3566,21 +3540,6 @@ def tts_voice_for(voice, lang):
     return chosen, TTS_VOICES[chosen]["code"]
 
 
-def qwen_status():
-    hw = detect_hardware()
-    vram = float(hw.get("vram_gb") or 0) if hw.get("vendor") == "nvidia" else 0.0
-    runtime_py = qwen_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    runtime = runtime_py.is_file() or stt_python() is not None
-    return {"size": QWEN_SIZE, "sizes": [{"id": "0.6b", "mb": QWEN_MB["0.6b"], "label": "0.6B"},
-                                          {"id": "1.7b", "mb": QWEN_MB["1.7b"], "label": "1.7B"}],
-            "installed": {key: qwen_installed(key) for key in QWEN_REPOS},
-            "runtime": runtime, "runtime_installed": runtime_py.is_file(),
-            "vram_gb": vram, "vendor": hw.get("vendor") or "",
-            "can": vram >= 8, "recommended": "1.7b" if vram >= 12 else "0.6b",
-            "loaded": _QWEN["proc"] is not None, "loading": bool(_QWEN.get("starting")),
-            "progress": qwen_snapshot()}
-
-
 def tts_synthesize(text, lang="en", voice=None, speed=None):
     """Renvoie (wav_bytes, erreur)."""
     import numpy as np
@@ -3602,452 +3561,6 @@ def tts_synthesize(text, lang="en", voice=None, speed=None):
         handle.setframerate(int(rate))
         handle.writeframes(pcm.tobytes())
     return buffer.getvalue(), ""
-
-
-# --------------------------------------------------------------------------- #
-# Voix naturelle Qwen3-TTS (modeles officiels safetensors, GPU NVIDIA requis)
-# --------------------------------------------------------------------------- #
-
-QWEN_REPOS = {"0.6b": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "1.7b": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"}
-QWEN_MB = {"0.6b": 2500, "1.7b": 4600}
-QWEN_LANGUAGE = {"fr": "French", "es": "Spanish", "zh": "Chinese", "en": "English"}
-QWEN_SPEAKER = {"fr": "Serena", "es": "Serena", "zh": "Vivian", "en": "Aiden"}
-# Les 9 voix du modele Qwen3-TTS CustomVoice (cle = identifiant renvoye par le moteur).
-QWEN_VOICE_NAMES = {"aiden": "Aiden", "dylan": "Dylan", "eric": "Eric", "ono_anna": "Ono_Anna",
-                    "ryan": "Ryan", "serena": "Serena", "sohee": "Sohee",
-                    "uncle_fu": "Uncle_Fu", "vivian": "Vivian"}
-
-_QWEN = {"proc": None, "size": None, "gen_lock": threading.Lock(),
-         "starting": False, "manual_off": False}
-_QWEN_START_LOCK = threading.Lock()
-QWEN_TIMEOUT = 75
-_QWEN_LOCK = threading.Lock()
-_QWEN_CANCEL = threading.Event()
-_QWEN_STATE = {"running": False, "stage": "idle", "size": "", "error": "", "detail": "",
-               "done_bytes": 0, "total_bytes": 0, "file": "", "started": 0.0}
-
-
-class _QwenCancelled(Exception):
-    pass
-
-
-def qwen_model_dir(size):
-    return MODELS_DIR / "tts" / "qwen3" / size
-
-
-def qwen_runtime_dir():
-    return MODELS_DIR / "tts" / "qwen3" / "runtime"
-
-
-def qwen_installed(size):
-    folder = qwen_model_dir(size)
-    return ((folder / "model.safetensors").is_file()
-            and (folder / "speech_tokenizer" / "model.safetensors").is_file()
-            and (folder / "config.json").is_file()
-            and (folder / "speech_tokenizer" / "config.json").is_file())
-
-
-def qwen_snapshot():
-    with _QWEN_LOCK:
-        return dict(_QWEN_STATE)
-
-
-def qwen_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "qwen_tts_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def qwen_python():
-    """Python qui contient torch CUDA + qwen-tts (runtime installe ou venv de dev)."""
-    runtime_py = qwen_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    if runtime_py.is_file():
-        return runtime_py
-    return stt_python()
-
-
-def _qwen_run(args, env, timeout):
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    proc = subprocess.run([str(a) for a in args], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env,
-                          creationflags=flags)
-    if proc.returncode != 0:
-        lines = [line for line in ((proc.stderr or "") + "\n" + (proc.stdout or "")).splitlines()
-                 if line.strip()]
-        raise RuntimeError("installation du moteur : " +
-                           (lines[-1][:200] if lines else f"code {proc.returncode}"))
-
-
-def qwen_runtime_install():
-    """Installe un Python autonome + PyTorch CUDA + qwen-tts dans models\tts\qwen3\runtime."""
-    runtime = qwen_runtime_dir()
-    runtime.mkdir(parents=True, exist_ok=True)
-    py = runtime / "venv" / "Scripts" / "python.exe"
-    if py.is_file():
-        return py
-    uv_exe = runtime / "uv.exe"
-    if not uv_exe.is_file():
-        with _QWEN_LOCK:
-            _QWEN_STATE.update({"stage": "runtime", "detail": "telechargement de l'outil d'installation"})
-        url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-        archive = runtime / "uv.zip"
-        with requests.get(url, stream=True, timeout=(10, 120),
-                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            with open(archive, "wb") as handle:
-                for chunk in resp.iter_content(262144):
-                    if _QWEN_CANCEL.is_set():
-                        raise _QwenCancelled()
-                    if chunk:
-                        handle.write(chunk)
-        with zipfile.ZipFile(archive) as zf:
-            member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
-            if not member:
-                raise RuntimeError("uv.exe absent de l'archive")
-            uv_exe.write_bytes(zf.read(member))
-        try:
-            archive.unlink()
-        except OSError:
-            pass
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
-    with _QWEN_LOCK:
-        _QWEN_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
-    _qwen_run([uv_exe, "venv", "--python", "3.12", runtime / "venv"], env, 900)
-    with _QWEN_LOCK:
-        _QWEN_STATE.update({"stage": "runtime", "detail": "PyTorch CUDA (plusieurs Go)"})
-    _qwen_run([uv_exe, "pip", "install", "--python", py, "--index-url",
-               "https://download.pytorch.org/whl/cu128", "torch", "torchaudio"], env, 3600)
-    with _QWEN_LOCK:
-        _QWEN_STATE.update({"stage": "runtime", "detail": "moteur de voix"})
-    # faster-qwen3-tts (graphes CUDA) remplace qwen-tts par qwen-tts-hf et demande
-    # transformers 5.x : on fixe 5.15.1, version verifiee avec ce moteur.
-    _qwen_run([uv_exe, "pip", "install", "--python", py, "faster-qwen3-tts",
-               "transformers==5.15.1", "soundfile"], env, 1800)
-    if not py.is_file():
-        raise RuntimeError("python du runtime introuvable apres installation")
-    return py
-
-
-def start_qwen_download(size):
-    size = str(size or "").strip().lower()
-    if size not in QWEN_REPOS:
-        return None, "Taille inconnue (0.6b ou 1.7b)."
-    with _QWEN_LOCK:
-        if _QWEN_STATE["running"]:
-            return None, "telechargement deja en cours"
-        if qwen_installed(size) and qwen_python() is not None:
-            return dict(_QWEN_STATE), None
-        _QWEN_CANCEL.clear()
-        _QWEN_STATE.update({"running": True, "stage": "prepare", "size": size, "error": "",
-                            "detail": "", "done_bytes": 0, "total_bytes": 0, "file": "",
-                            "started": time.time()})
-    threading.Thread(target=_qwen_worker, args=(size,), daemon=True, name="qwen-download").start()
-    return qwen_snapshot(), None
-
-
-def _qwen_worker(size):
-    repo = QWEN_REPOS[size]
-    folder = qwen_model_dir(size)
-    try:
-        if not qwen_installed(size):
-            folder.mkdir(parents=True, exist_ok=True)
-            with _QWEN_LOCK:
-                _QWEN_STATE.update({"stage": "model"})
-            resp = requests.get(f"https://huggingface.co/api/models/{repo}/tree/main?recursive=true",
-                                timeout=(10, 30), headers={"User-Agent": f"DebridAI/{APP_VERSION}"})
-            resp.raise_for_status()
-            files = [row for row in resp.json() if row.get("type") == "file"]
-            total = sum(int(row.get("size") or 0) for row in files)
-            with _QWEN_LOCK:
-                _QWEN_STATE["total_bytes"] = total
-            for row in files:
-                rel = str(row.get("path") or "").replace("\\", "/")
-                if not rel or ".." in rel.split("/"):
-                    continue
-                want = int(row.get("size") or 0)
-                target = folder / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                if target.is_file() and target.stat().st_size == want:
-                    with _QWEN_LOCK:
-                        _QWEN_STATE["done_bytes"] += want
-                    continue
-                with _QWEN_LOCK:
-                    _QWEN_STATE["file"] = rel
-                part = target.with_name(target.name + ".part")
-                url = f"https://huggingface.co/{repo}/resolve/main/{rel}"
-                log(f"qwen3-tts : telechargement de {rel}")
-                with requests.get(url, stream=True, timeout=(10, 120),
-                                  headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as dl:
-                    dl.raise_for_status()
-                    with open(part, "wb") as handle:
-                        for chunk in dl.iter_content(524288):
-                            if _QWEN_CANCEL.is_set():
-                                raise _QwenCancelled()
-                            if not chunk:
-                                continue
-                            handle.write(chunk)
-                            with _QWEN_LOCK:
-                                _QWEN_STATE["done_bytes"] += len(chunk)
-                part.replace(target)
-            if not qwen_installed(size):
-                raise RuntimeError("fichiers du modele absents apres telechargement")
-            log("qwen3-tts : modele " + size + " telecharge dans " + str(folder))
-        if qwen_python() is None:
-            qwen_runtime_install()
-            log("qwen3-tts : moteur Python installe dans " + str(qwen_runtime_dir()))
-        with _QWEN_LOCK:
-            _QWEN_STATE.update({"running": False, "stage": "done", "detail": ""})
-    except _QwenCancelled:
-        with _QWEN_LOCK:
-            _QWEN_STATE.update({"running": False, "stage": "cancelled"})
-        log("qwen3-tts : telechargement annule")
-    except Exception as exc:
-        with _QWEN_LOCK:
-            _QWEN_STATE.update({"running": False, "stage": "error",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("qwen3-tts : echec " + repr(exc))
-
-
-def qwen_worker_stop():
-    with _QWEN["gen_lock"]:
-        proc = _QWEN["proc"]
-        _QWEN["proc"] = None
-        _QWEN["size"] = None
-    if proc:
-        try:
-            proc.stdin.write(json.dumps({"quit": True}) + "\n")
-            proc.stdin.flush()
-        except Exception:
-            pass
-        try:
-            proc.wait(timeout=3)
-        except Exception:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-
-
-def _qwen_read(proc, timeout):
-    box = queue.Queue(1)
-
-    def reader():
-        try:
-            box.put(proc.stdout.readline())
-        except Exception:
-            box.put("")
-
-    threading.Thread(target=reader, daemon=True).start()
-    try:
-        line = box.get(timeout=timeout)
-    except queue.Empty:
-        return None
-    if not line or not line.strip():
-        return None
-    try:
-        return json.loads(line)
-    except Exception:
-        return None
-
-
-def qwen_worker_start(size):
-    # Un seul demarrage a la fois : deux demandes simultanees ne doivent pas
-    # lancer deux workers (le second garderait la VRAM sans etre utilise).
-    with _QWEN_START_LOCK:
-        return _qwen_worker_start(size)
-
-
-def _qwen_worker_start(size):
-    py = qwen_python()
-    script = qwen_worker_script()
-    if not script:
-        return None, "Fichier du moteur Qwen3-TTS absent de cette version : reinstalle DebridAI."
-    if not py:
-        return None, ("Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale et installe le "
-                      "moteur (ou telecharge Qwen3-TTS), puis reessaie.")
-    if not qwen_installed(size):
-        return None, "Le modele Qwen3-TTS " + size + " n'est pas telecharge."
-    if _QWEN["proc"] and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
-        return _QWEN["proc"], None
-    qwen_worker_stop()
-    _QWEN["manual_off"] = False
-    _QWEN["starting"] = True
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    # Les journaux du worker (bibliotheques, erreurs Python) vont dans un fichier :
-    # stderr en pipe pourrait se bloquer, et DEVNULL cache la cause des echecs.
-    err_path = DATA / "qwen_tts.log"
-    try:
-        err_handle = open(err_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    try:
-        # -P : retire le dossier du script (_MEI du lanceur PyInstaller) de sys.path,
-        # sinon Python 3.12 importe le _ctypes.pyd de Python 3.11 du _MEI et echoue
-        # avec 'Module use of python311.dll conflicts with this version of Python'.
-        proc = subprocess.Popen([str(py), "-P", str(script), str(qwen_model_dir(size))],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(qwen_model_dir(size)))
-    except Exception as exc:
-        _QWEN["starting"] = False
-        return None, "Lancement du moteur Qwen3-TTS impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 240)
-    if not first or not first.get("ready"):
-        _QWEN["starting"] = False
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        try:
-            lines = [line.strip() for line in err_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                     if line.strip()]
-            if lines:
-                log("qwen3-tts : echec du moteur : " + " | ".join(lines[-4:])[:1200])
-        except OSError:
-            pass
-        return None, "Qwen3-TTS n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
-    with _QWEN["gen_lock"]:
-        if TTS_ENGINE != "qwen3":
-            # Retour a Kokoro pendant le chargement : on arrete le worker tout de suite.
-            _QWEN["starting"] = False
-            try:
-                proc.kill()
-            except Exception:
-                pass
-            return None, "Moteur Qwen3-TTS arrete (moteur de voix change)."
-        _QWEN["proc"] = proc
-        _QWEN["size"] = size
-        _QWEN["starting"] = False
-    return proc, None
-
-
-def _qwen_kill(proc):
-    """Arrete un worker bloque ou mort et l'oublie (hors gen_lock)."""
-    try:
-        proc.kill()
-    except Exception:
-        pass
-    with _QWEN["gen_lock"]:
-        if _QWEN["proc"] is proc:
-            _QWEN["proc"] = None
-            _QWEN["size"] = None
-
-
-def qwen_preload():
-    """Charge le moteur de voix (appel manuel ou premiere lecture)."""
-    if not TTS_ENABLED or TTS_ENGINE != "qwen3" or _QWEN.get("manual_off"):
-        _QWEN["starting"] = False
-        return
-    size = (QWEN_SIZE if qwen_installed(QWEN_SIZE)
-            else next((s for s in QWEN_REPOS if qwen_installed(s)), None))
-    if not size or not qwen_python():
-        _QWEN["starting"] = False
-        return
-    if _QWEN["proc"] is not None and _QWEN["proc"].poll() is None and _QWEN["size"] == size:
-        _QWEN["starting"] = False
-        return
-    started = time.time()
-    proc, error = qwen_worker_start(size)
-    if error:
-        _QWEN["starting"] = False
-        log("qwen3-tts : chargement impossible : " + str(error)[:200])
-    else:
-        log("qwen3-tts : moteur charge en " + str(round(time.time() - started, 1)) + " s")
-
-
-def qwen_load_async():
-    """Demarre le moteur de voix en tache de fond (bouton Charger)."""
-    if not TTS_ENABLED or TTS_ENGINE != "qwen3":
-        _QWEN["starting"] = False
-        return
-    _QWEN["manual_off"] = False
-    _QWEN["starting"] = True
-
-    def run():
-        deadline = time.time() + 180
-        while time.time() < deadline and llm_state().get("state") == "loading":
-            time.sleep(0.5)
-        try:
-            qwen_preload()
-        except Exception as exc:
-            _QWEN["starting"] = False
-            log("qwen3-tts : chargement impossible : " + repr(exc))
-        finally:
-            if _QWEN["proc"] is None or _QWEN["proc"].poll() is not None:
-                _QWEN["starting"] = False
-    threading.Thread(target=run, daemon=True, name="studio-voice").start()
-
-
-def qwen_synthesize(text, lang="en", size=None, voice=None):
-    size = size if size in QWEN_REPOS else (QWEN_SIZE if qwen_installed(QWEN_SIZE) else
-                                             next((s for s in QWEN_REPOS if qwen_installed(s)), "0.6b"))
-    spoken = tts_clean_text(text, lang)
-    if not spoken:
-        return None, "Rien a lire."
-    lang_code = str(lang or "en").lower()[:2]
-    language = QWEN_LANGUAGE.get(lang_code, "English")
-    # Voix demandee (essai dans les reglages), sinon le reglage, sinon la voix de la langue.
-    wanted = str(voice or "").strip().lower()
-    if wanted not in QWEN_VOICE_NAMES:
-        wanted = QWEN_VOICE if QWEN_VOICE in QWEN_VOICE_NAMES else ""
-    speaker = QWEN_VOICE_NAMES[wanted] if wanted else QWEN_SPEAKER.get(lang_code, "Aiden")
-    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-qwen-")
-    os.close(fd)
-    try:
-        reply = None
-        for attempt in (0, 1):
-            proc, error = qwen_worker_start(size)
-            if error:
-                return None, error
-            timed_out = False
-            with _QWEN["gen_lock"]:
-                if _QWEN["proc"] is not proc or proc.poll() is not None:
-                    reply = None
-                else:
-                    try:
-                        proc.stdin.write(json.dumps({"text": spoken, "language": language,
-                                                     "speaker": speaker, "out": path},
-                                                    ensure_ascii=False) + "\n")
-                        proc.stdin.flush()
-                        reply = _qwen_read(proc, QWEN_TIMEOUT)
-                        timed_out = reply is None
-                    except (OSError, ValueError):
-                        reply = None
-            if reply is not None:
-                break
-            if timed_out:
-                _qwen_kill(proc)
-                log("qwen3-tts : delai depasse (" + str(len(spoken)) + " caracteres), moteur relance")
-                return None, "Qwen3-TTS : le moteur n'a pas repondu a temps. Il a ete relance, reessaie."
-            _qwen_kill(proc)
-            if attempt == 1:
-                return None, "Qwen3-TTS : le moteur s'est arrete."
-        if not reply.get("ok"):
-            return None, "Qwen3-TTS : " + (reply.get("error") or "pas de reponse")
-        payload = Path(path).read_bytes()
-        return payload, ""
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
 
 
 # --------------------------------------------------------------------------- #
@@ -4296,7 +3809,7 @@ def magpie_worker_start():
             _MAGPIE["starting"] = False
 
 
-def magpie_synthesize(text, lang="en", voice=None):
+def magpie_synthesize(text, lang="en", voice=None, sample_rate=None):
     """Renvoie (wav_bytes, erreur) via le serveur local NeMo-Speech."""
     spoken = tts_clean_text(text, lang)
     if not spoken:
@@ -4304,8 +3817,8 @@ def magpie_synthesize(text, lang="en", voice=None):
     code = str(lang or "en").lower()[:2]
     language = MAGPIE_LANG.get(code)
     if not language:
-        return None, ("MagpieTTS ne lit pas le chinois ni le japonais : "
-                      "choisis Qwen3-TTS dans Reglages > Lecture vocale.")
+        return None, ("MagpieTTS ne lit pas cette langue : choisis une autre langue "
+                      "ou un autre moteur de voix.")
     proc, error = magpie_worker_start()
     if error:
         return None, error
@@ -4313,8 +3826,11 @@ def magpie_synthesize(text, lang="en", voice=None):
     if wanted not in MAGPIE_VOICES:
         wanted = MAGPIE_VOICE if MAGPIE_VOICE in MAGPIE_VOICES else ""
     name = MAGPIE_VOICES[wanted] if wanted else "Aria"
-    body = json.dumps({"input": spoken, "language": language, "voice": magpie_speaker_id(name),
-                       "response_format": "wav"}).encode("utf-8")
+    payload = {"input": spoken, "language": language, "voice": magpie_speaker_id(name),
+               "response_format": "wav"}
+    if sample_rate:
+        payload["sample_rate"] = int(sample_rate)
+    body = json.dumps(payload).encode("utf-8")
     req = urlreq.Request(f"http://127.0.0.1:{MAGPIE_PORT}/v1/audio/speech", data=body,
                          headers={"Content-Type": "application/json"}, method="POST")
     try:
@@ -4586,7 +4102,7 @@ def moss_ref_resolve(rid):
 
 
 def moss_enter():
-    """Mode exclusif : arrete le LLM, la voix Qwen, Kokoro et la dictee."""
+    """Mode exclusif : arrete le LLM, les moteurs de voix et la dictee."""
     with _MOSS_LOCK:
         already = _MOSS["active"]
         _MOSS["active"] = True
@@ -4594,12 +4110,6 @@ def moss_enter():
         return moss_status()
     try:
         stop_llm()
-    except Exception:
-        pass
-    _QWEN["manual_off"] = True
-    _QWEN["starting"] = False
-    try:
-        qwen_worker_stop()
     except Exception:
         pass
     try:
@@ -4622,12 +4132,6 @@ def moss_enter():
         pass
     try:
         magpie_worker_stop()
-    except Exception:
-        pass
-    try:
-        plex_worker_stop()
-        _PLEX["starting"] = False
-        _PLEX["active"] = False
     except Exception:
         pass
     gc.collect()
@@ -5404,8 +4908,11 @@ POCKET_PACKS = {
     "fr": ("french/pocket-tts-french.gguf", "french/mmproj-pocket-tts-french.gguf", 612681760, 59858080),
     "en": ("pocket-tts-en.gguf", "mmproj-pocket-tts-en.gguf", 159390816, 59858080),
     "es": ("spanish/pocket-tts-spanish.gguf", "spanish/mmproj-pocket-tts-spanish.gguf", 159392320, 59858080),
+    "de": ("german/pocket-tts-german.gguf", "german/mmproj-pocket-tts-german.gguf", 159391264, 59858080),
+    "it": ("italian/pocket-tts-italian.gguf", "italian/mmproj-pocket-tts-italian.gguf", 159391488, 59858080),
+    "pt": ("portuguese/pocket-tts-portuguese.gguf", "portuguese/mmproj-pocket-tts-portuguese.gguf", 159392416, 59858080),
 }
-POCKET_PORTS = {"fr": 9975, "en": 9977, "es": 9978}
+POCKET_PORTS = {"fr": 9975, "en": 9977, "es": 9978, "de": 9979, "it": 9980, "pt": 9981}
 ZONOS_REPO = "ggml-org/ZONOS3-Mini-GGUF"
 ZONOS_FILES = [("ZONOS3-Mini-Q8_0.gguf", 854726208),
                ("mmproj-ZONOS3-Mini-F32.gguf", 1142502880)]
@@ -5915,7 +5422,8 @@ def pocket_synthesize(text, lang="en", ref_path=None):
     return _tts_normalize_wav(best), ""
 
 
-def zonos_synthesize(text, lang="en", voice=None, ref_path=None):
+def zonos_synthesize(text, lang="en", voice=None, ref_path=None, speed=None,
+                     loudness=None, temperature=None, seed=None):
     """ZONOS3-Mini : voix predefinie ou clonage depuis un audio de reference."""
     spoken = tts_clean_text(text, lang)
     if not spoken:
@@ -5924,6 +5432,14 @@ def zonos_synthesize(text, lang="en", voice=None, ref_path=None):
         return None, "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
     code = str(lang or "en").lower()[:2]
     body = {"input": spoken, "lang": code}
+    if speed is not None and abs(speed - 1.0) > 0.001:
+        body["speed"] = round(speed, 2)
+    if loudness is not None and loudness < 0:
+        body["loudness"] = round(loudness, 1)
+    if temperature is not None and temperature > 0:
+        body["temperature"] = round(temperature, 2)
+    if seed is not None and seed >= 0:
+        body["seed"] = int(seed)
     ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
     if ref_b64:
         body["speaker_ref_b64"] = ref_b64
@@ -6663,798 +6179,6 @@ def _se_download_worker():
             _SE_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
                               "error": str(exc) or exc.__class__.__name__})
         log("moss-soundeffect : echec du telechargement " + repr(exc))
-
-
-# PersonaPlex 7B INT8 : studio de conversation vocale dedie et exclusif
-# --------------------------------------------------------------------------- #
-
-PLEX_REPO = "nookwright/personaplex-7b-v1-int8"
-PLEX_NVIDIA_REPO = "nvidia/personaplex-7b-v1"
-PLEX_SRC_SHA = "3428dfd95309a7f3c84fd93259ded0f810d1ff91"
-PLEX_SRC_URL = "https://github.com/NVIDIA/personaplex/archive/%s.tar.gz" % PLEX_SRC_SHA
-PLEX_FILES = [
-    (PLEX_REPO, "personaplex_int8.patch", 5252),
-    (PLEX_REPO, "model_int8.safetensors", 10168975184),
-    (PLEX_NVIDIA_REPO, "tokenizer-e351c8d8-checkpoint125.safetensors", 384644900),
-    (PLEX_NVIDIA_REPO, "tokenizer_spm_32k_3.model", 552778),
-    (PLEX_NVIDIA_REPO, "voices.tgz", 6095521),
-    (PLEX_NVIDIA_REPO, "config.json", 56),
-]
-PLEX_VOICES = ["NATF0", "NATF1", "NATF2", "NATF3", "NATM0", "NATM1", "NATM2", "NATM3",
-               "VARF0", "VARF1", "VARF2", "VARF3", "VARF4",
-               "VARM0", "VARM1", "VARM2", "VARM3", "VARM4"]
-PLEX_VOICE_DEFAULT = "NATF2"
-PLEX_PROMPT_DEFAULT = ("You are a wise and friendly teacher. Answer questions or provide "
-                       "advice in a clear and engaging way.")
-PLEX_MAX_PROMPT = 2000
-PLEX_MAX_AUDIO = 40 * 1024 * 1024
-PLEX_MAX_SECONDS = 30.0
-PLEX_MAX_SILENCE = 10.0
-PLEX_TIMEOUT = 600
-
-
-def plex_root():
-    return MODELS_DIR / "personaplex"
-
-
-def plex_runtime_dir():
-    return plex_root() / "runtime"
-
-
-def plex_src_dir():
-    return plex_root() / "src"
-
-
-def plex_model_dir():
-    return plex_root() / "models"
-
-
-def plex_python():
-    py = plex_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    return py if py.is_file() else None
-
-
-def plex_token_path():
-    return DATA / "hf_token.txt"
-
-
-def plex_token():
-    for key in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
-        value = (os.environ.get(key) or "").strip()
-        if value:
-            return value
-    try:
-        return plex_token_path().read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
-
-
-def plex_data_dir():
-    folder = DATA / "personaplex"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-def plex_outputs_dir():
-    folder = plex_data_dir() / "outputs"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-def plex_total_bytes():
-    return sum(size for _repo, _name, size in PLEX_FILES)
-
-
-_PLEX = {"proc": None, "loaded": False, "starting": False, "active": False, "error": "",
-         "gen_lock": threading.Lock()}
-_PLEX_START_LOCK = threading.Lock()
-_PLEX_LOCK = threading.Lock()
-_PLEX_CANCEL = threading.Event()
-_PLEX_HIST_LOCK = threading.Lock()
-_PLEX_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
-               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
-
-
-class _PlexCancelled(Exception):
-    pass
-
-
-def plex_snapshot():
-    with _PLEX_LOCK:
-        return dict(_PLEX_STATE)
-
-
-def plex_source_ready():
-    loader = plex_src_dir() / "moshi" / "models" / "loaders.py"
-    try:
-        return loader.is_file() and "_is_int8_checkpoint" in loader.read_text(encoding="utf-8")
-    except OSError:
-        return False
-
-
-def plex_runtime_installed():
-    runtime = plex_runtime_dir()
-    return ((runtime / "venv" / "Scripts" / "python.exe").is_file()
-            and (runtime / "ready.txt").is_file()
-            and plex_source_ready())
-
-
-def plex_model_installed():
-    folder = plex_model_dir()
-    need = ("model_int8.safetensors", "tokenizer-e351c8d8-checkpoint125.safetensors",
-            "tokenizer_spm_32k_3.model")
-    sizes = {"model_int8.safetensors": 10168975184,
-             "tokenizer-e351c8d8-checkpoint125.safetensors": 384644900,
-             "tokenizer_spm_32k_3.model": 552778}
-    for name in need:
-        target = folder / name
-        if not target.is_file() or target.stat().st_size != sizes[name]:
-            return False
-    return all((folder / "voices" / (v + ".pt")).is_file() for v in PLEX_VOICES)
-
-
-def plex_voice_path(voice):
-    voice = str(voice or PLEX_VOICE_DEFAULT)
-    if voice not in PLEX_VOICES:
-        voice = PLEX_VOICE_DEFAULT
-    return plex_model_dir() / "voices" / (voice + ".pt")
-
-
-def plex_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "plex_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def plex_worker_alive():
-    proc = _PLEX["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-def plex_status():
-    return {"active": bool(_PLEX["active"]), "runtime": plex_runtime_installed(),
-            "source": plex_source_ready(), "model": plex_model_installed(),
-            "token": bool(plex_token()),
-            "loaded": bool(_PLEX["loaded"] and plex_worker_alive()),
-            "loading": bool(_PLEX["starting"]), "error": _PLEX["error"],
-            "progress": plex_snapshot(), "model_name": "PersonaPlex 7B v1 (INT8, anglais)",
-            "mb": round(plex_total_bytes() / 1e6), "voices": list(PLEX_VOICES),
-            "default_voice": PLEX_VOICE_DEFAULT, "default_prompt": PLEX_PROMPT_DEFAULT,
-            "max_seconds": PLEX_MAX_SECONDS}
-
-
-def plex_history_read():
-    path = plex_data_dir() / "history.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
-
-
-def plex_history_write(items):
-    path = plex_data_dir() / "history.json"
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
-
-
-def plex_add_history(payload, meta, seconds):
-    hid = f"plex-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
-    (plex_outputs_dir() / (hid + ".wav")).write_bytes(payload)
-    entry = {"id": hid, "prompt": str(meta.get("prompt") or "")[:300],
-             "voice": str(meta.get("voice") or "")[:16],
-             "answer": str(meta.get("answer") or "")[:600],
-             "seconds": round(float(seconds or 0), 2),
-             "elapsed": float(meta.get("elapsed") or 0), "created": time.time()}
-    with _PLEX_HIST_LOCK:
-        items = plex_history_read()
-        items.insert(0, entry)
-        keep = items[:80]
-        for old in items[80:]:
-            try:
-                (plex_outputs_dir() / (str(old.get("id") or "") + ".wav")).unlink()
-            except OSError:
-                pass
-        plex_history_write(keep)
-    return entry
-
-
-def plex_delete_history(hid):
-    hid = re.sub(r"[^0-9A-Za-z_-]", "", str(hid or ""))
-    if not hid:
-        return False
-    with _PLEX_HIST_LOCK:
-        items = plex_history_read()
-        keep = [item for item in items if item.get("id") != hid]
-        found = len(keep) != len(items)
-        plex_history_write(keep)
-    try:
-        (plex_outputs_dir() / (hid + ".wav")).unlink()
-    except OSError:
-        pass
-    return found
-
-
-def plex_clear_history():
-    with _PLEX_HIST_LOCK:
-        items = plex_history_read()
-        plex_history_write([])
-    for item in items:
-        try:
-            (plex_outputs_dir() / (str(item.get("id") or "") + ".wav")).unlink()
-        except OSError:
-            pass
-
-
-def plex_enter():
-    """Mode exclusif : arrete le LLM, la voix du chat, la dictee et MOSS-TTS."""
-    with _PLEX_LOCK:
-        already = _PLEX["active"]
-        _PLEX["active"] = True
-    if already:
-        return plex_status()
-    try:
-        stop_llm()
-    except Exception:
-        pass
-    _QWEN["manual_off"] = True
-    _QWEN["starting"] = False
-    try:
-        qwen_worker_stop()
-    except Exception:
-        pass
-    try:
-        with _TTS["load_lock"]:
-            _TTS["engine"] = None
-    except Exception:
-        pass
-    try:
-        with _stt["lock"]:
-            _stt["recognizer"] = None
-    except Exception:
-        pass
-    try:
-        canary_worker_stop()
-    except Exception:
-        pass
-    try:
-        magpie_worker_stop()
-    except Exception:
-        pass
-    try:
-        moss_worker_stop()
-        _MOSS["starting"] = False
-        _MOSS["active"] = False
-    except Exception:
-        pass
-    gc.collect()
-    log("personaplex : mode exclusif active (modeles DebridAI decharges)")
-    return plex_status()
-
-
-def plex_leave():
-    """Quitte le studio : arrete PersonaPlex. Le LLM reste decharge."""
-    plex_worker_stop()
-    _PLEX["starting"] = False
-    with _PLEX_LOCK:
-        was = _PLEX["active"]
-        _PLEX["active"] = False
-        _PLEX["error"] = ""
-    if was:
-        log("personaplex : mode exclusif quitte (moteur PersonaPlex decharge)")
-    return plex_status()
-
-
-def plex_worker_stop():
-    proc = _PLEX["proc"]
-    _PLEX["proc"] = None
-    _PLEX["loaded"] = False
-    if not proc:
-        return
-    try:
-        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
-        proc.stdin.flush()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def plex_worker_start():
-    with _PLEX_START_LOCK:
-        return _plex_worker_start()
-
-
-def _plex_worker_start():
-    py = plex_python()
-    script = plex_worker_script()
-    if not script:
-        return None, "Fichier du moteur PersonaPlex absent de cette version : reinstalle DebridAI."
-    if not py or not plex_runtime_installed():
-        return None, "Le moteur PersonaPlex n'est pas installe."
-    if not plex_model_installed():
-        return None, "Le modele PersonaPlex n'est pas telecharge."
-    if plex_worker_alive() and _PLEX["loaded"]:
-        return _PLEX["proc"], None
-    plex_worker_stop()
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_OFFLINE"] = "1"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    env["NO_TORCH_COMPILE"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    log_path = DATA / "personaplex.log"
-    try:
-        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    try:
-        proc = subprocess.Popen([str(py), "-P", str(script), str(plex_src_dir()),
-                                 str(plex_model_dir())],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(plex_root()))
-    except Exception as exc:
-        return None, "Lancement du moteur PersonaPlex impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 900)
-    if not first or not first.get("ready"):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        try:
-            lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                     if line.strip()]
-            if lines:
-                log("personaplex : echec du moteur : " + " | ".join(lines[-5:])[:1400])
-        except OSError:
-            pass
-        return None, "PersonaPlex n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
-    if not _PLEX["active"]:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        return None, "Chargement annule (onglet PersonaPlex quitte)."
-    _PLEX["proc"] = proc
-    _PLEX["loaded"] = True
-    return proc, None
-
-
-def plex_load_async():
-    if _PLEX["starting"]:
-        return False, "Chargement deja en cours."
-    if plex_worker_alive() and _PLEX["loaded"]:
-        return True, ""
-    _PLEX["starting"] = True
-    _PLEX["error"] = ""
-
-    def run():
-        started = time.time()
-        try:
-            proc, error = plex_worker_start()
-            if error:
-                _PLEX["error"] = error
-                log("personaplex : chargement impossible : " + str(error)[:300])
-            else:
-                log("personaplex : moteur charge en " + str(round(time.time() - started, 1)) + " s")
-        except Exception as exc:
-            _PLEX["error"] = f"{type(exc).__name__}: {exc}"
-            log("personaplex : chargement impossible : " + repr(exc))
-        finally:
-            _PLEX["starting"] = False
-
-    threading.Thread(target=run, daemon=True, name="plex-load").start()
-    return True, ""
-
-
-def plex_synthesize(input_wav, text_prompt, voice, seed=None, temp_audio=0.8,
-                    temp_text=0.7, topk_audio=250, topk_text=25):
-    proc, error = plex_worker_start()
-    if error:
-        return None, error
-    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-plex-")
-    os.close(fd)
-    try:
-        reply = None
-        with _PLEX["gen_lock"]:
-            if not plex_worker_alive() or _PLEX["proc"] is not proc:
-                return None, "PersonaPlex : le moteur s'est arrete."
-            try:
-                proc.stdin.write(json.dumps({
-                    "op": "run", "input": str(input_wav), "out": path,
-                    "text_prompt": text_prompt, "voice": str(voice),
-                    "seed": seed, "temp_audio": temp_audio, "temp_text": temp_text,
-                    "topk_audio": topk_audio, "topk_text": topk_text}, ensure_ascii=False) + "\n")
-                proc.stdin.flush()
-                reply = _qwen_read(proc, PLEX_TIMEOUT)
-            except (OSError, ValueError):
-                reply = None
-        if reply is None:
-            plex_worker_stop()
-            return None, "PersonaPlex n'a pas repondu a temps : le moteur a ete decharge, reessaie."
-        if not reply.get("ok"):
-            return None, "PersonaPlex : " + (reply.get("error") or "pas de reponse")
-        payload = Path(path).read_bytes()
-        return {"wav": payload, "seconds": float(reply.get("seconds") or 0),
-                "sr": int(reply.get("sr") or 24000), "text": str(reply.get("text") or ""),
-                "elapsed": float(reply.get("elapsed") or 0)}, ""
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-def _plex_decode_audio(data):
-    """Decode un audio (webm/opus, wav, mp3...) en WAV mono 24 kHz PCM16."""
-    import av
-    import numpy as np
-    chunks = []
-    container = None
-    try:
-        container = av.open(io.BytesIO(data))
-        stream = container.streams.audio[0]
-        resampler = av.AudioResampler(format="s16", layout="mono", rate=24000)
-        for frame in container.decode(stream):
-            frame.pts = None
-            for out in resampler.resample(frame):
-                chunks.append(np.asarray(out.to_ndarray(), dtype=np.int16).reshape(-1))
-        try:
-            for out in resampler.resample(None):
-                chunks.append(np.asarray(out.to_ndarray(), dtype=np.int16).reshape(-1))
-        except Exception:
-            pass
-    except Exception as exc:
-        return None, 0.0, "Audio illisible : " + (str(exc) or type(exc).__name__)
-    finally:
-        if container is not None:
-            try:
-                container.close()
-            except Exception:
-                pass
-    if not chunks:
-        return None, 0.0, "Aucun son dans l'audio."
-    pcm = np.concatenate(chunks)
-    seconds = len(pcm) / 24000.0
-    if seconds > PLEX_MAX_SECONDS:
-        return None, 0.0, "Audio trop long (30 secondes maximum)."
-    if seconds < 0.2:
-        return None, 0.0, "Audio trop court."
-    return pcm, seconds, ""
-
-
-def _plex_wav_bytes(pcm, silence_s=0.0):
-    import numpy as np
-    if silence_s > 0:
-        pad = np.zeros(int(24000 * silence_s), dtype=np.int16)
-        pcm = np.concatenate([pcm, pad])
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(24000)
-        wf.writeframes(pcm.astype("<i2").tobytes())
-    return buf.getvalue(), len(pcm) / 24000.0
-
-
-def _plex_apply_unified(text, diff_text):
-    """Applique un diff unifie simple (un seul fichier) sans dependre de git."""
-    lines = text.splitlines()
-    src = diff_text.splitlines()
-    hunks = []
-    current = None
-    for line in src:
-        if line.startswith("@@"):
-            match = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
-            if not match:
-                raise RuntimeError("diff invalide (en-tete de bloc)")
-            current = {"start": int(match.group(1)), "lines": []}
-            hunks.append(current)
-        elif current is not None and line[:1] in (" ", "+", "-"):
-            current["lines"].append((line[:1], line[1:]))
-        elif current is not None and line.startswith("\\"):
-            continue
-    if not hunks:
-        raise RuntimeError("diff vide")
-    result = []
-    pos = 0
-    for hunk in hunks:
-        old = [content for tag, content in hunk["lines"] if tag in (" ", "-")]
-        new = [content for tag, content in hunk["lines"] if tag in (" ", "+")]
-        start = hunk["start"] - 1 if old else hunk["start"]
-        if start < pos or lines[start:start + len(old)] != old:
-            raise RuntimeError("diff non applicable (contexte different)")
-        result.extend(lines[pos:start])
-        result.extend(new)
-        pos = start + len(old)
-    result.extend(lines[pos:])
-    return "\n".join(result) + "\n"
-
-
-def _plex_extract_source(archive):
-    root = plex_root()
-    tmp = root / "src_tmp"
-    if tmp.exists():
-        shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True, exist_ok=True)
-    try:
-        with tarfile.open(archive, "r:gz") as tar:
-            members = []
-            for member in tar.getmembers():
-                name = member.name.replace("\\", "/")
-                parts = [part for part in name.split("/") if part and part != "."]
-                if not parts or ".." in parts or member.issym() or member.islnk():
-                    continue
-                member.name = "/".join(parts[1:])
-                if not member.name:
-                    continue
-                members.append(member)
-            try:
-                tar.extractall(tmp, members=members, filter="data")
-            except TypeError:
-                tar.extractall(tmp, members=members)
-        source = tmp / "moshi"
-        if not (source / "moshi" / "models" / "loaders.py").is_file():
-            raise RuntimeError("code source PersonaPlex incomplet")
-        target = plex_src_dir()
-        if target.exists():
-            shutil.rmtree(target, ignore_errors=True)
-        shutil.move(str(source), str(target))
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def plex_ensure_source(progress):
-    if plex_source_ready():
-        return
-    root = plex_root()
-    root.mkdir(parents=True, exist_ok=True)
-    models = plex_model_dir()
-    models.mkdir(parents=True, exist_ok=True)
-    progress("code source PersonaPlex")
-    archive = root / "personaplex-src.tar.gz"
-    if not archive.is_file() or archive.stat().st_size < 100000:
-        tmp = archive.with_name(archive.name + ".part")
-        with requests.get(PLEX_SRC_URL, stream=True, timeout=(15, 120),
-                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            with open(tmp, "wb") as handle:
-                for chunk in resp.iter_content(262144):
-                    if _PLEX_CANCEL.is_set():
-                        raise _PlexCancelled()
-                    if chunk:
-                        handle.write(chunk)
-        tmp.replace(archive)
-    _plex_extract_source(archive)
-    patch_file = models / "personaplex_int8.patch"
-    if not patch_file.is_file():
-        with requests.get(HF_RESOLVE.format(repo=PLEX_REPO, path="personaplex_int8.patch"),
-                          timeout=(15, 120), headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            patch_file.write_bytes(resp.content)
-    loader = plex_src_dir() / "moshi" / "models" / "loaders.py"
-    loader.write_text(_plex_apply_unified(loader.read_text(encoding="utf-8"),
-                                          patch_file.read_text(encoding="utf-8", errors="replace")),
-                      encoding="utf-8", newline="\n")
-    try:
-        archive.unlink()
-    except OSError:
-        pass
-    if not plex_source_ready():
-        raise RuntimeError("code source PersonaPlex non prepare")
-
-
-def start_plex_install():
-    with _PLEX_LOCK:
-        if _PLEX_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if plex_runtime_installed():
-            return dict(_PLEX_STATE), ""
-        _PLEX_CANCEL.clear()
-        _PLEX_STATE.update({"running": True, "stage": "runtime", "error": "",
-                            "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
-                            "file": "", "scope": "runtime", "started": time.time()})
-    threading.Thread(target=_plex_install_worker, daemon=True, name="plex-install").start()
-    return plex_snapshot(), ""
-
-
-def _plex_install_worker():
-    runtime = plex_runtime_dir()
-    root = plex_root()
-    root.mkdir(parents=True, exist_ok=True)
-
-    def progress(detail, stage="runtime"):
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"stage": stage, "detail": detail})
-
-    try:
-        runtime.mkdir(parents=True, exist_ok=True)
-        patch_file = plex_model_dir() / "personaplex_int8.patch"
-        if not patch_file.is_file():
-            plex_model_dir().mkdir(parents=True, exist_ok=True)
-            with requests.get(HF_RESOLVE.format(repo=PLEX_REPO, path="personaplex_int8.patch"),
-                              timeout=(15, 120), headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                patch_file.write_bytes(resp.content)
-        if not plex_source_ready():
-            progress("code source PersonaPlex")
-            plex_ensure_source(lambda detail: progress(detail))
-        uv = runtime / "uv.exe"
-        if not uv.is_file():
-            moss_uv = moss_runtime_dir() / "uv.exe"
-            if moss_uv.is_file():
-                shutil.copyfile(moss_uv, uv)
-        if not uv.is_file():
-            progress("telechargement de l'outil d'installation")
-            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-            archive = runtime / "uv.zip"
-            with requests.get(url, stream=True, timeout=(10, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(archive, "wb") as handle:
-                    for chunk in resp.iter_content(262144):
-                        if _PLEX_CANCEL.is_set():
-                            raise _PlexCancelled()
-                        if chunk:
-                            handle.write(chunk)
-            with zipfile.ZipFile(archive) as zf:
-                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
-                if not member:
-                    raise RuntimeError("uv.exe absent de l'archive")
-                uv.write_bytes(zf.read(member))
-            try:
-                archive.unlink()
-            except OSError:
-                pass
-        env = external_python_env()
-        env["PYTHONUTF8"] = "1"
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
-        cache = DATA / "moss" / "uvcache"
-        if cache.is_dir():
-            env["UV_CACHE_DIR"] = str(cache)
-        else:
-            env["UV_CACHE_DIR"] = str(plex_data_dir() / "uvcache")
-        progress("Python 3.12")
-        _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
-        py = runtime / "venv" / "Scripts" / "python.exe"
-        progress("PyTorch CUDA 12.8 (plusieurs Go)")
-        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
-                   "https://download.pytorch.org/whl/cu128", "torch==2.9.1", "torchaudio==2.9.1"],
-                  env, 5400)
-        progress("dependances PersonaPlex (moshi, sphn...)")
-        _qwen_run([uv, "pip", "install", "--python", py, "numpy==2.1.0", "safetensors==0.6.2",
-                   "einops==0.8.1", "sentencepiece==0.2.3", "sounddevice==0.5.1", "sphn==0.1.4",
-                   "aiohttp", "accelerate", "soundfile", "tqdm", "scipy", "huggingface-hub",
-                   "pyloudnorm"], env, 1800)
-        if not py.is_file():
-            raise RuntimeError("python du runtime PersonaPlex introuvable apres installation")
-        if not plex_source_ready():
-            raise RuntimeError("code source PersonaPlex non prepare")
-        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"running": False, "stage": "done", "detail": ""})
-        log("personaplex : moteur installe dans " + str(runtime))
-    except _PlexCancelled:
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
-        log("personaplex : installation du moteur annulee")
-    except Exception as exc:
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"running": False, "stage": "error", "detail": "",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("personaplex : echec de l'installation du moteur " + repr(exc))
-
-
-def start_plex_download():
-    with _PLEX_LOCK:
-        if _PLEX_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if plex_model_installed() and plex_source_ready():
-            return dict(_PLEX_STATE), ""
-        total = plex_total_bytes()
-        _PLEX_CANCEL.clear()
-        _PLEX_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
-                            "done_bytes": 0, "total_bytes": total, "file": "",
-                            "scope": "model", "started": time.time()})
-    threading.Thread(target=_plex_download_worker, daemon=True, name="plex-download").start()
-    return plex_snapshot(), ""
-
-
-def _plex_download_worker():
-    folder = plex_model_dir()
-    folder.mkdir(parents=True, exist_ok=True)
-    token = plex_token()
-
-    def fail(message):
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
-                                "error": message})
-        log("personaplex : echec du telechargement : " + message[:300])
-
-    try:
-        if not plex_source_ready():
-            with _PLEX_LOCK:
-                _PLEX_STATE["file"] = "code source"
-                _PLEX_STATE["detail"] = "code source PersonaPlex"
-            plex_ensure_source(lambda detail: None)
-        for repo, name, size in PLEX_FILES:
-            target = folder / name
-            if target.is_file() and (not size or target.stat().st_size == size):
-                with _PLEX_LOCK:
-                    _PLEX_STATE["done_bytes"] += target.stat().st_size
-                continue
-            with _PLEX_LOCK:
-                _PLEX_STATE["file"] = name
-                _PLEX_STATE["detail"] = name
-            part = target.with_name(target.name + ".part")
-            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
-            headers = {"User-Agent": f"DebridAI/{APP_VERSION}"}
-            if token:
-                headers["Authorization"] = "Bearer " + token
-            if size > 50_000_000:
-                log("personaplex : telechargement de " + name)
-            try:
-                with requests.get(url, stream=True, timeout=(15, 120), headers=headers) as resp:
-                    if resp.status_code in (401, 403):
-                        raise RuntimeError("acces refuse par Hugging Face (401/403) : accepte la licence "
-                                           "sur huggingface.co/nvidia/personaplex-7b-v1 et verifie le jeton")
-                    resp.raise_for_status()
-                    with open(part, "wb") as handle:
-                        for chunk in resp.iter_content(1024 * 1024):
-                            if _PLEX_CANCEL.is_set():
-                                raise _PlexCancelled()
-                            if not chunk:
-                                continue
-                            handle.write(chunk)
-                            with _PLEX_LOCK:
-                                _PLEX_STATE["done_bytes"] += len(chunk)
-            except requests.RequestException as exc:
-                raise RuntimeError("telechargement de " + name + " impossible : " + str(exc))
-            part.replace(target)
-            if name == "voices.tgz":
-                with tarfile.open(target, "r:gz") as tar:
-                    members = [m for m in tar.getmembers()
-                               if not m.issym() and not m.islnk() and ".." not in m.name.replace("\\", "/").split("/")]
-                    try:
-                        tar.extractall(folder, members=members, filter="data")
-                    except TypeError:
-                        tar.extractall(folder, members=members)
-        if not plex_source_ready():
-            raise RuntimeError("code source PersonaPlex absent apres preparation")
-        if not plex_model_installed():
-            raise RuntimeError("fichiers PersonaPlex absents apres telechargement")
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
-        log("personaplex : modele telecharge dans " + str(folder))
-    except _PlexCancelled:
-        for _repo, name, _size in PLEX_FILES:
-            try:
-                (folder / (name + ".part")).unlink()
-            except OSError:
-                pass
-        with _PLEX_LOCK:
-            _PLEX_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
-        log("personaplex : telechargement du modele annule")
-    except Exception as exc:
-        fail(str(exc) or exc.__class__.__name__)
 
 
 # --------------------------------------------------------------------------- #
@@ -9376,7 +8100,6 @@ class Handler(BaseHTTPRequestHandler):
                 "choices": {"ctx": CTX_CHOICES, "stt_model": STT_CHOICES,
                             "stt_lang": STT_LANG_CHOICES, "engines": engine_choices(),
                             "tts_voice": ["auto", *TTS_VOICES],
-                            "qwen_voice": ["auto", *QWEN_VOICE_NAMES],
                             "magpie_voice": ["auto", *MAGPIE_VOICES],
                             "zonos_voice": ["auto", *ZONOS_VOICES]},
                 "runtime": {
@@ -9424,23 +8147,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(se_status())
             return
 
-        if path == "/api/plex/status":
-            self.send_json(plex_status())
-            return
-
-        if path == "/api/plex/history":
-            self.send_json({"history": plex_history_read()})
-            return
-
-        if path.startswith("/api/plex/audio/"):
-            hid = re.sub(r"[^0-9A-Za-z_-]", "", path.rsplit("/", 1)[-1])
-            target = plex_outputs_dir() / (hid + ".wav")
-            if hid and target.is_file():
-                self.send_audio(target.read_bytes())
-            else:
-                self.send_json({"error": "audio introuvable"}, 404)
-            return
-
         if path == "/api/moss/history":
             self.send_json({"history": moss_history_read()})
             return
@@ -9452,10 +8158,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_audio(target.read_bytes())
             else:
                 self.send_json({"error": "audio introuvable"}, 404)
-            return
-
-        if path == "/api/tts/qwen/progress":
-            self.send_json(qwen_snapshot())
             return
 
         if path == "/api/llama":
@@ -9636,8 +8338,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/model":
             body = self.read_json()
-            if _MOSS["active"] or _PLEX["active"]:
-                self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour charger un modele de chat."}, 409)
+            if _MOSS["active"]:
+                self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour charger un modele de chat."}, 409)
                 return
             name = body.get("model")
             if not name:
@@ -9662,6 +8364,31 @@ class Handler(BaseHTTPRequestHandler):
             if event:
                 event.set()
             self.send_json({"ok": bool(event)})
+            return
+        if path == "/api/stop-all":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            with CANCEL_LOCK:
+                for event in CANCEL.values():
+                    event.set()
+            STOP_ALL.set()
+            with LLM_LOCK:
+                loading = LLM["state"] == "loading"
+            if loading:
+                try:
+                    stop_llm()
+                except Exception:
+                    pass
+            try:
+                if _MAGPIE["starting"]:
+                    magpie_worker_stop()
+                    _MAGPIE["starting"] = False
+            except Exception:
+                pass
+            log("arret global demande")
+            self.send_json({"ok": True})
             return
         if path == "/api/benchmark":
             body = self.read_json()
@@ -9779,49 +8506,6 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json({"ok": True, "progress": snapshot})
             return
-        if path == "/api/tts/qwen/load":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if _MOSS["active"] or _PLEX["active"]:
-                self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour utiliser la voix du chat."}, 409)
-                return
-            if not TTS_ENABLED or TTS_ENGINE != "qwen3":
-                self.send_json({"error": "La lecture vocale naturelle (Qwen3-TTS) n'est pas activee."}, 409)
-                return
-            if not any(qwen_installed(s) for s in QWEN_REPOS):
-                self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
-                return
-            if not qwen_python():
-                self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
-                                         "et installe le moteur (ou telecharge Qwen3-TTS), puis reessaie."}, 409)
-                return
-            proc = _QWEN["proc"]
-            already = bool(_QWEN.get("starting") or (proc is not None and proc.poll() is None))
-            if not already:
-                qwen_load_async()
-            self.send_json({"ok": True, "already": already})
-            return
-        if path == "/api/tts/qwen/unload":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            already = _QWEN["proc"] is None and not _QWEN.get("starting")
-            # Le choix est garde : le moteur ne se rechargera pas seul avec le modele de chat.
-            _QWEN["manual_off"] = True
-            qwen_worker_stop()
-            self.send_json({"ok": True, "already": already, "qwen": qwen_status()})
-            return
-        if path == "/api/tts/qwen/download":
-            body = self.read_json()
-            snapshot, error = start_qwen_download(body.get("size") or "")
-            if error:
-                self.send_json({"error": error}, 409 if "cours" in error else 400)
-                return
-            self.send_json({"ok": True, "progress": snapshot})
-            return
         if path == "/api/tts/magpie/load":
             try:
                 body = self.read_json()
@@ -9829,8 +8513,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = {}
             # force : l'onglet Voix charge Magpie meme si la voix du chat est sur un autre moteur.
             force = bool(isinstance(body, dict) and body.get("force"))
-            if _MOSS["active"] or _PLEX["active"]:
-                self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour utiliser la voix du chat."}, 409)
+            if _MOSS["active"]:
+                self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
                 return
             if not force and (not TTS_ENABLED or TTS_ENGINE != "magpie"):
                 self.send_json({"error": "La lecture vocale MagpieTTS n'est pas activee."}, 409)
@@ -9851,6 +8535,24 @@ class Handler(BaseHTTPRequestHandler):
                     _MAGPIE["starting"] = False
             threading.Thread(target=run, daemon=True, name="magpie-load").start()
             self.send_json({"ok": True, "already": False})
+            return
+        if path == "/api/tts/unload":
+            try:
+                body = self.read_json()
+            except Exception:
+                body = {}
+            engine = str((body or {}).get("engine") or "").strip().lower()
+            if engine == "magpie":
+                magpie_worker_stop()
+                self.send_json({"ok": True, "status": tts_status()})
+                return
+            if engine in ("pocket", "zonos3"):
+                ttsllama_stop(engine)
+                self.send_json({"ok": True, "status": tts_status()})
+                return
+            magpie_worker_stop()
+            ttsllama_stop_all()
+            self.send_json({"ok": True, "status": tts_status()})
             return
         if path == "/api/tts/magpie/unload":
             try:
@@ -9873,16 +8575,24 @@ class Handler(BaseHTTPRequestHandler):
             force_pocket = engine == "pocket"
             force_zonos = engine == "zonos3"
             forced = force_magpie or force_nano or force_pocket or force_zonos
-            speed = body.get("speed")
-            try:
-                speed = float(speed) if speed not in (None, "") else None
-            except (TypeError, ValueError):
-                speed = None
+            def _opt_num(key, cast):
+                value = body.get(key)
+                if value in (None, ""):
+                    return None
+                try:
+                    return cast(value)
+                except (TypeError, ValueError):
+                    return None
+            speed = _opt_num("speed", float)
+            loudness = _opt_num("loudness", float)
+            temperature = _opt_num("temperature", float)
+            seed = _opt_num("seed", int)
+            sample_rate = _opt_num("sample_rate", int)
             if not text:
                 self.send_json({"error": "texte vide"}, 400)
                 return
-            if _MOSS["active"] or _PLEX["active"]:
-                self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour utiliser la voix du chat."}, 409)
+            if _MOSS["active"]:
+                self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
                 return
             if force_nano and not (nano_runtime_installed() and nano_model_installed()):
                 self.send_json({"error": "Le moteur MOSS-TTS-Nano n'est pas installe : onglet Voix, installe le moteur et le modele."}, 409)
@@ -9916,13 +8626,6 @@ class Handler(BaseHTTPRequestHandler):
                     if not zonos_ref_path:
                         self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
                         return
-            if not forced and TTS_ENGINE == "qwen3" and not qwen_python():
-                self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
-                                         "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
-                return
-            if not forced and TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
-                self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
-                return
             if not forced and TTS_ENGINE == "kokoro" and not tts_installed():
                 self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
                 return
@@ -9936,11 +8639,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif force_pocket or (not forced and TTS_ENGINE == "pocket"):
                     audio, error = pocket_synthesize(text, lang=lang, ref_path=pocket_ref_path)
                 elif force_zonos or (not forced and TTS_ENGINE == "zonos3"):
-                    audio, error = zonos_synthesize(text, lang=lang, voice=voice, ref_path=zonos_ref_path)
+                    audio, error = zonos_synthesize(text, lang=lang, voice=voice, ref_path=zonos_ref_path,
+                                                    speed=speed, loudness=loudness,
+                                                    temperature=temperature, seed=seed)
                 elif force_magpie or TTS_ENGINE == "magpie":
-                    audio, error = magpie_synthesize(text, lang=lang, voice=voice)
-                elif TTS_ENGINE == "qwen3":
-                    audio, error = qwen_synthesize(text, lang=lang, voice=voice)
+                    audio, error = magpie_synthesize(text, lang=lang, voice=voice, sample_rate=sample_rate)
                 else:
                     audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)
             except Exception as exc:
@@ -9951,166 +8654,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": error}, 400)
                 return
             self.send_audio(audio)
-            return
-        if path == "/api/plex/enter":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            self.send_json({"ok": True, **plex_enter()})
-            return
-        if path == "/api/plex/leave":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            self.send_json({"ok": True, **plex_leave()})
-            return
-        if path == "/api/plex/token":
-            body = self.read_json()
-            token = str(body.get("token") or "").strip()
-            if not token.startswith("hf_") or len(token) < 20:
-                self.send_json({"error": "Jeton invalide : un jeton Hugging Face commence par hf_."}, 400)
-                return
-            try:
-                DATA.mkdir(parents=True, exist_ok=True)
-                plex_token_path().write_text(token, encoding="utf-8")
-            except OSError as exc:
-                self.send_json({"error": "Enregistrement du jeton impossible : " + str(exc)}, 500)
-                return
-            log("personaplex : jeton Hugging Face enregistre")
-            self.send_json({"ok": True, "status": plex_status()})
-            return
-        if path == "/api/plex/install":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if plex_runtime_installed():
-                self.send_json({"ok": True, "status": plex_status()})
-                return
-            _snapshot, error = start_plex_install()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": plex_status()})
-            return
-        if path == "/api/plex/download":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if plex_model_installed() and plex_source_ready():
-                self.send_json({"ok": True, "status": plex_status()})
-                return
-            if not plex_token():
-                self.send_json({"error": "Jeton Hugging Face manquant : accepte la licence sur "
-                                         "huggingface.co/nvidia/personaplex-7b-v1 puis enregistre un jeton."}, 409)
-                return
-            _snapshot, error = start_plex_download()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": plex_status()})
-            return
-        if path == "/api/plex/load":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if not plex_runtime_installed():
-                self.send_json({"error": "Le moteur PersonaPlex n'est pas installe."}, 409)
-                return
-            if not plex_model_installed():
-                self.send_json({"error": "Le modele PersonaPlex n'est pas telecharge."}, 409)
-                return
-            _ok, error = plex_load_async()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": plex_status()})
-            return
-        if path == "/api/plex/unload":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            already = _PLEX["proc"] is None and not _PLEX["starting"]
-            plex_worker_stop()
-            _PLEX["starting"] = False
-            self.send_json({"ok": True, "already": already, "status": plex_status()})
-            return
-        if path == "/api/plex/speak":
-            body = self.read_json()
-            if not plex_runtime_installed():
-                self.send_json({"error": "Le moteur PersonaPlex n'est pas installe."}, 409)
-                return
-            if not plex_model_installed():
-                self.send_json({"error": "Le modele PersonaPlex n'est pas telecharge."}, 409)
-                return
-            audio_b64 = str(body.get("audio") or "")
-            if audio_b64.startswith("data:") and "," in audio_b64:
-                audio_b64 = audio_b64.split(",", 1)[1]
-            try:
-                raw = base64.b64decode(audio_b64, validate=False)
-            except Exception:
-                self.send_json({"error": "Audio invalide."}, 400)
-                return
-            if not raw:
-                self.send_json({"error": "Audio vide : enregistre ta voix ou choisis un fichier audio."}, 400)
-                return
-            if len(raw) > PLEX_MAX_AUDIO:
-                self.send_json({"error": "Audio trop lourd (40 Mo maximum)."}, 400)
-                return
-            pcm, audio_seconds, derr = _plex_decode_audio(raw)
-            if derr:
-                self.send_json({"error": derr}, 400)
-                return
-            try:
-                silence = float(body.get("silence") if body.get("silence") not in (None, "") else 4)
-            except (TypeError, ValueError):
-                silence = 4.0
-            silence = max(0.0, min(PLEX_MAX_SILENCE, silence))
-            try:
-                seed = int(body.get("seed")) if body.get("seed") not in (None, "") else None
-            except (TypeError, ValueError):
-                seed = None
-            voice = str(body.get("voice") or PLEX_VOICE_DEFAULT).strip()
-            if voice not in PLEX_VOICES:
-                voice = PLEX_VOICE_DEFAULT
-            prompt = str(body.get("text_prompt") or "").strip() or PLEX_PROMPT_DEFAULT
-            if len(prompt) > PLEX_MAX_PROMPT:
-                self.send_json({"error": "Consigne trop longue (2000 caracteres max)."}, 400)
-                return
-            wav_in, total_seconds = _plex_wav_bytes(pcm, silence)
-            fd, in_path = tempfile.mkstemp(suffix=".wav", prefix="debridai-plex-in-")
-            os.close(fd)
-            try:
-                Path(in_path).write_bytes(wav_in)
-                result, error = plex_synthesize(in_path, prompt, plex_voice_path(voice),
-                                                seed=seed)
-            finally:
-                try:
-                    os.unlink(in_path)
-                except OSError:
-                    pass
-            if error:
-                self.send_json({"error": error}, 400)
-                return
-            entry = plex_add_history(result["wav"], {
-                "prompt": prompt, "voice": voice, "answer": result.get("text") or "",
-                "elapsed": result.get("elapsed") or 0}, result["seconds"])
-            log(f"personaplex : {round(audio_seconds, 1)} s de voix -> {entry['seconds']} s de reponse")
-            self.send_json({"ok": True, "entry": entry, "input_seconds": round(audio_seconds, 2),
-                            "total_seconds": round(total_seconds, 2)})
-            return
-        if path == "/api/plex/history/clear":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            plex_clear_history()
-            self.send_json({"ok": True})
             return
         if path == "/api/se/install":
             try:
@@ -10471,11 +9014,6 @@ class Handler(BaseHTTPRequestHandler):
             hid = path.rsplit("/", 1)[-1]
             self.send_json({"ok": True, "deleted": moss_delete_history(hid)})
             return
-        if path.startswith("/api/plex/history/"):
-            hid = path.rsplit("/", 1)[-1]
-            self.send_json({"ok": True, "deleted": plex_delete_history(hid)})
-            return
-        self.send_json({"error": "not found"}, 404)
 
     # -- modele ----------------------------------------------------------- #
     def handle_unload(self):
@@ -10503,17 +9041,12 @@ class Handler(BaseHTTPRequestHandler):
         # Parakeet tourne sur CPU : la dictee reste disponible meme quand
         # MOSS-TTS occupe le GPU. Canary-Qwen, lui, a besoin du GPU.
         gpu_stt = STT_MODEL in (CANARY_ENGINE, DIAR_ENGINE)
-        if (_MOSS["active"] or _PLEX["active"]) and gpu_stt:
-            if _MOSS["active"] and not _PLEX["active"]:
-                # Dans l'onglet MOSS-TTS, on libere le GPU le temps de la dictee GPU ;
+        if _MOSS["active"] and gpu_stt:
+            # Dans l'onglet MOSS-TTS, on libere le GPU le temps de la dictee GPU ;
                 # MOSS-TTS se recharge tout seul au prochain clic sur Generer.
-                if _MOSS["proc"] is not None or _MOSS["loaded"]:
-                    log("dictee : moteur MOSS-TTS decharge pour laisser le GPU a la dictee")
-                    moss_worker_stop()
-            else:
-                self.send_json({"error": "Un studio audio est actif : cette dictee utilise le GPU. "
-                                         "Quittez l'onglet PersonaPlex ou choisissez Parakeet dans les reglages."}, 409)
-                return
+            if _MOSS["proc"] is not None or _MOSS["loaded"]:
+                log("dictee : moteur MOSS-TTS decharge pour laisser le GPU a la dictee")
+                moss_worker_stop()
         if not gpu_stt and not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)
@@ -10539,8 +9072,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- chat ------------------------------------------------------------- #
     def handle_chat(self):
-        if _MOSS["active"] or _PLEX["active"]:
-            self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour discuter."}, 409)
+        if _MOSS["active"]:
+            self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour discuter."}, 409)
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -10738,10 +9271,6 @@ def main():
             pass
         try:
             moss_worker_stop()
-        except Exception:
-            pass
-        try:
-            plex_worker_stop()
         except Exception:
             pass
         stop_llm()

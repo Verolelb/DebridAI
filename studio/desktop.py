@@ -340,10 +340,6 @@ def main():
             except Exception:
                 pass
             try:
-                server.plex_worker_stop()
-            except Exception:
-                pass
-            try:
                 server.canary_worker_stop()
             except Exception:
                 pass
