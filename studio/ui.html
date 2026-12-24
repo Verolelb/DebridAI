@@ -1020,6 +1020,7 @@
             <div class="wsrow" style="margin-top:6px">
               <button class="mini" id="voiceNanoInst" data-i18n="moss_install_rt">Install the engine</button>
               <button class="mini" id="voiceNanoDl" data-i18n="moss_download_model">Download the model</button>
+              <button class="mini" id="voiceNanoGpu" data-i18n="voice_nano_gpu" hidden>Enable GPU (CUDA, ~2 GB)</button>
             </div>
             <div class="hint" id="voiceNanoHint" style="margin-top:4px;line-height:1.5"></div>
             <div class="lbl" style="margin-top:6px"><span data-i18n="moss_ref">Reference voice (cloning, optional)</span></div>
@@ -2104,6 +2105,7 @@ const I18N = {
     voice_no_model: "No chat model selected.", voice_tts_error: "Voice error: {msg}",
     voice_engine: "Voice · engine", voice_stop_speech: "Stop reading",
     voice_nano_ref_hint: "Choose a short audio in French: Nano clones that voice instead of the selected voice.",
+    voice_nano_gpu: "Enable GPU (CUDA, ~2 GB)",
     voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU): engine (~1 GB) + model (0.76 GB)",
     voice_nano_hint: "Runs on the processor: keeps the graphics card free for the chat model.",
     voice_nano_missing: "MOSS-TTS-Nano is not installed yet: install the engine and the model above.",
@@ -2570,6 +2572,7 @@ const I18N = {
     voice_no_model: "Aucun modèle de chat sélectionné.", voice_tts_error: "Erreur de voix : {msg}",
     voice_engine: "Voix · moteur", voice_stop_speech: "Arrêter la lecture",
     voice_nano_ref_hint: "Choisis un court audio en français : Nano clone cette voix à la place de la voix choisie.",
+    voice_nano_gpu: "Activer le GPU (CUDA, ~2 Go)",
     voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU) : moteur (~1 Go) + modèle (0,76 Go)",
     voice_nano_hint: "Tourne sur le processeur : laisse la carte graphique libre pour le modèle de chat.",
     voice_nano_missing: "MOSS-TTS-Nano n'est pas encore installé : installe le moteur et le modèle ci-dessus.",
@@ -3036,6 +3039,7 @@ const I18N = {
     voice_no_model: "Ningún modelo de chat seleccionado.", voice_tts_error: "Error de voz: {msg}",
     voice_engine: "Voz · motor", voice_stop_speech: "Detener la lectura",
     voice_nano_ref_hint: "Elige un audio corto en francés: Nano clona esa voz en lugar de la voz elegida.",
+    voice_nano_gpu: "Activar la GPU (CUDA, ~2 GB)",
     voice_nano_label: "MOSS-TTS-Nano (ONNX, CPU): motor (~1 GB) + modelo (0,76 GB)",
     voice_nano_hint: "Funciona en el procesador: deja la tarjeta gráfica libre para el modelo de chat.",
     voice_nano_missing: "MOSS-TTS-Nano aún no está instalado: instala el motor y el modelo arriba.",
@@ -3502,6 +3506,7 @@ const I18N = {
     voice_no_model: "未选择聊天模型。", voice_tts_error: "声音错误：{msg}",
     voice_engine: "声音 · 引擎", voice_stop_speech: "停止朗读",
     voice_nano_ref_hint: "选择一段简短的法语音频：Nano 会克隆该声音，而不是所选声音。",
+    voice_nano_gpu: "启用 GPU（CUDA，约 2 GB）",
     voice_nano_label: "MOSS-TTS-Nano（ONNX，CPU）：引擎（约 1 GB）+ 模型（0.76 GB）",
     voice_nano_hint: "在处理器上运行：显卡留给聊天模型。",
     voice_nano_missing: "尚未安装 MOSS-TTS-Nano：请先安装上面的引擎和模型。",
@@ -5351,13 +5356,16 @@ function paintVoiceTab(){
                                : [["Ava", "Ava"]];
     fillVocabSelect(el("voiceVoice"), voices, state.voice.nanoVoice || state.tts.nanoVoice || "Ava");
     const prog = nano.progress || {};
-    el("voiceNanoState").textContent = t(nano.installed ? "voice_ready" : "voice_missing");
+    el("voiceNanoState").textContent = t(nano.installed ? "voice_ready" : "voice_missing")
+      + (nano.installed ? " · " + (nano.device === "cuda" ? "GPU" : "CPU") : "");
     el("voiceNanoState").style.color = nano.installed ? "#cfe6da" : "#ffb4b4";
     const pct = prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
     el("voiceNanoBar").style.width = nano.installed ? "100%" : (prog.scope === "model" && prog.running ? pct + "%" : "0%");
     const busyNano = !!prog.running;
     el("voiceNanoInst").disabled = !!nano.runtime || busyNano;
     el("voiceNanoDl").disabled = !!nano.model || busyNano;
+    el("voiceNanoGpu").hidden = !(nano.installed && !nano.gpu);
+    el("voiceNanoGpu").disabled = busyNano;
     el("voiceNanoHint").textContent = busyNano ? t("moss_progress_runtime", {detail: prog.detail || "…"})
       : !nano.installed ? t("voice_nano_missing") : t("voice_nano_hint");
     el("voiceNanoRefName").textContent = state.tts.nanoRefName || "";
@@ -6130,6 +6138,7 @@ async function nanoAction(path){
 }
 el("voiceNanoInst").onclick = () => nanoAction("/api/nano/install");
 el("voiceNanoDl").onclick = () => nanoAction("/api/nano/download");
+el("voiceNanoGpu").onclick = () => nanoAction("/api/nano/gpu");
 el("voiceNanoRefPick").onclick = () => el("voiceNanoRefFile").click();
 el("voiceNanoRefClear").onclick = async () => {
   try {
