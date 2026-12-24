@@ -8,6 +8,7 @@ quand on change de modele dans l'interface.
 
 from __future__ import annotations
 
+import array
 import atexit
 import base64
 import gc
@@ -16,6 +17,7 @@ import importlib.util
 import io
 import itertools
 import json
+import math
 import os
 import queue
 import re
@@ -97,7 +99,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.65"
+APP_VERSION = "1.0.66"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -5701,6 +5703,64 @@ def _ttsllama_request(engine, lang, body):
     return payload, ""
 
 
+def _tts_normalize_wav(payload, target_rms_db=-20.0, peak_db=-1.0):
+    """Remet chaque phrase au meme volume : RMS des parties parlees vers -20 dBFS,
+    crete limitee a -1 dBFS. Evite les gros ecarts de volume entre phrases."""
+    try:
+        with wave.open(io.BytesIO(payload), "rb") as w:
+            if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
+                return payload
+            ch = w.getnchannels()
+            rate = w.getframerate()
+            params = w.getparams()
+            frames = w.readframes(w.getnframes())
+        samples = array.array("h")
+        samples.frombytes(frames)
+        if not samples:
+            return payload
+        win = max(1, int(rate * 0.1) * ch)
+        rms_win = []
+        for i in range(0, len(samples) - win + 1, win):
+            seg = samples[i:i + win]
+            rms_win.append(math.sqrt(sum(v * v for v in seg) / len(seg)))
+        if not rms_win:
+            return payload
+        top = max(rms_win)
+        if top <= 0:
+            return payload
+        active = [r for r in rms_win if r > top * 0.1]
+        rms_act = math.sqrt(sum(r * r for r in active) / len(active))
+        if rms_act <= 0:
+            return payload
+        peak = max(abs(v) for v in samples)
+        target = 32768.0 * (10 ** (target_rms_db / 20.0))
+        ceiling = 32768.0 * (10 ** (peak_db / 20.0))
+        gain = target / rms_act
+        # Un gain tres proche de 1 ne change rien : on evite de retoucher l'audio.
+        if abs(gain - 1.0) < 0.01 and peak <= ceiling:
+            return payload
+        span = 32767.0 - ceiling
+
+        def _shape(v):
+            x = v * gain
+            a = abs(x)
+            if a <= ceiling:
+                return max(-32768, min(32767, int(round(x))))
+            y = ceiling + span * math.tanh((a - ceiling) / span)
+            return int(round(y if x > 0 else -y))
+
+        out = array.array("h", (_shape(v) for v in samples))
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(ch)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(out.tobytes())
+        return buf.getvalue()
+    except Exception:
+        return payload
+
+
 def _pocket_ref_b64(ref_path):
     try:
         return base64.b64encode(Path(ref_path).read_bytes()).decode("ascii")
@@ -5718,7 +5778,10 @@ def pocket_synthesize(text, lang="en", ref_path=None):
     ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
     if not ref_b64:
         return None, "Pocket TTS a besoin d'un audio de reference : choisis-le dans l'onglet Voix."
-    return _ttsllama_request("pocket", lang, {"input": spoken, "speaker_ref_b64": ref_b64})
+    wav, error = _ttsllama_request("pocket", lang, {"input": spoken, "speaker_ref_b64": ref_b64})
+    if error:
+        return None, error
+    return _tts_normalize_wav(wav), ""
 
 
 def zonos_synthesize(text, lang="en", voice=None, ref_path=None):
@@ -5739,7 +5802,10 @@ def zonos_synthesize(text, lang="en", voice=None, ref_path=None):
             name = ZONOS_VOICE if ZONOS_VOICE != "auto" else ZONOS_DEFAULT_VOICE.get(code, "Savannah_en-American_F_1")
         if name in ZONOS_VOICES:
             body["voice"] = name
-    return _ttsllama_request("zonos3", lang, body)
+    wav, error = _ttsllama_request("zonos3", lang, body)
+    if error:
+        return None, error
+    return _tts_normalize_wav(wav), ""
 
 
 def _ttsllama_install_runtime(engine):
