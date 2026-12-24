@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.57"
+APP_VERSION = "1.0.58"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -4554,6 +4554,7 @@ def moss_leave():
     _MOSS["starting"] = False
     se_worker_stop()
     _SE["starting"] = False
+    mt_worker_stop()
     with _MOSS_LOCK:
         was = _MOSS["active"]
         _MOSS["active"] = False
@@ -4884,6 +4885,13 @@ SE_FILES = [
     ("transformer/diffusion_pytorch_model.safetensors", 5664274560),
     ("vae/config.json", 169), ("vae/vae_128d_48k.pth", 1486465965),
 ]
+SE_MT_REPO = "Helsinki-NLP/opus-mt-fr-en"
+SE_MT_FILES = [
+    ("config.json", 1416), ("generation_config.json", 293),
+    ("model.safetensors", 300803608), ("source.spm", 802397),
+    ("target.spm", 778395), ("tokenizer_config.json", 42), ("vocab.json", 1339166),
+]
+MT_TIMEOUT = 60
 SE_MAX_PROMPT = 500
 SE_MAX_SECONDS = 30.0
 SE_DEFAULT_SECONDS = 10.0
@@ -4913,8 +4921,28 @@ def se_python():
     return py if py.is_file() else None
 
 
+def se_mt_dir():
+    return MODELS_DIR / "moss" / "models" / "opus-mt-fr-en"
+
+
+def se_mt_installed():
+    model = se_mt_dir()
+    for name, size in SE_MT_FILES:
+        path = model / name
+        try:
+            if not path.is_file() or (size and path.stat().st_size != size):
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def se_mt_bytes():
+    return sum(size for _name, size in SE_MT_FILES)
+
+
 def se_total_bytes():
-    return sum(size for _name, size in SE_FILES)
+    return sum(size for _name, size in SE_FILES) + se_mt_bytes()
 
 
 _SE = {"proc": None, "loaded": False, "starting": False, "error": "",
@@ -4968,6 +4996,7 @@ def se_status():
             "progress": se_snapshot(),
             "model_name": "MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz mono, 30 s max)",
             "mb": round(se_total_bytes() / 1e6), "max_seconds": SE_MAX_SECONDS,
+            "translate": se_mt_installed(), "mt_mb": round(se_mt_bytes() / 1e6),
             "default_seconds": SE_DEFAULT_SECONDS, "default_steps": SE_DEFAULT_STEPS,
             "default_cfg": SE_DEFAULT_CFG}
 
@@ -5131,6 +5160,125 @@ def se_synthesize(prompt, seconds=SE_DEFAULT_SECONDS, steps=SE_DEFAULT_STEPS,
             pass
 
 
+# Traduction francais -> anglais des descriptions (MarianMT, CPU, runtime SE).
+_MT = {"proc": None, "lock": threading.Lock()}
+_MT_START_LOCK = threading.Lock()
+
+
+def mt_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "mt_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def mt_worker_alive():
+    proc = _MT["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def mt_worker_stop():
+    proc = _MT["proc"]
+    _MT["proc"] = None
+    if not proc:
+        return
+    try:
+        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def mt_worker_start():
+    with _MT_START_LOCK:
+        return _mt_worker_start()
+
+
+def _mt_worker_start():
+    py = se_python()
+    script = mt_worker_script()
+    if not script:
+        return None, "Fichier du traducteur absent de cette version : reinstalle DebridAI."
+    if not py or not se_runtime_installed():
+        return None, "Le moteur MOSS-SoundEffect n'est pas installe."
+    if not se_mt_installed():
+        return None, "Le modele de traduction n'est pas telecharge : clique sur Telecharger le modele."
+    if mt_worker_alive():
+        return _MT["proc"], None
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    env["TORCHDYNAMO_DISABLE"] = "1"
+    # Traduction sur le processeur : le GPU reste au modele audio.
+    env["CUDA_VISIBLE_DEVICES"] = ""
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log_path = DATA / "mt_worker.log"
+    try:
+        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    try:
+        proc = subprocess.Popen([str(py), "-P", str(script), str(se_mt_dir())],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=err_handle, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(se_root()))
+    except Exception as exc:
+        return None, "Lancement du traducteur impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
+    first = _qwen_read(proc, 180)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return None, "Traducteur : " + ((first or {}).get("error") or "delai depasse")
+    _MT["proc"] = proc
+    return proc, None
+
+
+def se_translate(text):
+    """Traduit un texte du francais vers l'anglais. Renvoie (texte, erreur)."""
+    text = " ".join(str(text or "").split())
+    if not text:
+        return "", ""
+    proc, error = mt_worker_start()
+    if error:
+        return None, error
+    reply = None
+    with _MT["lock"]:
+        if not mt_worker_alive() or _MT["proc"] is not proc:
+            return None, "Traducteur : le moteur s'est arrete."
+        try:
+            proc.stdin.write(json.dumps({"op": "translate", "text": text},
+                                        ensure_ascii=False) + "\n")
+            proc.stdin.flush()
+            reply = _qwen_read(proc, MT_TIMEOUT)
+        except (OSError, ValueError):
+            reply = None
+    if reply is None:
+        mt_worker_stop()
+        return None, "Traducteur : pas de reponse, reessaie."
+    if not reply.get("ok"):
+        return None, "Traduction : " + (reply.get("error") or "pas de reponse")
+    return str(reply.get("text") or "").strip(), ""
+
+
 def start_se_install():
     with _SE_LOCK:
         if _SE_STATE["running"]:
@@ -5197,7 +5345,8 @@ def _se_install_worker():
         with _SE_LOCK:
             _SE_STATE.update({"stage": "runtime", "detail": "dependances MOSS-SoundEffect"})
         _qwen_run([uv, "pip", "install", "--python", py, "diffusers==0.37.1",
-                   "transformers==4.57.1", "numpy==1.26.4", "descript-audiotools==0.7.2",
+                   "transformers==4.57.1", "sentencepiece==0.2.3", "sacremoses==0.2.0",
+                   "numpy==1.26.4", "descript-audiotools==0.7.2",
                    "soundfile==0.13.1", "einops==0.8.2", "safetensors==0.7.0", "ftfy==6.3.1",
                    "regex==2026.4.4", "imageio==2.37.3", "pillow==12.2.0", "tqdm==4.67.3",
                    "psutil", "torchcodec==0.8.0", "typing-extensions"], env, 3600)
@@ -5258,7 +5407,7 @@ def start_se_download():
     with _SE_LOCK:
         if _SE_STATE["running"]:
             return None, "Une installation ou un telechargement est deja en cours."
-        if se_model_installed():
+        if se_model_installed() and se_mt_installed():
             return dict(_SE_STATE), ""
         _SE_CANCEL.clear()
         _SE_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
@@ -5270,7 +5419,8 @@ def start_se_download():
 
 def _se_download_worker():
     folder = se_model_dir()
-    jobs = [(SE_REPO, folder, name, size) for name, size in SE_FILES]
+    jobs = [(SE_REPO, folder, name, size) for name, size in SE_FILES] + \
+           [(SE_MT_REPO, se_mt_dir(), name, size) for name, size in SE_MT_FILES]
     try:
         for repo, dest, name, size in jobs:
             target = dest / name
@@ -5299,7 +5449,7 @@ def _se_download_worker():
                         with _SE_LOCK:
                             _SE_STATE["done_bytes"] += len(chunk)
             part.replace(target)
-        if not se_model_installed():
+        if not se_model_installed() or not se_mt_installed():
             raise RuntimeError("fichiers MOSS-SoundEffect absents apres telechargement")
         with _SE_LOCK:
             _SE_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
@@ -8456,6 +8606,21 @@ class Handler(BaseHTTPRequestHandler):
             se_worker_stop()
             _SE["starting"] = False
             self.send_json({"ok": True, "already": already, "status": se_status()})
+            return
+        if path == "/api/se/translate":
+            body = self.read_json()
+            text = str(body.get("text") or "").strip()
+            if not text:
+                self.send_json({"error": "Texte vide."}, 400)
+                return
+            if not _MOSS["active"]:
+                self.send_json({"error": "Onglet MOSS-TTS inactif."}, 409)
+                return
+            translated, error = se_translate(text[:1000])
+            if error:
+                self.send_json({"error": error}, 409 if "telecharge" in error or "installe" in error else 500)
+                return
+            self.send_json({"ok": True, "text": translated})
             return
         if path == "/api/se/generate":
             body = self.read_json()

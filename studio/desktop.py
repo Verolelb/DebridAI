@@ -336,6 +336,10 @@ def main():
             except Exception:
                 pass
             try:
+                server.mt_worker_stop()
+            except Exception:
+                pass
+            try:
                 server.plex_worker_stop()
             except Exception:
                 pass

@@ -584,6 +584,8 @@
   .moss-hist-txt b{font-weight:500;font-size:12px;color:#dfe3e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .moss-hist-txt span{font-size:10.5px;color:var(--dim)}
   .moss-hist a.mini{text-decoration:none}
+  .moss-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #seTr[aria-pressed="true"]{background:#173a2c;border-color:#2f7a58;color:#d9ffe9}
   .voice-level{height:6px;border-radius:99px;background:#0e1011;border:1px solid var(--line);overflow:hidden;flex:1;min-width:80px}
   .voice-level i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s linear}
   .voice-log{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:2px}
@@ -853,8 +855,14 @@
             <button class="mini pri" id="seLoad" data-i18n="load">Load</button>
             <button class="mini" id="seUnload" data-i18n="unload_voice">Unload</button>
           </div>
-          <div class="lbl" style="margin-top:10px"><span data-i18n="se_prompt">Sound description</span></div>
+          <div class="lbl" style="margin-top:10px"><span data-i18n="se_prompt">Sound description</span>
+            <span class="moss-tools">
+              <button class="mini" id="seMic" type="button" data-i18n-title="se_mic_tip" title="Transcribe your voice into the description">🎙 <span data-i18n="se_mic">Dictate</span></button>
+              <button class="mini" id="seTr" type="button" aria-pressed="false" data-i18n-title="se_tr_tip" title="Translate dictation from French to English: off (click to turn on)">FR → EN</button>
+            </span>
+          </div>
           <textarea id="seText" rows="3" maxlength="500" data-i18n-placeholder="se_prompt_ph" placeholder="Describe the sound effect in English or Chinese (e.g. heavy rain on a tin roof)…"></textarea>
+          <div class="hint" style="line-height:1.5;margin-top:4px" data-i18n="se_tr_hint">The model understands English or Chinese only. Turn on FR → EN to dictate in French: the description is translated automatically.</div>
           <div class="moss-opts">
             <label><span data-i18n="se_duration">Duration</span>
               <select id="seSeconds">
@@ -2011,6 +2019,13 @@ const I18N = {
     se_install_rt: "Install the engine", se_download_model: "Download the model",
     se_prompt: "Sound description",
     se_prompt_ph: "Describe the sound effect in English or Chinese (e.g. heavy rain on a tin roof)…",
+    se_mic: "Dictate", se_mic_stop: "Stop", se_mic_tip: "Transcribe your voice into the description",
+    se_mic_busy: "Transcribing…", se_mic_error: "Dictation failed: {msg}",
+    se_translating: "Translating to English…", se_translate_empty: "The translation returned no text.",
+    se_tr_tip: "Translate dictation from French to English: off (click to turn on)",
+    se_tr_on_tip: "Translate dictation from French to English: on (click to turn off)",
+    se_tr_on: "Automatic translation French → English: on", se_tr_off: "Automatic translation French → English: off",
+    se_tr_hint: "The model understands English or Chinese only. Turn on FR → EN to dictate in French: the description is translated automatically.",
     se_duration: "Duration", se_steps: "Steps",
     se_generate: "Generate sound effect",
     se_generating: "Generating the sound effect… this can take a few minutes.",
@@ -2459,6 +2474,13 @@ const I18N = {
     se_install_rt: "Installer le moteur", se_download_model: "Télécharger le modèle",
     se_prompt: "Description du son",
     se_prompt_ph: "Décris l'effet sonore en anglais ou en chinois (ex. : forte pluie sur un toit en tôle)…",
+    se_mic: "Dicter", se_mic_stop: "Arrêter", se_mic_tip: "Transcrire ta voix dans la description",
+    se_mic_busy: "Transcription…", se_mic_error: "Dictée impossible : {msg}",
+    se_translating: "Traduction en anglais…", se_translate_empty: "La traduction n'a rien renvoyé.",
+    se_tr_tip: "Traduire la dictée du français vers l'anglais : désactivé (clique pour activer)",
+    se_tr_on_tip: "Traduire la dictée du français vers l'anglais : activé (clique pour désactiver)",
+    se_tr_on: "Traduction automatique français → anglais : activée", se_tr_off: "Traduction automatique français → anglais : désactivée",
+    se_tr_hint: "Le modèle ne comprend que l'anglais ou le chinois. Active FR → EN pour dicter en français : la description est traduite automatiquement.",
     se_duration: "Durée", se_steps: "Étapes",
     se_generate: "Générer l'effet sonore",
     se_generating: "Génération de l'effet sonore… cela peut prendre quelques minutes.",
@@ -2907,6 +2929,13 @@ const I18N = {
     se_install_rt: "Instalar el motor", se_download_model: "Descargar el modelo",
     se_prompt: "Descripción del sonido",
     se_prompt_ph: "Describe el efecto de sonido en inglés o chino (p. ej. lluvia fuerte sobre un techo de hojalata)…",
+    se_mic: "Dictar", se_mic_stop: "Parar", se_mic_tip: "Transcribir tu voz en la descripción",
+    se_mic_busy: "Transcribiendo…", se_mic_error: "Error de dictado: {msg}",
+    se_translating: "Traduciendo al inglés…", se_translate_empty: "La traducción no devolvió texto.",
+    se_tr_tip: "Traducir el dictado del francés al inglés: desactivado (clic para activar)",
+    se_tr_on_tip: "Traducir el dictado del francés al inglés: activado (clic para desactivar)",
+    se_tr_on: "Traducción automática francés → inglés: activada", se_tr_off: "Traducción automática francés → inglés: desactivada",
+    se_tr_hint: "El modelo solo entiende inglés o chino. Activa FR → EN para dictar en francés: la descripción se traduce automáticamente.",
     se_duration: "Duración", se_steps: "Pasos",
     se_generate: "Generar efecto de sonido",
     se_generating: "Generando el efecto de sonido… puede tardar unos minutos.",
@@ -3355,6 +3384,13 @@ const I18N = {
     se_install_rt: "安装引擎", se_download_model: "下载模型",
     se_prompt: "音效描述",
     se_prompt_ph: "用英语或中文描述音效（例如：大雨打在铁皮屋顶上）…",
+    se_mic: "听写", se_mic_stop: "停止", se_mic_tip: "将你的语音转写到描述中",
+    se_mic_busy: "正在转写…", se_mic_error: "听写失败：{msg}",
+    se_translating: "正在翻译成英语…", se_translate_empty: "翻译没有返回文本。",
+    se_tr_tip: "将听写的法语翻译成英语：已关闭（点击开启）",
+    se_tr_on_tip: "将听写的法语翻译成英语：已开启（点击关闭）",
+    se_tr_on: "自动翻译 法语 → 英语：已开启", se_tr_off: "自动翻译 法语 → 英语：已关闭",
+    se_tr_hint: "模型只理解英语或中文。开启 FR → EN 后可用法语听写：描述会自动翻译。",
     se_duration: "时长", se_steps: "步数",
     se_generate: "生成音效",
     se_generating: "正在生成音效…可能需要几分钟。",
@@ -3452,7 +3488,7 @@ const state = {
   updateJob: null,
   tab: "chat",
   moss: {status: null, history: [], ref: null, timer: null, busy: false},
-  se: {status: null, timer: null, busy: false},
+  se: {status: null, timer: null, busy: false, translate: false, mic: null, micBusy: false, drop: false, micHint: ""},
   plex: {status: null, history: [], timer: null, busy: false, audioData: null, audioName: "",
          audioSecs: 0, mediaRec: null, recStream: null, recChunks: [], recTimer: null, recStart: 0},
   voice: {on: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null, recorder: null, chunks: [],
@@ -4762,6 +4798,7 @@ async function enterMoss(){
 }
 async function leaveMoss(){
   if (state.rec && state.recBtn === el("mossMic")) state.rec.stop();
+  if (state.se.mic){ state.se.drop = true; try { state.se.mic.stop(); } catch (e) {} }
   clearTimeout(state.moss.timer);
   clearTimeout(state.se.timer);
   state.moss.busy = false;
@@ -4884,12 +4921,13 @@ function paintSe(){
     : (prog.scope === "model" && prog.running ? mossPct(prog) + "%" : "0%");
   const busyProg = !!prog.running;
   el("seInstRt").disabled = !!st.runtime || busyProg || loading;
-  el("seDlModel").disabled = !!st.model || busyProg || loading;
+  el("seDlModel").disabled = (!!st.model && !!st.translate) || busyProg || loading;
   const ready = !!(st.runtime && st.model);
   el("seLoad").disabled = !ready || loaded || loading || busyProg;
   el("seUnload").disabled = (!loaded && !loading) || busyProg;
   el("seGen").disabled = !ready || state.se.busy || busyProg || loading;
-  el("seHint").textContent = state.se.busy ? t("se_generating") : "";
+  el("seHint").textContent = state.se.busy ? t("se_generating") : (state.se.micHint || "");
+  paintSeMic();
   let ptext = "";
   if (busyProg) {
     if (prog.scope === "runtime") ptext = t("moss_progress_runtime", {detail: prog.detail || "…"});
@@ -4957,6 +4995,93 @@ el("seGen").onclick = async () => {
   } catch (err) { toast(t("se_error", {msg: err.message}), true); }
   finally { state.se.busy = false; paintSe(); loadSe(); loadMoss(); }
 };
+
+/* Dictee et traduction francais -> anglais pour la description des effets sonores. */
+function seMicHint(text){
+  state.se.micHint = text || "";
+  if (!state.se.busy) el("seHint").textContent = state.se.micHint;
+}
+function paintSeMic(){
+  const btn = el("seMic");
+  if (!btn) return;
+  const st = state.se;
+  if (st.mic){
+    btn.innerHTML = "■ <span>" + esc(t("se_mic_stop")) + "</span>";
+  } else if (st.micBusy){
+    btn.textContent = "…";
+  } else {
+    btn.innerHTML = "🎙 <span>" + esc(t("se_mic")) + "</span>";
+  }
+  btn.classList.toggle("rec", !!st.mic);
+  btn.disabled = !!st.micBusy;
+  const tr = el("seTr");
+  if (tr){
+    tr.setAttribute("aria-pressed", st.translate ? "true" : "false");
+    tr.title = t(st.translate ? "se_tr_on_tip" : "se_tr_tip");
+  }
+}
+async function seMicToggle(){
+  const st = state.se;
+  if (st.mic){ st.mic.stop(); return; }
+  if (st.micBusy) return;
+  const stt = state.stt || {};
+  if (!stt.available || !stt.installed){ toast(t("voice_stt_missing"), true); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const rec = new MediaRecorder(stream);
+    const chunks = [];
+    st.mic = rec;
+    st.drop = false;
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((tr) => tr.stop());
+      if (st.mic === rec) st.mic = null;
+      paintSeMic();
+      if (st.drop){ st.drop = false; seMicHint(""); return; }
+      const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
+      if (!blob.size) return;
+      st.micBusy = true;
+      seMicHint(t("se_mic_busy"));
+      paintSeMic();
+      try {
+        const res = await fetch("/api/transcribe", {method: "POST", headers: {"Content-Type": blob.type}, body: blob});
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        let text = String(data.text || "").trim();
+        if (!text){ seMicHint(""); return; }
+        if (st.translate){
+          seMicHint(t("se_translating"));
+          const tr = await api("/api/se/translate", {method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({text})});
+          if (tr.error) throw new Error(tr.error);
+          text = String(tr.text || "").trim();
+          if (!text) throw new Error(t("se_translate_empty"));
+        }
+        const box = el("seText");
+        const joined = (box.value.trim() ? box.value.trim() + " " : "") + text;
+        box.value = joined.slice(0, 500);
+        seMicHint("");
+        box.focus();
+      } catch (err){
+        toast(t("se_mic_error", {msg: (err && err.message) || "?"}), true);
+        seMicHint("");
+      } finally {
+        st.micBusy = false;
+        paintSeMic();
+      }
+    };
+    rec.start();
+    seMicHint("");
+    paintSeMic();
+  } catch (err){ toast(t("se_mic_error", {msg: err.message}), true); }
+}
+el("seMic").onclick = () => seMicToggle();
+el("seTr").onclick = () => {
+  state.se.translate = !state.se.translate;
+  paintSeMic();
+  toast(t(state.se.translate ? "se_tr_on" : "se_tr_off"));
+};
+paintSeMic();
 
 /* -------- conversation vocale : Parakeet (ecoute) -> Bonsai (cerveau) -> Magpie (voix) -------- */
 const VOICE_GAP_MS = 2000;      // 2 s de silence = fin du tour, le message part
