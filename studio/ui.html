@@ -547,7 +547,10 @@
   .app.moss-on #exportPdf, .app.moss-on #termBtn, .app.moss-on #stopBtn,
   .app.plex-on .thread, .app.plex-on .composer-wrap, .app.plex-on #followBtn,
   .app.plex-on select#model, .app.plex-on #llmPill, .app.plex-on #modelUnloadTop,
-  .app.plex-on #exportPdf, .app.plex-on #termBtn, .app.plex-on #stopBtn{display:none !important}
+  .app.plex-on #exportPdf, .app.plex-on #termBtn, .app.plex-on #stopBtn,
+  .app.voice-on .thread, .app.voice-on .composer-wrap, .app.voice-on #followBtn,
+  .app.voice-on select#model, .app.voice-on #llmPill, .app.voice-on #modelUnloadTop,
+  .app.voice-on #exportPdf, .app.voice-on #termBtn, .app.voice-on #stopBtn{display:none !important}
   .moss{flex:1;min-height:0;overflow-y:auto;padding:16px 18px 28px}
   .moss[hidden]{display:none}
   .moss-wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
@@ -581,6 +584,13 @@
   .moss-hist-txt b{font-weight:500;font-size:12px;color:#dfe3e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .moss-hist-txt span{font-size:10.5px;color:var(--dim)}
   .moss-hist a.mini{text-decoration:none}
+  .voice-level{height:6px;border-radius:99px;background:#0e1011;border:1px solid var(--line);overflow:hidden;flex:1;min-width:80px}
+  .voice-level i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s linear}
+  .voice-log{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:2px}
+  .voice-msg{font-size:13px;line-height:1.5;padding:8px 10px;border-radius:10px;max-width:86%;white-space:pre-wrap;word-break:break-word}
+  .voice-msg.user{align-self:flex-end;background:#16282a;border:1px solid #2b4a4d}
+  .voice-msg.bot{align-self:flex-start;background:#0e1011;border:1px solid var(--line)}
+  .voice-msg.sys{align-self:center;color:var(--dim);font-size:11.5px;padding:2px;text-align:center}
 
   @media (max-width:860px){
     .app{grid-template-columns:60px 1fr}
@@ -688,6 +698,7 @@
         <button id="modeCode" data-i18n="code">Code</button>
         <button id="modeMoss" data-i18n="moss_tab">MOSS-TTS</button>
         <button id="modePlex" data-i18n="plex_tab">PersonaPlex</button>
+        <button id="modeVoice" data-i18n="voice_tab">Voice</button>
       </div>
       <select id="model" data-i18n-title="model_select_tip" title="Local model in use"></select>
       <span class="pill" id="llmPill"><i class="dot"></i><span id="llmText">—</span></span>
@@ -941,6 +952,45 @@
           <div class="lbl"><span data-i18n="plex_history">History</span>
             <button class="mini" id="plexHistClear" data-i18n="plex_clear">Clear</button></div>
           <div id="plexHistory"><div class="hint" data-i18n="plex_history_empty">No conversation yet.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="moss" id="voiceStudio" hidden>
+      <div class="moss-wrap">
+        <div class="moss-head">
+          <div>
+            <b data-i18n="voice_title">Voice conversation</b>
+            <span class="hint" data-i18n="voice_sub">Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.</span>
+          </div>
+          <span class="pill" id="voicePill"><i class="dot"></i><span id="voicePillText" data-i18n="voice_idle">Stopped</span></span>
+        </div>
+
+        <div class="side-card moss-card">
+          <div class="moss-row"><span data-i18n="voice_ears">Ears · Parakeet (dictation)</span><b id="voiceStt">—</b></div>
+          <div class="moss-row"><span data-i18n="voice_brain">Brain · chat model</span><b id="voiceBrain">—</b></div>
+          <div class="moss-row"><span data-i18n="voice_voice">Voice · MagpieTTS</span><b id="voiceTts">—</b></div>
+          <div class="moss-actions">
+            <button class="mini pri" id="voiceOn" data-i18n="voice_start">Start conversation</button>
+            <div class="voice-level" id="voiceLevel" data-i18n-title="voice_sens" title="Microphone sensitivity"><i></i></div>
+          </div>
+          <div class="moss-opts">
+            <label><span data-i18n="voice_sens">Microphone sensitivity</span>
+              <select id="voiceSens">
+                <option value="low" data-i18n="voice_sens_low">Low (noisy room)</option>
+                <option value="medium" selected data-i18n="voice_sens_med">Medium</option>
+                <option value="high" data-i18n="voice_sens_high">High (quiet room)</option>
+              </select></label>
+          </div>
+          <div class="hint" style="line-height:1.5;margin-top:8px" data-i18n="voice_hint">Speak normally. Two seconds of silence ends your turn and sends the message. If you speak while the answer is written or read, it stops and your new words are recorded.</div>
+        </div>
+
+        <div class="side-card moss-card">
+          <div class="moss-actions" style="margin-top:0;margin-bottom:8px">
+            <b data-i18n="voice_session">Conversation</b>
+            <button class="mini" id="voiceClear" data-i18n="voice_clear">Clear</button>
+          </div>
+          <div class="voice-log" id="voiceLog"><div class="hint" data-i18n="voice_empty">No message yet.</div></div>
         </div>
       </div>
     </section>
@@ -1967,6 +2017,22 @@ const I18N = {
     se_error: "Sound-effect error: {msg}",
     plex_tab: "PersonaPlex", plex_title: "PersonaPlex Studio",
     plex_sub: "English voice-to-voice conversation test, separate from the chat.",
+    voice_tab: "Voice", voice_title: "Voice conversation",
+    voice_sub: "Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.",
+    voice_ears: "Ears · Parakeet (dictation)", voice_brain: "Brain · chat model", voice_voice: "Voice · MagpieTTS",
+    voice_ready: "Ready", voice_missing: "Missing", voice_not_loaded: "Not loaded", voice_loading: "Loading…",
+    voice_start: "Start conversation", voice_stop: "Stop conversation",
+    voice_idle: "Stopped", voice_listening: "Listening…", voice_recording: "Recording…",
+    voice_transcribing: "Transcribing…", voice_thinking: "Thinking…", voice_speaking: "Speaking…",
+    voice_session: "Conversation", voice_clear: "Clear", voice_empty: "No message yet.",
+    voice_interrupted: "Answer interrupted.",
+    voice_sens: "Microphone sensitivity", voice_sens_low: "Low (noisy room)", voice_sens_med: "Medium", voice_sens_high: "High (quiet room)",
+    voice_hint: "Speak normally. Two seconds of silence ends your turn and sends the message. If you speak while the answer is written or read, it stops and your new words are recorded.",
+    voice_mic_error: "Microphone unavailable: {msg}",
+    voice_stt_missing: "Parakeet dictation is not installed: open Settings > Dictation and download the model.",
+    voice_stt_error: "Transcription failed: {msg}",
+    voice_brain_error: "Chat model error: {msg}", voice_brain_wait: "Loading the chat model…", voice_brain_timeout: "The chat model did not load in time.",
+    voice_no_model: "No chat model selected.", voice_tts_error: "Voice error: {msg}",
     plex_exclusive: "Exclusive space: entering this tab stops the chat model, the chat voice, MOSS-TTS and dictation. GPU memory is kept for PersonaPlex. Leaving the tab unloads PersonaPlex; the chat model stays unloaded until you load it again.",
     plex_setup: "Setup", plex_runtime_label: "Engine (Python, PyTorch CUDA, ~4 GB)",
     plex_model_label: "Model PersonaPlex 7B v1 INT8 + audio codec + voices (~10.6 GB)",
@@ -2399,6 +2465,22 @@ const I18N = {
     se_error: "Erreur effets sonores : {msg}",
     plex_tab: "PersonaPlex", plex_title: "Studio PersonaPlex",
     plex_sub: "Test de conversation vocale en anglais, séparé du chat.",
+    voice_tab: "Voix", voice_title: "Conversation vocale",
+    voice_sub: "Oreilles : Parakeet. Cerveau : modèle de chat. Voix : Magpie. Le micro reste ouvert.",
+    voice_ears: "Oreilles · Parakeet (dictée)", voice_brain: "Cerveau · modèle de chat", voice_voice: "Voix · MagpieTTS",
+    voice_ready: "Prêt", voice_missing: "Absent", voice_not_loaded: "Non chargé", voice_loading: "Chargement…",
+    voice_start: "Démarrer la conversation", voice_stop: "Arrêter la conversation",
+    voice_idle: "Arrêté", voice_listening: "Écoute…", voice_recording: "Enregistrement…",
+    voice_transcribing: "Transcription…", voice_thinking: "Réflexion…", voice_speaking: "Lecture…",
+    voice_session: "Conversation", voice_clear: "Effacer", voice_empty: "Aucun message pour l'instant.",
+    voice_interrupted: "Réponse interrompue.",
+    voice_sens: "Sensibilité du micro", voice_sens_low: "Faible (pièce bruyante)", voice_sens_med: "Moyenne", voice_sens_high: "Élevée (pièce calme)",
+    voice_hint: "Parle normalement. Deux secondes de silence terminent ton tour et envoient le message. Si tu parles pendant que la réponse s'écrit ou se lit, elle s'arrête et tes nouveaux mots sont enregistrés.",
+    voice_mic_error: "Micro indisponible : {msg}",
+    voice_stt_missing: "La dictée Parakeet n'est pas installée : ouvre Réglages > Dictée et télécharge le modèle.",
+    voice_stt_error: "Transcription impossible : {msg}",
+    voice_brain_error: "Erreur du modèle de chat : {msg}", voice_brain_wait: "Chargement du modèle de chat…", voice_brain_timeout: "Le modèle de chat ne s'est pas chargé à temps.",
+    voice_no_model: "Aucun modèle de chat sélectionné.", voice_tts_error: "Erreur de voix : {msg}",
     plex_exclusive: "Espace exclusif : entrer dans cet onglet arrête le modèle du chat, la voix du chat, MOSS-TTS et la dictée. La mémoire du GPU est réservée à PersonaPlex. Quitter l'onglet décharge PersonaPlex ; le modèle du chat reste déchargé jusqu'à ce que tu le recharges.",
     plex_setup: "Installation", plex_runtime_label: "Moteur (Python, PyTorch CUDA, ~4 Go)",
     plex_model_label: "Modèle PersonaPlex 7B v1 INT8 + codec audio + voix (~10,6 Go)",
@@ -2831,6 +2913,22 @@ const I18N = {
     se_error: "Error de efectos de sonido: {msg}",
     plex_tab: "PersonaPlex", plex_title: "Studio PersonaPlex",
     plex_sub: "Prueba de conversación por voz en inglés, separada del chat.",
+    voice_tab: "Voz", voice_title: "Conversación por voz",
+    voice_sub: "Oídos: Parakeet. Cerebro: modelo de chat. Voz: Magpie. El micrófono queda abierto.",
+    voice_ears: "Oídos · Parakeet (dictado)", voice_brain: "Cerebro · modelo de chat", voice_voice: "Voz · MagpieTTS",
+    voice_ready: "Listo", voice_missing: "Ausente", voice_not_loaded: "No cargado", voice_loading: "Cargando…",
+    voice_start: "Iniciar conversación", voice_stop: "Detener conversación",
+    voice_idle: "Detenido", voice_listening: "Escuchando…", voice_recording: "Grabando…",
+    voice_transcribing: "Transcribiendo…", voice_thinking: "Pensando…", voice_speaking: "Hablando…",
+    voice_session: "Conversación", voice_clear: "Borrar", voice_empty: "Sin mensajes todavía.",
+    voice_interrupted: "Respuesta interrumpida.",
+    voice_sens: "Sensibilidad del micrófono", voice_sens_low: "Baja (sala ruidosa)", voice_sens_med: "Media", voice_sens_high: "Alta (sala silenciosa)",
+    voice_hint: "Habla con normalidad. Dos segundos de silencio terminan tu turno y envían el mensaje. Si hablas mientras la respuesta se escribe o se lee, se detiene y se graban tus nuevas palabras.",
+    voice_mic_error: "Micrófono no disponible: {msg}",
+    voice_stt_missing: "El dictado Parakeet no está instalado: abre Ajustes > Dictado y descarga el modelo.",
+    voice_stt_error: "Error de transcripción: {msg}",
+    voice_brain_error: "Error del modelo de chat: {msg}", voice_brain_wait: "Cargando el modelo de chat…", voice_brain_timeout: "El modelo de chat no se cargó a tiempo.",
+    voice_no_model: "Ningún modelo de chat seleccionado.", voice_tts_error: "Error de voz: {msg}",
     plex_exclusive: "Espacio exclusivo: entrar en esta pestaña detiene el modelo del chat, la voz del chat, MOSS-TTS y el dictado. La memoria de la GPU queda para PersonaPlex. Al salir de la pestaña se descarga PersonaPlex; el modelo del chat sigue descargado hasta que lo vuelvas a cargar.",
     plex_setup: "Instalación", plex_runtime_label: "Motor (Python, PyTorch CUDA, ~4 GB)",
     plex_model_label: "Modelo PersonaPlex 7B v1 INT8 + códec de audio + voces (~10,6 GB)",
@@ -3263,6 +3361,22 @@ const I18N = {
     se_error: "音效错误：{msg}",
     plex_tab: "PersonaPlex", plex_title: "PersonaPlex 工作室",
     plex_sub: "英语语音对话测试，与聊天分开。",
+    voice_tab: "语音", voice_title: "语音对话",
+    voice_sub: "耳朵：Parakeet。大脑：聊天模型。声音：Magpie。麦克风保持开启。",
+    voice_ears: "耳朵 · Parakeet（听写）", voice_brain: "大脑 · 聊天模型", voice_voice: "声音 · MagpieTTS",
+    voice_ready: "就绪", voice_missing: "缺少", voice_not_loaded: "未加载", voice_loading: "加载中…",
+    voice_start: "开始对话", voice_stop: "停止对话",
+    voice_idle: "已停止", voice_listening: "正在聆听…", voice_recording: "正在录音…",
+    voice_transcribing: "正在转写…", voice_thinking: "正在思考…", voice_speaking: "正在朗读…",
+    voice_session: "对话", voice_clear: "清空", voice_empty: "暂无消息。",
+    voice_interrupted: "回答已中断。",
+    voice_sens: "麦克风灵敏度", voice_sens_low: "低（嘈杂环境）", voice_sens_med: "中", voice_sens_high: "高（安静环境）",
+    voice_hint: "正常说话即可。静音两秒后结束本轮并发送消息。如果在回答生成或朗读时你开口说话，回答会停止，并录下你的新话。",
+    voice_mic_error: "麦克风不可用：{msg}",
+    voice_stt_missing: "未安装 Parakeet 听写：打开 设置 > 听写 并下载模型。",
+    voice_stt_error: "转写失败：{msg}",
+    voice_brain_error: "聊天模型错误：{msg}", voice_brain_wait: "正在加载聊天模型…", voice_brain_timeout: "聊天模型未及时加载。",
+    voice_no_model: "未选择聊天模型。", voice_tts_error: "声音错误：{msg}",
     plex_exclusive: "独立空间：进入此标签页会停止聊天模型、聊天语音、MOSS-TTS 和语音输入。显存留给 PersonaPlex。离开标签页时会卸载 PersonaPlex；聊天模型保持卸载状态，直到你再次加载。",
     plex_setup: "安装", plex_runtime_label: "引擎（Python、PyTorch CUDA，约 4 GB）",
     plex_model_label: "PersonaPlex 7B v1 INT8 模型 + 音频编解码器 + 声音（约 10.6 GB）",
@@ -3341,6 +3455,9 @@ const state = {
   se: {status: null, timer: null, busy: false},
   plex: {status: null, history: [], timer: null, busy: false, audioData: null, audioName: "",
          audioSecs: 0, mediaRec: null, recStream: null, recChunks: [], recTimer: null, recStart: 0},
+  voice: {on: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null, recorder: null, chunks: [],
+          speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null,
+          audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false,
        suggest: null, preferModel: ""}
@@ -3702,6 +3819,7 @@ async function loadStatus(){
     state.external = !!data.external;
     paintModels();
     paintLlm();
+    paintVoiceTab();
     if (data.workspace) { state.ws = data.workspace; paintWorkspace(); }
   } catch (e) {
     el("llmPill").className = "pill error";
@@ -4528,16 +4646,21 @@ function switchTab(tab){
   el("modeCode").classList.toggle("on", tab === "code");
   el("modeMoss").classList.toggle("on", tab === "moss");
   el("modePlex").classList.toggle("on", tab === "plex");
+  el("modeVoice").classList.toggle("on", tab === "voice");
   const app = document.querySelector(".app");
   app.classList.toggle("moss-on", tab === "moss");
   app.classList.toggle("plex-on", tab === "plex");
+  app.classList.toggle("voice-on", tab === "voice");
   el("mossStudio").hidden = tab !== "moss";
   el("plexStudio").hidden = tab !== "plex";
-  el("term").style.display = (tab === "moss" || tab === "plex") ? "none" : "";
+  el("voiceStudio").hidden = tab !== "voice";
+  el("term").style.display = (tab === "moss" || tab === "plex" || tab === "voice") ? "none" : "";
   if (tab === "moss" && prev !== "moss") enterMoss();
   if (tab !== "moss" && prev === "moss") leaveMoss();
   if (tab === "plex" && prev !== "plex") enterPlex();
   if (tab !== "plex" && prev === "plex") leavePlex();
+  if (tab === "voice" && prev !== "voice") enterVoice();
+  if (tab !== "voice" && prev === "voice") leaveVoice();
 }
 function mossPct(prog){
   return prog && prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
@@ -4834,6 +4957,422 @@ el("seGen").onclick = async () => {
   } catch (err) { toast(t("se_error", {msg: err.message}), true); }
   finally { state.se.busy = false; paintSe(); loadSe(); loadMoss(); }
 };
+
+/* -------- conversation vocale : Parakeet (ecoute) -> Bonsai (cerveau) -> Magpie (voix) -------- */
+const VOICE_GAP_MS = 2000;      // 2 s de silence = fin du tour, le message part
+const VOICE_MAX_MS = 30000;     // securite : 30 s max par prise de parole
+const VOICE_BARGE_MS = 250;     // parole continue pendant la reponse = interruption
+const VOICE_COOLDOWN_MS = 350;  // laisse le haut-parleur se taire avant de reecouter
+const VOICE_THRESH = {low: 0.05, medium: 0.028, high: 0.012};
+
+function voiceThreshold(){
+  return VOICE_THRESH[el("voiceSens").value] || VOICE_THRESH.medium;
+}
+function voicePhase(phase){
+  const v = state.voice;
+  v.phase = phase;
+  const map = {idle:["voice_idle", ""], listening:["voice_listening", "ready"],
+    recording:["voice_recording", "loading"], transcribing:["voice_transcribing", "loading"],
+    thinking:["voice_thinking", "loading"], speaking:["voice_speaking", "ready"]};
+  const item = map[phase] || map.idle;
+  el("voicePill").className = "pill " + item[1];
+  el("voicePillText").textContent = t(item[0]);
+  el("voiceOn").textContent = t(v.on ? "voice_stop" : "voice_start");
+}
+function voiceLog(role, text){
+  const box = el("voiceLog");
+  const hint = box.querySelector(".hint");
+  if (hint) hint.remove();
+  const node = document.createElement("div");
+  node.className = "voice-msg " + role;
+  node.textContent = text;
+  box.appendChild(node);
+  box.scrollTop = box.scrollHeight;
+}
+function voiceLogEmpty(){
+  el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
+}
+// Texte lisible dans le fil de la conversation : sans les symboles Markdown.
+function voicePlain(text){
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1$2")
+    .replace(/(^|[\s(])_([^_\n]+)_/g, "$1$2")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+function paintVoiceTab(){
+  const stt = state.stt || {};
+  const llm = state.llm || {};
+  const magpie = state.tts.magpie || {};
+  const sttOk = !!stt.installed && stt.available !== false;
+  el("voiceStt").textContent = t(sttOk ? "voice_ready" : "voice_missing");
+  el("voiceStt").style.color = sttOk ? "#cfe6da" : "#ffb4b4";
+  const brain = llm.ready || llm.state === "ready";
+  const label = (state.models.find((m) => m.name === llm.model) || {}).label || llm.model || "";
+  el("voiceBrain").textContent = brain ? t("voice_ready") + (label ? " · " + label : "")
+    : llm.state === "loading" ? t("voice_loading") : t("voice_not_loaded");
+  el("voiceBrain").style.color = brain ? "#cfe6da" : llm.state === "loading" ? "#e8d9a8" : "#ffb4b4";
+  const ttsOk = !!magpie.installed;
+  el("voiceTts").textContent = t(ttsOk ? "voice_ready" : "voice_missing");
+  el("voiceTts").style.color = ttsOk ? "#cfe6da" : "#ffb4b4";
+  el("voiceOn").textContent = t(state.voice.on ? "voice_stop" : "voice_start");
+  el("voiceOn").classList.toggle("rec", !!state.voice.on);
+}
+
+async function voiceStart(){
+  const v = state.voice;
+  if (v.on) return;
+  await loadStatus();
+  if (!state.stt.available || !state.stt.installed){
+    toast(t("voice_stt_missing"), true);
+    return;
+  }
+  ttsStopSpeak();
+  v.on = true;
+  v.chatId = null;
+  v.gen++;
+  voiceLogEmpty();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+    if (!v.on){ stream.getTracks().forEach((tr) => tr.stop()); return; }
+    v.stream = stream;
+    v.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = v.ctx.createMediaStreamSource(stream);
+    v.analyser = v.ctx.createAnalyser();
+    v.analyser.fftSize = 1024;
+    source.connect(v.analyser);
+    v.samples = new Uint8Array(v.analyser.fftSize);
+    v.speechAt = 0;
+    v.bargeAt = 0;
+    v.lastSound = performance.now();
+    v.cooldownUntil = 0;
+    v.loop = setInterval(voiceTick, 50);
+    paintVoiceTab();
+    voicePhase("listening");
+  } catch (err){
+    v.on = false;
+    paintVoiceTab();
+    voicePhase("idle");
+    toast(t("voice_mic_error", {msg: err.message}), true);
+  }
+}
+
+function voiceStop(){
+  const v = state.voice;
+  v.on = false;
+  v.gen++;
+  v.phase = "idle";
+  if (v.loop){ clearInterval(v.loop); v.loop = 0; }
+  if (v.recorder && v.recorder.state === "recording"){
+    try { v.recorder.onstop = null; v.recorder.stop(); } catch (e) {}
+  }
+  v.recorder = null;
+  v.chunks = [];
+  voiceCancelAnswer();
+  if (v.stream){ v.stream.getTracks().forEach((tr) => tr.stop()); v.stream = null; }
+  if (v.ctx){ try { v.ctx.close(); } catch (e) {} v.ctx = null; }
+  v.analyser = null;
+  v.samples = null;
+  const lvl = el("voiceLevel").firstElementChild;
+  if (lvl) lvl.style.width = "0%";
+  paintVoiceTab();
+  voicePhase("idle");
+}
+
+// Coupe la voix en cours (Magpie) et la generation du chat.
+function voiceCancelAnswer(){
+  const v = state.voice;
+  let stopped = false;
+  if (v.ttsCtrl){ const c = v.ttsCtrl; v.ttsCtrl = null; try { c.abort(); } catch (e) {} stopped = true; }
+  if (v.audio){
+    try { v.audio.pause(); } catch (e) {}
+    try { URL.revokeObjectURL(v.url); } catch (e) {}
+    v.audio = null;
+    stopped = true;
+  }
+  if (v.ctrl){
+    const ctrl = v.ctrl;
+    v.ctrl = null;
+    try { ctrl.abort(); } catch (e) {}
+    if (v.chatId){
+      fetch("/api/stop", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({chat_id: v.chatId})}).catch(() => {});
+    }
+    stopped = true;
+  }
+  return stopped;
+}
+
+function voiceTick(){
+  const v = state.voice;
+  if (!v.on || !v.analyser || !v.samples) return;
+  v.analyser.getByteTimeDomainData(v.samples);
+  let sum = 0;
+  for (let i = 0; i < v.samples.length; i++){
+    const x = (v.samples[i] - 128) / 128;
+    sum += x * x;
+  }
+  const rms = Math.sqrt(sum / v.samples.length);
+  const level = el("voiceLevel").firstElementChild;
+  if (level) level.style.width = Math.min(100, Math.round(rms * 700)) + "%";
+  const now = performance.now();
+  const loud = rms > voiceThreshold();
+  if (v.phase === "listening"){
+    if (loud && now >= v.cooldownUntil){
+      if (!v.speechAt) v.speechAt = now;
+      if (now - v.speechAt >= 70) voiceBeginRec();
+    } else {
+      v.speechAt = 0;
+    }
+  } else if (v.phase === "recording"){
+    if (loud) v.lastSound = now;
+    if (now - v.lastSound >= VOICE_GAP_MS || now - v.recAt >= VOICE_MAX_MS) voiceEndRec();
+  } else if (v.phase === "thinking" || v.phase === "speaking"){
+    // L'utilisateur reprend la parole : la reponse est coupee.
+    if (loud){
+      if (!v.bargeAt) v.bargeAt = now;
+      if (now - v.bargeAt >= VOICE_BARGE_MS) voiceBargeIn();
+    } else {
+      v.bargeAt = 0;
+    }
+  }
+}
+
+function voiceBargeIn(){
+  const v = state.voice;
+  const was = v.phase;
+  v.bargeAt = 0;
+  voiceCancelAnswer();
+  if (was === "speaking") voiceLog("sys", t("voice_interrupted"));
+  v.gen++;
+  v.lastSound = performance.now();
+  voiceBeginRec();
+}
+
+function voiceBeginRec(){
+  const v = state.voice;
+  if (!v.stream || v.recorder) return;
+  let recorder;
+  try { recorder = new MediaRecorder(v.stream); } catch (err) {
+    voiceLog("sys", t("voice_mic_error", {msg: err.message}));
+    voicePhase("listening");
+    v.lastSound = performance.now();
+    return;
+  }
+  v.chunks = [];
+  v.speechAt = 0;
+  v.recorder = recorder;
+  v.recAt = performance.now();
+  v.lastSound = v.recAt;
+  recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) v.chunks.push(ev.data); };
+  recorder.onstop = () => {
+    const chunks = v.chunks;
+    v.recorder = null;
+    v.chunks = [];
+    if (!v.on) return;
+    const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+    if (!blob.size){ v.lastSound = performance.now(); voicePhase("listening"); return; }
+    voiceTranscribe(blob);
+  };
+  recorder.start();
+  voicePhase("recording");
+}
+
+function voiceEndRec(){
+  const v = state.voice;
+  if (v.recorder && v.recorder.state === "recording") v.recorder.stop();
+}
+
+async function voiceTranscribe(blob){
+  const v = state.voice;
+  const gen = ++v.gen;
+  voicePhase("transcribing");
+  try {
+    const res = await fetch("/api/transcribe", {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob});
+    const data = await res.json();
+    if (v.gen !== gen || !v.on) return;
+    if (data.error) throw new Error(data.error);
+    const text = String(data.text || "").trim();
+    if (!text){ v.lastSound = performance.now(); voicePhase("listening"); return; }
+    voiceAsk(text, gen);
+  } catch (err){
+    if (v.gen !== gen || !v.on) return;
+    voiceLog("sys", t("voice_stt_error", {msg: (err && err.message) || "?"}));
+    v.lastSound = performance.now();
+    voicePhase("listening");
+  }
+}
+
+// Charge le modele de chat s'il ne l'est pas, puis attend qu'il soit pret.
+function voiceWaitBrain(gen){
+  const v = state.voice;
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const check = async () => {
+      if (v.gen !== gen || !v.on){ resolve(false); return; }
+      await loadStatus();
+      const llm = state.llm || {};
+      if (llm.ready || llm.state === "ready"){ resolve(true); return; }
+      if (llm.state === "error" || llm.state === "idle" || performance.now() - started > 180000){ resolve(false); return; }
+      setTimeout(check, 700);
+    };
+    check();
+  });
+}
+
+async function voiceAsk(text, gen){
+  const v = state.voice;
+  voiceLog("user", text);
+  voicePhase("thinking");
+  v.ctrl = new AbortController();
+  let answer = "";
+  try {
+    if (!(state.llm.ready || state.llm.state === "ready")){
+      if (!state.model) throw new Error(t("voice_no_model"));
+      if (state.llm.state !== "loading"){
+        voiceLog("sys", t("voice_brain_wait"));
+        await fetch("/api/model", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({model: state.model})});
+      }
+      const ready = await voiceWaitBrain(gen);
+      if (v.gen !== gen || !v.on) return;
+      if (!ready) throw new Error(t("voice_brain_timeout"));
+      if (!v.ctrl) v.ctrl = new AbortController();
+    }
+    const response = await fetch("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({chat_id: v.chatId, text, mode: "chat", web: false}),
+      signal: v.ctrl.signal});
+    if (!response.ok || !response.body){
+      let msg = String(response.status);
+      try { const d = await response.json(); msg = d.error || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    while (true){
+      const {value, done} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) !== -1){
+        const frame = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        let event = "message";
+        const lines = [];
+        for (const line of frame.split("\n")){
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) lines.push(line.slice(5).trim());
+        }
+        let data = {};
+        try { data = lines.length ? JSON.parse(lines.join("\n")) : {}; } catch (e) { continue; }
+        if (event === "chat" && data.id) v.chatId = data.id;
+        else if (event === "delta") answer += data.text || "";
+        else if (event === "done" && typeof data.answer === "string" && !answer) answer = data.answer;
+        else if (event === "error") throw new Error(data.message || t("unknown_error"));
+      }
+      if (v.gen !== gen || !v.on) return;
+    }
+    if (v.gen !== gen || !v.on) return;
+    v.ctrl = null;
+    answer = answer.trim();
+    if (!answer){ v.lastSound = performance.now(); voicePhase("listening"); return; }
+    voiceLog("bot", voicePlain(answer));
+    loadChats();
+    voiceSpeak(answer, gen);
+  } catch (err){
+    if (v.gen !== gen || !v.on) return;
+    if (err && err.name === "AbortError") return;
+    v.ctrl = null;
+    voiceLog("sys", t("voice_brain_error", {msg: (err && err.message) || "?"}));
+    v.lastSound = performance.now();
+    voicePhase("listening");
+  }
+}
+
+// Lit la reponse avec MagpieTTS (morceau par morceau, le suivant est prepare d'avance).
+function voiceSpeak(text, gen){
+  const v = state.voice;
+  const chunks = ttsSplitText(text);
+  if (!chunks.length){ v.lastSound = performance.now(); voicePhase("listening"); return; }
+  voicePhase("speaking");
+  const fetchChunk = async (i) => {
+    const ctrl = new AbortController();
+    v.ttsCtrl = ctrl;
+    const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: chunks[i], lang: LANG, voice: "", engine: "magpie"}), signal: ctrl.signal});
+    if (!res.ok){
+      let msg = String(res.status);
+      try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (v.ttsCtrl === ctrl) v.ttsCtrl = null;
+    return URL.createObjectURL(await res.blob());
+  };
+  let prefetched = null;
+  const done = () => {
+    if (v.gen !== gen || !v.on || v.phase !== "speaking") return;
+    v.lastSound = performance.now();
+    v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
+    voicePhase("listening");
+  };
+  const play = async (i) => {
+    if (v.gen !== gen || !v.on || v.phase !== "speaking") return;
+    let url;
+    try {
+      url = prefetched && prefetched.i === i ? await prefetched.promise : await fetchChunk(i);
+    } catch (err){
+      if (v.gen !== gen || !v.on || (err && err.name === "AbortError")) return;
+      voiceLog("sys", t("voice_tts_error", {msg: (err && err.message) || "?"}));
+      done();
+      return;
+    }
+    prefetched = null;
+    if (v.gen !== gen || !v.on || v.phase !== "speaking"){ try { URL.revokeObjectURL(url); } catch (e) {} return; }
+    if (i + 1 < chunks.length){
+      prefetched = {i: i + 1, promise: fetchChunk(i + 1)};
+      prefetched.promise.catch(() => {});
+    }
+    const audio = new Audio(url);
+    v.audio = audio;
+    v.url = url;
+    audio.onended = () => {
+      try { URL.revokeObjectURL(url); } catch (e) {}
+      if (v.audio === audio) v.audio = null;
+      if (v.gen !== gen || !v.on || v.phase !== "speaking") return;
+      if (i + 1 < chunks.length) play(i + 1);
+      else done();
+    };
+    audio.onerror = () => {
+      try { URL.revokeObjectURL(url); } catch (e) {}
+      if (v.audio === audio) v.audio = null;
+      done();
+    };
+    audio.play().catch(() => { done(); });
+  };
+  play(0);
+}
+
+function enterVoice(){
+  ttsStopSpeak();
+  voiceLogEmpty();
+  paintVoiceTab();
+  loadStatus().then(paintVoiceTab);
+  loadTts();
+}
+
+function leaveVoice(){
+  voiceStop();
+}
 
 /* ------------------------------ PersonaPlex ------------------------------ */
 function plexPct(prog){
@@ -5136,6 +5675,11 @@ el("modeChat").onclick = () => setMode("chat");
 el("modeCode").onclick = () => setMode("code");
 el("modeMoss").onclick = () => switchTab("moss");
 el("modePlex").onclick = () => switchTab("plex");
+el("modeVoice").onclick = () => switchTab("voice");
+el("voiceOn").onclick = () => { if (state.voice.on) voiceStop(); else voiceStart(); };
+el("voiceClear").onclick = () => {
+  el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
+};
 el("send").onclick = send;
 el("stopBtn").onclick = stopRun;
 el("mic").onclick = toggleMic;
@@ -6251,6 +6795,7 @@ function applyTts(data){
   if (qp.running && state.tts.dlKind !== "kokoro"){ state.tts.qwenProgress = qp; if (!state.tts.timer) pollTts(); }
   paintTtsButtons();
   paintVoice();
+  paintVoiceTab();
   if (!el("settings").hidden) paintTtsSettings();
   if (!el("ttsSheet").hidden) paintTtsSheet();
 }

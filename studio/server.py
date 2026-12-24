@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.56"
+APP_VERSION = "1.0.57"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -8200,6 +8200,8 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text") or "").strip()
             lang = str(body.get("lang") or "en").lower()[:2]
             voice = str(body.get("voice") or "") or None
+            # Conversation vocale : elle impose MagpieTTS quel que soit le moteur choisi.
+            force_magpie = str(body.get("engine") or "").strip().lower() == "magpie"
             speed = body.get("speed")
             try:
                 speed = float(speed) if speed not in (None, "") else None
@@ -8211,21 +8213,21 @@ class Handler(BaseHTTPRequestHandler):
             if _MOSS["active"] or _PLEX["active"]:
                 self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour utiliser la voix du chat."}, 409)
                 return
-            if TTS_ENGINE == "qwen3" and not qwen_python():
+            if not force_magpie and TTS_ENGINE == "qwen3" and not qwen_python():
                 self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
                                          "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
                 return
-            if TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
+            if not force_magpie and TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
                 self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
                 return
-            if TTS_ENGINE == "kokoro" and not tts_installed():
+            if not force_magpie and TTS_ENGINE == "kokoro" and not tts_installed():
                 self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
                 return
-            if TTS_ENGINE == "kokoro" and importlib.util.find_spec("kokoro_onnx") is None:
+            if not force_magpie and TTS_ENGINE == "kokoro" and importlib.util.find_spec("kokoro_onnx") is None:
                 self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
                 return
             try:
-                if TTS_ENGINE == "magpie":
+                if force_magpie or TTS_ENGINE == "magpie":
                     audio, error = magpie_synthesize(text, lang=lang, voice=voice)
                 elif TTS_ENGINE == "qwen3":
                     audio, error = qwen_synthesize(text, lang=lang, voice=voice)
