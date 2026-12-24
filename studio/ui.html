@@ -585,6 +585,8 @@
   .moss-hist-txt span{font-size:10.5px;color:var(--dim)}
   .moss-hist a.mini{text-decoration:none}
   .moss-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .voice-pick{align-items:center;gap:8px;flex-wrap:wrap}
+  .voice-sel{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:4px 6px;max-width:260px}
   #seTr[aria-pressed="true"]{background:#173a2c;border-color:#2f7a58;color:#d9ffe9}
   .voice-level{height:6px;border-radius:99px;background:#0e1011;border:1px solid var(--line);overflow:hidden;flex:1;min-width:80px}
   .voice-level i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s linear}
@@ -975,9 +977,12 @@
         </div>
 
         <div class="side-card moss-card">
-          <div class="moss-row"><span data-i18n="voice_ears">Ears · Parakeet (dictation)</span><b id="voiceStt">—</b></div>
-          <div class="moss-row"><span data-i18n="voice_brain">Brain · chat model</span><b id="voiceBrain">—</b></div>
-          <div class="moss-row"><span data-i18n="voice_voice">Voice · MagpieTTS</span><b id="voiceTts">—</b></div>
+          <div class="moss-row voice-pick"><span data-i18n="voice_ears">Ears · dictation</span>
+            <span class="moss-tools"><select id="voiceSttModel" class="voice-sel" data-i18n-title="whisper_model" title="Dictation model"></select><b id="voiceStt">—</b></span></div>
+          <div class="moss-row voice-pick"><span data-i18n="voice_brain">Brain · chat model</span>
+            <span class="moss-tools"><select id="voiceModel" class="voice-sel" data-i18n-title="model_select_tip" title="Local model in use"></select><b id="voiceBrain">—</b></span></div>
+          <div class="moss-row voice-pick"><span data-i18n="voice_voice">Voice · MagpieTTS</span>
+            <span class="moss-tools"><select id="voiceVoice" class="voice-sel" data-i18n-title="tts_magpie_voice" title="MagpieTTS voice"></select><b id="voiceTts">—</b></span></div>
           <div class="moss-actions">
             <button class="mini pri" id="voiceOn" data-i18n="voice_start">Start conversation</button>
             <div class="voice-level" id="voiceLevel" data-i18n-title="voice_sens" title="Microphone sensitivity"><i></i></div>
@@ -2034,7 +2039,7 @@ const I18N = {
     plex_sub: "English voice-to-voice conversation test, separate from the chat.",
     voice_tab: "Voice", voice_title: "Voice conversation",
     voice_sub: "Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.",
-    voice_ears: "Ears · Parakeet (dictation)", voice_brain: "Brain · chat model", voice_voice: "Voice · MagpieTTS",
+    voice_ears: "Ears · dictation", voice_brain: "Brain · chat model", voice_voice: "Voice · MagpieTTS",
     voice_ready: "Ready", voice_missing: "Missing", voice_not_loaded: "Not loaded", voice_loading: "Loading…",
     voice_start: "Start conversation", voice_stop: "Stop conversation",
     voice_idle: "Stopped", voice_listening: "Listening…", voice_recording: "Recording…",
@@ -2489,7 +2494,7 @@ const I18N = {
     plex_sub: "Test de conversation vocale en anglais, séparé du chat.",
     voice_tab: "Voix", voice_title: "Conversation vocale",
     voice_sub: "Oreilles : Parakeet. Cerveau : modèle de chat. Voix : Magpie. Le micro reste ouvert.",
-    voice_ears: "Oreilles · Parakeet (dictée)", voice_brain: "Cerveau · modèle de chat", voice_voice: "Voix · MagpieTTS",
+    voice_ears: "Oreilles · dictée", voice_brain: "Cerveau · modèle de chat", voice_voice: "Voix · MagpieTTS",
     voice_ready: "Prêt", voice_missing: "Absent", voice_not_loaded: "Non chargé", voice_loading: "Chargement…",
     voice_start: "Démarrer la conversation", voice_stop: "Arrêter la conversation",
     voice_idle: "Arrêté", voice_listening: "Écoute…", voice_recording: "Enregistrement…",
@@ -2944,7 +2949,7 @@ const I18N = {
     plex_sub: "Prueba de conversación por voz en inglés, separada del chat.",
     voice_tab: "Voz", voice_title: "Conversación por voz",
     voice_sub: "Oídos: Parakeet. Cerebro: modelo de chat. Voz: Magpie. El micrófono queda abierto.",
-    voice_ears: "Oídos · Parakeet (dictado)", voice_brain: "Cerebro · modelo de chat", voice_voice: "Voz · MagpieTTS",
+    voice_ears: "Oídos · dictado", voice_brain: "Cerebro · modelo de chat", voice_voice: "Voz · MagpieTTS",
     voice_ready: "Listo", voice_missing: "Ausente", voice_not_loaded: "No cargado", voice_loading: "Cargando…",
     voice_start: "Iniciar conversación", voice_stop: "Detener conversación",
     voice_idle: "Detenido", voice_listening: "Escuchando…", voice_recording: "Grabando…",
@@ -3399,7 +3404,7 @@ const I18N = {
     plex_sub: "英语语音对话测试，与聊天分开。",
     voice_tab: "语音", voice_title: "语音对话",
     voice_sub: "耳朵：Parakeet。大脑：聊天模型。声音：Magpie。麦克风保持开启。",
-    voice_ears: "耳朵 · Parakeet（听写）", voice_brain: "大脑 · 聊天模型", voice_voice: "声音 · MagpieTTS",
+    voice_ears: "耳朵 · 听写", voice_brain: "大脑 · 聊天模型", voice_voice: "声音 · MagpieTTS",
     voice_ready: "就绪", voice_missing: "缺少", voice_not_loaded: "未加载", voice_loading: "加载中…",
     voice_start: "开始对话", voice_stop: "停止对话",
     voice_idle: "已停止", voice_listening: "正在聆听…", voice_recording: "正在录音…",
@@ -3493,7 +3498,7 @@ const state = {
          audioSecs: 0, mediaRec: null, recStream: null, recChunks: [], recTimer: null, recStart: 0},
   voice: {on: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null, recorder: null, chunks: [],
           speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null,
-          audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0},
+          audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0, statusTimer: 0},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false,
        suggest: null, preferModel: ""}
@@ -5134,6 +5139,15 @@ function voicePlain(text){
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+function fillVocabSelect(select, options, value){
+  if (!select) return;
+  const sig = JSON.stringify(options);
+  if (select.dataset.sig !== sig){
+    select.innerHTML = options.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>").join("");
+    select.dataset.sig = sig;
+  }
+  if (value && Array.from(select.options).some((o) => o.value === value)) select.value = value;
+}
 function paintVoiceTab(){
   const stt = state.stt || {};
   const llm = state.llm || {};
@@ -5142,15 +5156,34 @@ function paintVoiceTab(){
   el("voiceStt").textContent = t(sttOk ? "voice_ready" : "voice_missing");
   el("voiceStt").style.color = sttOk ? "#cfe6da" : "#ffb4b4";
   const brain = llm.ready || llm.state === "ready";
-  const label = (state.models.find((m) => m.name === llm.model) || {}).label || llm.model || "";
-  el("voiceBrain").textContent = brain ? t("voice_ready") + (label ? " · " + label : "")
+  el("voiceBrain").textContent = brain ? t("voice_ready")
     : llm.state === "loading" ? t("voice_loading") : t("voice_not_loaded");
   el("voiceBrain").style.color = brain ? "#cfe6da" : llm.state === "loading" ? "#e8d9a8" : "#ffb4b4";
   const ttsOk = !!magpie.installed;
   el("voiceTts").textContent = t(ttsOk ? "voice_ready" : "voice_missing");
   el("voiceTts").style.color = ttsOk ? "#cfe6da" : "#ffb4b4";
+  // Choix des modeles : cerveau (chat), oreilles (dictee), voix (Magpie).
+  fillVocabSelect(el("voiceModel"), (state.models || []).map((m) => [m.name, m.label + " · " + m.size_h]), state.model);
+  const sttChoices = [["parakeet-tdt-0.6b-v3-int8", "Parakeet TDT 0.6B v3 (CPU)"]];
+  const canary = (stt.models || {})["canary-qwen-2.5b"] || {};
+  if (canary.installed) sttChoices.push(["canary-qwen-2.5b", "Canary-Qwen-2.5B (English, GPU)"]);
+  fillVocabSelect(el("voiceSttModel"), sttChoices, stt.model);
+  const voices = [["auto", t("tts_magpie_auto")]].concat((magpie.voices || []).map((v) => [String(v).toLowerCase(), String(v)]));
+  fillVocabSelect(el("voiceVoice"), voices, state.tts.magpieVoice || "auto");
   el("voiceOn").textContent = t(state.voice.on ? "voice_stop" : "voice_start");
   el("voiceOn").classList.toggle("rec", !!state.voice.on);
+}
+
+// A l'entree dans l'onglet Voix : charge le modele de chat et Magpie s'ils ne le sont pas.
+function voiceAutoLoad(){
+  const llm = state.llm || {};
+  const ready = llm.ready || llm.state === "ready";
+  if (!ready && llm.state !== "loading" && llm.state !== "error" && state.model) switchModel(state.model);
+  const magpie = state.tts.magpie || {};
+  if (magpie.installed && !magpie.loaded && !magpie.loading){
+    api("/api/tts/magpie/load", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({force: true})}).catch(() => {});
+  }
 }
 
 async function voiceStart(){
@@ -5434,7 +5467,7 @@ function voiceSpeak(text, gen){
     const ctrl = new AbortController();
     v.ttsCtrl = ctrl;
     const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text: chunks[i], lang: LANG, voice: "", engine: "magpie"}), signal: ctrl.signal});
+      body: JSON.stringify({text: chunks[i], lang: LANG, voice: voicePick(), engine: "magpie"}), signal: ctrl.signal});
     if (!res.ok){
       let msg = String(res.status);
       try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
@@ -5491,11 +5524,19 @@ function enterVoice(){
   ttsStopSpeak();
   voiceLogEmpty();
   paintVoiceTab();
-  loadStatus().then(paintVoiceTab);
+  loadStatus().then(() => { paintVoiceTab(); if (state.tab === "voice") voiceAutoLoad(); });
   loadTts();
+  clearInterval(state.voice.statusTimer);
+  state.voice.statusTimer = setInterval(() => {
+    if (state.tab !== "voice") return;
+    loadStatus().then(paintVoiceTab);
+    loadTts();
+  }, 1500);
 }
 
 function leaveVoice(){
+  clearInterval(state.voice.statusTimer);
+  state.voice.statusTimer = 0;
   voiceStop();
 }
 
@@ -5802,6 +5843,28 @@ el("modeMoss").onclick = () => switchTab("moss");
 el("modePlex").onclick = () => switchTab("plex");
 el("modeVoice").onclick = () => switchTab("voice");
 el("voiceOn").onclick = () => { if (state.voice.on) voiceStop(); else voiceStart(); };
+el("voiceModel").onchange = (event) => { if (event.target.value) { switchModel(event.target.value); setTimeout(paintVoiceTab, 1200); } };
+el("voiceSttModel").onchange = async (event) => {
+  const value = event.target.value;
+  try {
+    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({stt_model: value})});
+    if (data.error) { toast(t("save_settings_error", {msg: data.error}), true); return; }
+    await loadStatus();
+    paintVoiceTab();
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
+};
+el("voiceVoice").onchange = async (event) => {
+  const value = event.target.value || "auto";
+  state.tts.magpieVoice = value;
+  try {
+    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({magpie_voice: value})});
+    if (data.error) { toast(t("save_settings_error", {msg: data.error}), true); return; }
+    loadTts();
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
+};
+function voicePick(){ const v = el("voiceVoice").value; return v && v !== "auto" ? v : ""; }
 el("voiceClear").onclick = () => {
   el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
 };

@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.58"
+APP_VERSION = "1.0.59"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -1976,6 +1976,9 @@ def parse_bat_bin():
     return Path(match.group(1).strip()) if match else None
 
 
+_BIN_CACHE = {"time": 0.0, "path": None, "root": "", "has": False}
+
+
 def find_llama_bin():
     env = os.environ.get("DEBRIDAI_LLAMA_BIN")
     if env and Path(env).exists():
@@ -1984,14 +1987,25 @@ def find_llama_bin():
     bat_bin = parse_bat_bin()
     if bat_bin:
         candidates.append(bat_bin / "llama-server.exe")
-    for path in ROOT.glob("**/llama-server.exe"):
-        if QWEN4_BIN in path.parents:
-            continue
-        candidates.append(path)
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    return None
+    # Recensement recursif de ROOT (tres lent avec les dossiers models) :
+    # on ne le fait qu'en dernier recours et on garde le resultat 2 minutes.
+    now = time.time()
+    if _BIN_CACHE["has"] and _BIN_CACHE["root"] == str(ROOT) and now - _BIN_CACHE["time"] < 120:
+        cached = _BIN_CACHE["path"]
+        return Path(cached) if cached and Path(cached).is_file() else None
+    found = None
+    for path in ROOT.glob("**/llama-server.exe"):
+        if QWEN4_BIN in path.parents:
+            continue
+        if path.is_file():
+            found = path
+            break
+    _BIN_CACHE.update({"time": now, "path": str(found) if found else None,
+                       "root": str(ROOT), "has": True})
+    return found
 
 
 _GGUF_CACHE = {}
@@ -8310,13 +8324,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/tts/magpie/load":
             try:
-                self.read_json()
+                body = self.read_json()
             except Exception:
-                pass
+                body = {}
+            # force : l'onglet Voix charge Magpie meme si la voix du chat est sur un autre moteur.
+            force = bool(isinstance(body, dict) and body.get("force"))
             if _MOSS["active"] or _PLEX["active"]:
                 self.send_json({"error": "Un studio audio est actif : quittez l'onglet MOSS-TTS ou PersonaPlex pour utiliser la voix du chat."}, 409)
                 return
-            if not TTS_ENABLED or TTS_ENGINE != "magpie":
+            if not force and (not TTS_ENABLED or TTS_ENGINE != "magpie"):
                 self.send_json({"error": "La lecture vocale MagpieTTS n'est pas activee."}, 409)
                 return
             if magpie_worker_alive() or _MAGPIE["starting"]:
