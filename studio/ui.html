@@ -664,10 +664,10 @@
           aria-pressed="false" data-i18n-title="tts_toggle_off">🔇 Activer la voix</button>
         <div class="lbl" data-i18n="voice_model">Voice model</div>
         <select id="voiceEngine" data-i18n-title="tts_engine">
+          <option value="zonos3" data-i18n="tts_engine_zonos3_s">ZONOS3-Mini (clone)</option>
           <option value="kokoro" data-i18n="tts_engine_kokoro_s">Kokoro (CPU)</option>
           <option value="magpie" data-i18n="tts_engine_magpie_s">MagpieTTS 357M (GPU)</option>
           <option value="pocket" data-i18n="tts_engine_pocket_s">Pocket TTS (clone)</option>
-          <option value="zonos3" data-i18n="tts_engine_zonos3_s">ZONOS3-Mini (clone)</option>
         </select>
         <select id="voicePick" data-i18n-title="tts_voice"></select>
         <div class="wspath" id="voiceInfo">—</div>
@@ -1317,10 +1317,10 @@
           <div><b data-i18n="tts_engine">Engine</b>
             <small data-i18n="tts_engine_d">Standard runs on the CPU (Kokoro). Multilingual runs MagpieTTS 357M on the NVIDIA GPU: fast, 10 languages. Cloning engines need an NVIDIA GPU with 8 GB+ VRAM (ZONOS3-Mini) or run on CPU or GPU (Pocket TTS).</small></div>
           <select id="setTtsEngine">
+            <option value="zonos3" data-i18n="tts_engine_zonos3">Clone - ZONOS3-Mini (GPU, voice cloning)</option>
             <option value="kokoro" data-i18n="tts_engine_kokoro">Standard - Kokoro 82M (CPU)</option>
             <option value="magpie" data-i18n="tts_engine_magpie">Multilingual - MagpieTTS 357M (NVIDIA GPU)</option>
             <option value="pocket" data-i18n="tts_engine_pocket">Clone - Pocket TTS (CPU or GPU, voice cloning)</option>
-            <option value="zonos3" data-i18n="tts_engine_zonos3">Clone - ZONOS3-Mini (GPU, voice cloning)</option>
           </select>
         </div>
         <div class="srow">
@@ -1656,6 +1656,10 @@
       <button class="tts-card" id="ttsNo" type="button">
         <span class="ic">🔇</span>
         <span><b><span data-i18n="tts_no_t">No thanks</span><span class="tts-badge" id="ttsRecNo" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_no_d">Answers stay written. Nothing to download.</span></span>
+      </button>
+      <button class="tts-card" id="ttsZonos" type="button">
+        <span class="ic">✨</span>
+        <span><b><span data-i18n="tts_zonos_t">Natural voice - ZONOS3-Mini</span><span class="tts-badge" id="ttsRecZonos" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_zonos_d">Natural voice with 27 built-in voices and voice cloning. Needs an NVIDIA graphics card (8 GB+ VRAM).</span><span class="tts-meta" id="ttsZonosMeta"></span></span>
       </button>
       <button class="tts-card" id="ttsKokoro" type="button">
         <span class="ic">🔊</span>
@@ -2103,7 +2107,7 @@ const I18N = {
     se_generating: "Generating the sound effect… this can take a few minutes.",
     se_error: "Sound-effect error: {msg}",
     voice_tab: "Discussion", voice_title: "Voice conversation",
-    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", silence_off: "Off", side_meter_tip: "Microphone level", side_thresh: "Silence threshold", side_thresh_tip: "Level below this value counts as silence (decibels)",
+    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", silence_off: "Off", side_meter_tip: "Microphone level", side_thresh: "Silence threshold", side_thresh_tip: "Level below this value counts as silence (decibels)", tts_zonos_t: "Natural voice - ZONOS3-Mini", tts_zonos_d: "Natural voice with 27 built-in voices and voice cloning. Needs an NVIDIA graphics card (8 GB+ VRAM).", tts_zonos_meta: "NVIDIA GPU detected: {vram} GB VRAM.", tts_zonos_no_gpu: "Needs an NVIDIA graphics card: not available on this PC.",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Speech studio with ZONOS3-Mini, MagpieTTS and Pocket TTS, separate from the chat.",
     ttsst_engine: "Engine",
@@ -2571,7 +2575,7 @@ const I18N = {
     se_generating: "Génération de l'effet sonore… cela peut prendre quelques minutes.",
     se_error: "Erreur effets sonores : {msg}",
     voice_tab: "Discussion", voice_title: "Conversation vocale",
-    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone", side_thresh: "Seuil de silence", side_thresh_tip: "Le niveau en dessous de cette valeur compte comme du silence (décibels)",
+    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone", side_thresh: "Seuil de silence", side_thresh_tip: "Le niveau en dessous de cette valeur compte comme du silence (décibels)", tts_zonos_t: "Voix naturelle - ZONOS3-Mini", tts_zonos_d: "Voix naturelle avec 27 voix intégrées et clonage de voix. Demande une carte NVIDIA (8 Go de VRAM ou plus).", tts_zonos_meta: "Carte NVIDIA détectée : {vram} Go de VRAM.", tts_zonos_no_gpu: "Demande une carte NVIDIA : indisponible sur ce PC.",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Studio de parole avec ZONOS3-Mini, MagpieTTS et Pocket TTS, séparé de la discussion.",
     ttsst_engine: "Moteur",
@@ -3039,7 +3043,7 @@ const I18N = {
     se_generating: "Generando el efecto de sonido… puede tardar unos minutos.",
     se_error: "Error de efectos de sonido: {msg}",
     voice_tab: "Discusión", voice_title: "Conversación por voz",
-    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono", side_thresh: "Umbral de silencio", side_thresh_tip: "El nivel por debajo de este valor cuenta como silencio (decibelios)",
+    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono", side_thresh: "Umbral de silencio", side_thresh_tip: "El nivel por debajo de este valor cuenta como silencio (decibelios)", tts_zonos_t: "Voz natural - ZONOS3-Mini", tts_zonos_d: "Voz natural con 27 voces integradas y clonado de voz. Necesita una tarjeta NVIDIA (8 GB o más de VRAM).", tts_zonos_meta: "Tarjeta NVIDIA detectada: {vram} GB de VRAM.", tts_zonos_no_gpu: "Necesita una tarjeta NVIDIA: no disponible en este PC.",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Estudio de voz con ZONOS3-Mini, MagpieTTS y Pocket TTS, separado del chat.",
     ttsst_engine: "Motor",
@@ -3507,7 +3511,7 @@ const I18N = {
     se_generating: "正在生成音效…可能需要几分钟。",
     se_error: "音效错误：{msg}",
     voice_tab: "对话", voice_title: "语音对话",
-    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", silence_off: "关闭", side_meter_tip: "麦克风音量", side_thresh: "静音阈值", side_thresh_tip: "低于此值的声音算作静音（分贝）",
+    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", silence_off: "关闭", side_meter_tip: "麦克风音量", side_thresh: "静音阈值", side_thresh_tip: "低于此值的声音算作静音（分贝）", tts_zonos_t: "自然声音 - ZONOS3-Mini", tts_zonos_d: "自然声音，内置 27 种声音并支持声音克隆。需要 NVIDIA 显卡（8 GB 以上显存）。", tts_zonos_meta: "检测到 NVIDIA 显卡：{vram} GB 显存。", tts_zonos_no_gpu: "需要 NVIDIA 显卡：此电脑不可用。",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "语音工作室：ZONOS3-Mini、MagpieTTS 和 Pocket TTS，独立于聊天。",
     ttsst_engine: "引擎",
@@ -3621,7 +3625,7 @@ const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
-    engine:"kokoro", magpie:null, magpieVoice:"auto", dlKind:"kokoro", sheetMode:"choose", voiceTimer:null},
+    engine:"zonos3", magpie:null, magpieVoice:"auto", dlKind:"zonos3", sheetMode:"choose", voiceTimer:null},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
@@ -7556,13 +7560,18 @@ function pollTts(){
 }
 function paintTtsSheet(){
   if (el("ttsSheet").hidden) return;
-  const fit = state.tts.fit || {can: true, ram_gb: 0, cpus: 0};
+  const fit = state.tts.fit || {can: true, ram_gb: 0, cpus: 0, nvidia: false, vram_gb: 0};
   const mb = state.tts.size || 354;
   const ram = fit.ram_gb ? Math.round(fit.ram_gb) : "?";
   el("ttsFit").textContent = fit.can ? t("tts_fit_ok", {ram, cpus: fit.cpus || "?"}) : t("tts_fit_disabled", {ram});
+  const vram = Number(fit.vram_gb || 0);
+  const zOk = !!fit.can && !!fit.nvidia && vram >= 6;
+  el("ttsZonos").disabled = !zOk;
+  el("ttsZonosMeta").textContent = zOk ? t("tts_zonos_meta", {vram: Math.round(vram)}) : t("tts_zonos_no_gpu");
   el("ttsKokoro").disabled = !fit.can;
   el("ttsKokoroMeta").textContent = t("tts_size", {mb});
-  el("ttsRec").hidden = !fit.can;
+  el("ttsRecZonos").hidden = !zOk;
+  el("ttsRec").hidden = !(fit.can && !zOk);
   el("ttsRecNo").hidden = fit.can;
   if (state.tts.sheetMode !== "download"){
     el("ttsChoose").hidden = false;
@@ -7570,17 +7579,19 @@ function paintTtsSheet(){
     el("ttsDlClose").hidden = true;
     return;
   }
-  const p = state.tts.progress || {};
-  const done = !!state.tts.installed;
+  const eng = state.tts.engine === "zonos3" ? "zonos3" : "kokoro";
+  const p = eng === "zonos3" ? (((state.tts.zonos3 || {}).progress) || {}) : (state.tts.progress || {});
+  const done = eng === "zonos3" ? !!((state.tts.zonos3 || {}).installed) : !!state.tts.installed;
   el("ttsChoose").hidden = true;
   el("ttsDl").hidden = false;
   el("ttsDlClose").hidden = false;
-  el("ttsDlTitle").textContent = t("tts_kokoro_t");
+  el("ttsDlTitle").textContent = t(eng === "zonos3" ? "tts_zonos_t" : "tts_kokoro_t");
   const pct = done ? 100 : ttsPct(p);
   el("ttsBar").style.width = pct + "%";
   el("ttsDlPct").textContent = done ? "" : pct + "%";
   el("ttsDlText").textContent = done ? t("tts_download_done")
-    : (p.running ? ttsProgressText(p, "kokoro") : (p.stage === "error" ? t("tts_download_fail", {msg: p.error || ""}) : t("tts_downloading", {pct: 0})));
+    : (p.running ? (p.stage === "runtime" ? t("moss_progress_runtime", {detail: p.detail || "…"}) : t("tts_downloading", {pct: ttsPct(p)}))
+       : (p.stage === "error" ? t("tts_download_fail", {msg: p.error || ""}) : t("tts_downloading", {pct: 0})));
 }
 async function openTtsSheet(){
   el("ttsSheet").hidden = false;
@@ -7615,8 +7626,9 @@ async function startVoiceDownload(){
 async function finishTtsChoice(enable, engine){
   markTtsChosen();
   if (!enable){ el("ttsSheet").hidden = true; return; }
-  state.tts.engine = "kokoro";
-  state.tts.dlKind = "kokoro";
+  engine = engine === "zonos3" ? "zonos3" : "kokoro";
+  state.tts.engine = engine;
+  state.tts.dlKind = engine;
   state.tts.sheetMode = "download";
   state.tts.toasted = false;
   state.tts.progress = {};
@@ -7624,13 +7636,14 @@ async function finishTtsChoice(enable, engine){
   try {
     // La voix reste desactivee par defaut : l'utilisateur l'active avec le bouton.
     await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({tts_engine: "kokoro"})});
+      body: JSON.stringify({tts_engine: engine})});
   } catch (err) {}
   paintTtsButtons();
   await startVoiceDownload();
   paintTtsSheet();
 }
 el("ttsNo").onclick = () => finishTtsChoice(false);
+el("ttsZonos").onclick = () => { if (!el("ttsZonos").disabled) finishTtsChoice(true, "zonos3"); };
 el("ttsKokoro").onclick = () => { if (!el("ttsKokoro").disabled) finishTtsChoice(true, "kokoro"); };
 el("ttsDlClose").onclick = () => {
   el("ttsSheet").hidden = true;

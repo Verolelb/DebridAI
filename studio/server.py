@@ -99,7 +99,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.70"
+APP_VERSION = "1.0.71"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -279,9 +279,9 @@ STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
 TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
 TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
 TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
-# Moteur de lecture vocale : "kokoro" (CPU), "magpie" (MagpieTTS via NeMo-Speech.cpp, GPU),
-# "pocket" (Pocket TTS) ou "zonos3" (ZONOS3-Mini).
-TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "kokoro")
+# Moteur de lecture vocale : "zonos3" (ZONOS3-Mini, defaut), "magpie" (MagpieTTS via NeMo-Speech.cpp, GPU),
+# "pocket" (Pocket TTS) ou "kokoro" (CPU).
+TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "zonos3")
 MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo", "sofia": "Sofia"}
 # Le GGUF v2607 publie contient l'ancienne table de noms v2602 (John=0, Sofia=1, Aria=2, ...)
 # alors que les voix sont dans l'ordre v2607. On envoie donc l'index numerique du checkpoint
@@ -1317,7 +1317,7 @@ def clean_settings(patch):
     if "tts_enabled" in patch:
         clean["tts_enabled"] = bool(patch["tts_enabled"])
     if "tts_engine" in patch:
-        engine = str(patch["tts_engine"] or "kokoro").strip().lower()
+        engine = str(patch["tts_engine"] or "zonos3").strip().lower()
         if engine not in ("kokoro", "magpie", "pocket", "zonos3"):
             return None, "Moteur de voix inconnu."
         clean["tts_engine"] = engine
@@ -1471,8 +1471,8 @@ def apply_settings(values=None):
     TTS_VOICE = voice if voice == "auto" or voice in known_voices else "auto"
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
     prev_engine = TTS_ENGINE
-    engine = str(values.get("tts_engine") or "kokoro")
-    TTS_ENGINE = engine if engine in ("kokoro", "magpie", "pocket", "zonos3") else "kokoro"
+    engine = str(values.get("tts_engine") or "zonos3")
+    TTS_ENGINE = engine if engine in ("kokoro", "magpie", "pocket", "zonos3") else "zonos3"
     if prev_engine == "magpie" and TTS_ENGINE != "magpie" and globals().get("magpie_worker_stop"):
         # On quitte MagpieTTS : on libere sa memoire graphique.
         magpie_worker_stop()
@@ -3481,11 +3481,15 @@ def tts_status():
     ram = float(hw.get("ram_gb") or 0)
     cpus = os.cpu_count() or 0
     can = (ram >= 4 or ram <= 0) and (cpus >= 4 or cpus <= 0)
+    gpu_name = str(hw.get("gpu") or "")
+    gpu_vendor = str(hw.get("vendor") or "").lower()
+    nvidia = ("nvidia" in gpu_vendor or "nvidia" in gpu_name.lower()
+              or "geforce" in gpu_name.lower() or "rtx" in gpu_name.lower())
     return {"enabled": TTS_ENABLED, "available": importlib.util.find_spec("kokoro_onnx") is not None,
             "installed": tts_installed(), "voice": TTS_VOICE, "speed": TTS_SPEED,
             "voices": [{"id": key, "name": val["name"], "app": val["app"]}
                        for key, val in TTS_VOICES.items()],
-            "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
+            "fit": {"ram_gb": ram, "cpus": cpus, "can": can, "vram_gb": round(float(hw.get("vram_gb") or 0), 1), "nvidia": nvidia},
             "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
             "engine": TTS_ENGINE,
