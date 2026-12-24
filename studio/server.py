@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.53"
+APP_VERSION = "1.0.54"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -277,6 +277,10 @@ TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
 # ou "magpie" (MagpieTTS Multilingual 357M via NeMo-Speech.cpp, GPU NVIDIA).
 TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "kokoro")
 MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo", "sofia": "Sofia"}
+# Le GGUF v2607 publie contient l'ancienne table de noms v2602 (John=0, Sofia=1, Aria=2, ...)
+# alors que les voix sont dans l'ordre v2607. On envoie donc l'index numerique du checkpoint
+# (lu dans son speakers.json) et non le nom, sinon Aria et Sofia sortent avec des voix d'hommes.
+MAGPIE_SPEAKER_IDS = {"aria": 0, "jason": 1, "john": 2, "leo": 3, "sofia": 4}
 MAGPIE_VOICE = os.environ.get("DEBRIDAI_MAGPIE_VOICE", "auto")
 MAGPIE_PORT = 9974
 QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
@@ -4026,6 +4030,23 @@ def magpie_installed():
     return magpie_exe() is not None and magpie_paths() is not None
 
 
+def magpie_speaker_id(name):
+    """Index numerique de la voix dans le checkpoint Magpie (v2607 : Aria=0 ... Sofia=4)."""
+    key = str(name or "").strip().lower()
+    paths = magpie_paths()
+    if paths:
+        try:
+            for f in sorted(paths[1].glob("*.speakers.json")):
+                data = json.loads(f.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    for nm, idx in data.items():
+                        if str(nm).strip().lower() == key and isinstance(idx, int):
+                            return str(idx)
+        except Exception:
+            pass
+    return str(MAGPIE_SPEAKER_IDS.get(key, 0))
+
+
 def magpie_snapshot():
     with _MAGPIE["lock"]:
         return dict(_MAGPIE["progress"])
@@ -4210,7 +4231,7 @@ def magpie_synthesize(text, lang="en", voice=None):
     if wanted not in MAGPIE_VOICES:
         wanted = MAGPIE_VOICE if MAGPIE_VOICE in MAGPIE_VOICES else ""
     name = MAGPIE_VOICES[wanted] if wanted else "Aria"
-    body = json.dumps({"input": spoken, "language": language, "voice": name,
+    body = json.dumps({"input": spoken, "language": language, "voice": magpie_speaker_id(name),
                        "response_format": "wav"}).encode("utf-8")
     req = urlreq.Request(f"http://127.0.0.1:{MAGPIE_PORT}/v1/audio/speech", data=body,
                          headers={"Content-Type": "application/json"}, method="POST")
