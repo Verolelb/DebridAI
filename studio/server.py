@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.63"
+APP_VERSION = "1.0.64"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -287,6 +287,12 @@ MAGPIE_VOICE = os.environ.get("DEBRIDAI_MAGPIE_VOICE", "auto")
 NANO_VOICE = "Ava"
 NANO_REF = ""
 NANO_REF_NAME = ""
+# Pocket TTS et ZONOS3-Mini (llama.cpp, clonage de voix) : audio de reference et voix.
+POCKET_REF = ""
+POCKET_REF_NAME = ""
+ZONOS_REF = ""
+ZONOS_REF_NAME = ""
+ZONOS_VOICE = "auto"
 MAGPIE_PORT = 9974
 QWEN_SIZE = os.environ.get("DEBRIDAI_QWEN_SIZE", "0.6b")
 # Voix Qwen3-TTS : "auto" (une voix selon la langue) ou un identifiant de QWEN_VOICE_NAMES.
@@ -1224,6 +1230,11 @@ SETTING_DEFAULTS = {
     "nano_voice": NANO_VOICE,
     "nano_ref": NANO_REF,
     "nano_ref_name": NANO_REF_NAME,
+    "pocket_ref": POCKET_REF,
+    "pocket_ref_name": POCKET_REF_NAME,
+    "zonos_ref": ZONOS_REF,
+    "zonos_ref_name": ZONOS_REF_NAME,
+    "zonos_voice": ZONOS_VOICE,
     "tts_voice": TTS_VOICE,
     "tts_speed": TTS_SPEED,
     "system_prompt": "",
@@ -1300,7 +1311,7 @@ def clean_settings(patch):
         clean["tts_enabled"] = bool(patch["tts_enabled"])
     if "tts_engine" in patch:
         engine = str(patch["tts_engine"] or "kokoro").strip().lower()
-        if engine not in ("kokoro", "qwen3", "magpie"):
+        if engine not in ("kokoro", "qwen3", "magpie", "pocket", "zonos3"):
             return None, "Moteur de voix inconnu."
         clean["tts_engine"] = engine
     if "qwen_size" in patch:
@@ -1329,6 +1340,22 @@ def clean_settings(patch):
         clean["nano_ref"] = str(patch["nano_ref"] or "").strip()[:120]
     if "nano_ref_name" in patch:
         clean["nano_ref_name"] = str(patch["nano_ref_name"] or "").strip()[:120]
+    for key in ("pocket_ref", "pocket_ref_name", "zonos_ref", "zonos_ref_name"):
+        if key in patch:
+            clean[key] = str(patch[key] or "").strip()[:120]
+    if "zonos_voice" in patch:
+        zv = str(patch["zonos_voice"] or "auto").strip()
+        if zv != "auto" and zv not in ("Savannah_en-American_F_1", "Ananya_hi_F_1", "Arjun_hi_M_1",
+                                       "Chaitanya_te_M_1", "Cillian_en-Irish_M_1", "Gaspard_fr_M_1",
+                                       "Ginevra_it_F_1", "Haoran_zh-energetic_M_1", "Imogen_en-British_F_1",
+                                       "Jett_en-energetic_M_1", "Leonor_pt_F_1", "Liesel_de_F_1",
+                                       "Lorenzo_it_M_1", "Meilin_zh-energetic_F_1", "Minjun_ko_M_1",
+                                       "Morgana_en-witch_F_1", "Rodrigo_es_M_1", "Rupert_en-British_M_1",
+                                       "Sakura_en-anime_F_1", "Seoyeon_ko_F_1", "Sravya_te_F_1",
+                                       "Thaddeus_en-announcervoice_M_1", "Thiago_pt_M_1", "Willow_en-asrm_F_1",
+                                       "Wolfgang_de_M_1", "Wyatt_en-American_M_1", "Ximena_es_F_1"):
+            return None, "Voix ZONOS3 inconnue."
+        clean["zonos_voice"] = zv
     if "tts_speed" in patch:
         try:
             speed = float(patch["tts_speed"])
@@ -1412,6 +1439,7 @@ def apply_settings(values=None):
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_AUTOSEND, DEFAULT_ENGINES
     global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, QWEN_SIZE, QWEN_VOICE, MAGPIE_VOICE
     global NANO_VOICE, NANO_REF, NANO_REF_NAME
+    global POCKET_REF, POCKET_REF_NAME, ZONOS_REF, ZONOS_REF_NAME, ZONOS_VOICE
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1446,7 +1474,7 @@ def apply_settings(values=None):
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
     prev_engine = TTS_ENGINE
     engine = str(values.get("tts_engine") or "kokoro")
-    TTS_ENGINE = engine if engine in ("kokoro", "qwen3", "magpie") else "kokoro"
+    TTS_ENGINE = engine if engine in ("kokoro", "qwen3", "magpie", "pocket", "zonos3") else "kokoro"
     if prev_engine == "qwen3" and TTS_ENGINE != "qwen3" and globals().get("qwen_worker_stop"):
         # Retour a Kokoro : on libere la memoire graphique du moteur Qwen.
         qwen_worker_stop()
@@ -1457,11 +1485,23 @@ def apply_settings(values=None):
     if prev_engine == "magpie" and TTS_ENGINE != "magpie" and globals().get("magpie_worker_stop"):
         # On quitte MagpieTTS : on libere sa memoire graphique.
         magpie_worker_stop()
+    if prev_engine in ("pocket", "zonos3") and prev_engine != TTS_ENGINE and globals().get("ttsllama_stop"):
+        # On quitte Pocket TTS ou ZONOS3-Mini : on libere sa memoire graphique.
+        ttsllama_stop(prev_engine)
+    if TTS_ENGINE == "pocket" and globals().get("ttsllama_stop"):
+        ttsllama_stop("zonos3")
+    if TTS_ENGINE == "zonos3" and globals().get("ttsllama_stop"):
+        ttsllama_stop("pocket")
     mv = str(values.get("magpie_voice") or "auto").strip().lower()
     MAGPIE_VOICE = mv if mv == "auto" or mv in MAGPIE_VOICES else "auto"
     NANO_VOICE = str(values.get("nano_voice") or "Ava").strip()[:40] or "Ava"
     NANO_REF = str(values.get("nano_ref") or "").strip()[:120]
     NANO_REF_NAME = str(values.get("nano_ref_name") or "").strip()[:120]
+    POCKET_REF = str(values.get("pocket_ref") or "").strip()[:120]
+    POCKET_REF_NAME = str(values.get("pocket_ref_name") or "").strip()[:120]
+    ZONOS_REF = str(values.get("zonos_ref") or "").strip()[:120]
+    ZONOS_REF_NAME = str(values.get("zonos_ref_name") or "").strip()[:120]
+    ZONOS_VOICE = str(values.get("zonos_voice") or "auto").strip() or "auto"
     size = str(values.get("qwen_size") or "0.6b")
     if size not in ("0.6b", "1.7b"):
         size = "0.6b"
@@ -3465,7 +3505,10 @@ def tts_status():
             "engine": TTS_ENGINE, "qwen_voice": QWEN_VOICE, "qwen": qwen_status(),
             "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status(),
             "nano_voice": NANO_VOICE, "nano_ref": NANO_REF, "nano_ref_name": NANO_REF_NAME,
-            "nano": nano_status()}
+            "nano": nano_status(),
+            "pocket_ref": POCKET_REF, "pocket_ref_name": POCKET_REF_NAME,
+            "zonos_ref": ZONOS_REF, "zonos_ref_name": ZONOS_REF_NAME, "zonos_voice": ZONOS_VOICE,
+            "pocket": pocket_status(), "zonos3": zonos_status()}
 
 
 def tts_clean_text(text, lang="en"):
@@ -5344,6 +5387,481 @@ def _nano_download_worker():
             _NANO_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
                                 "error": str(exc) or exc.__class__.__name__})
         log("moss-tts-nano : echec du telechargement " + repr(exc))
+
+
+# --------------------------------------------------------------------------- #
+# Pocket TTS et ZONOS3-Mini (llama.cpp, clonage de voix, GPU si NVIDIA)
+# --------------------------------------------------------------------------- #
+
+TTSLLAMA_URL = "https://github.com/ggml-org/llama.cpp/releases/download/b13689/"
+TTSLLAMA_CUDA = ["llama-b13689-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip"]
+TTSLLAMA_CPU = ["llama-b13689-bin-win-cpu-x64.zip"]
+POCKET_REPO = "EryriLabs/pocket-tts-GGUF"
+# Langue -> (modele, mmproj, taille modele, taille mmproj) dans EryriLabs/pocket-tts-GGUF.
+POCKET_PACKS = {
+    "fr": ("french/pocket-tts-french.gguf", "french/mmproj-pocket-tts-french.gguf", 612681760, 59858080),
+    "en": ("pocket-tts-en.gguf", "mmproj-pocket-tts-en.gguf", 159390816, 59858080),
+    "es": ("spanish/pocket-tts-spanish.gguf", "spanish/mmproj-pocket-tts-spanish.gguf", 159392320, 59858080),
+}
+POCKET_PORTS = {"fr": 9975, "en": 9977, "es": 9978}
+ZONOS_REPO = "ggml-org/ZONOS3-Mini-GGUF"
+ZONOS_FILES = [("ZONOS3-Mini-Q8_0.gguf", 854726208),
+               ("mmproj-ZONOS3-Mini-F32.gguf", 1142502880)]
+ZONOS_PORT = 9976
+ZONOS_VOICES = ["Savannah_en-American_F_1", "Ananya_hi_F_1", "Arjun_hi_M_1", "Chaitanya_te_M_1",
+                "Cillian_en-Irish_M_1", "Gaspard_fr_M_1", "Ginevra_it_F_1", "Haoran_zh-energetic_M_1",
+                "Imogen_en-British_F_1", "Jett_en-energetic_M_1", "Leonor_pt_F_1", "Liesel_de_F_1",
+                "Lorenzo_it_M_1", "Meilin_zh-energetic_F_1", "Minjun_ko_M_1", "Morgana_en-witch_F_1",
+                "Rodrigo_es_M_1", "Rupert_en-British_M_1", "Sakura_en-anime_F_1", "Seoyeon_ko_F_1",
+                "Sravya_te_F_1", "Thaddeus_en-announcervoice_M_1", "Thiago_pt_M_1",
+                "Willow_en-asrm_F_1", "Wolfgang_de_M_1", "Wyatt_en-American_M_1", "Ximena_es_F_1"]
+ZONOS_DEFAULT_VOICE = {"fr": "Gaspard_fr_M_1", "es": "Ximena_es_F_1", "de": "Liesel_de_F_1",
+                       "it": "Ginevra_it_F_1", "pt": "Leonor_pt_F_1", "hi": "Ananya_hi_F_1",
+                       "te": "Sravya_te_F_1", "ko": "Seoyeon_ko_F_1", "zh": "Haoran_zh-energetic_M_1"}
+TTSLLAMA_TIMEOUT = 180
+_TTSLLAMA = {"pocket": {"proc": None, "pack": "", "starting": False, "error": "",
+                       "gen_lock": threading.Lock()},
+             "zonos3": {"proc": None, "pack": "", "starting": False, "error": "",
+                        "gen_lock": threading.Lock()}}
+_TTSLLAMA_STATE = {
+    "pocket": {"running": False, "stage": "idle", "error": "", "detail": "",
+               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0},
+    "zonos3": {"running": False, "stage": "idle", "error": "", "detail": "",
+               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0},
+}
+_TTSLLAMA_LOCK = threading.Lock()
+_TTSLLAMA_START = threading.Lock()
+
+
+def _ttsllama_snapshot(engine):
+    with _TTSLLAMA_LOCK:
+        return dict(_TTSLLAMA_STATE[engine])
+
+
+def _ttsllama_update(engine, **values):
+    with _TTSLLAMA_LOCK:
+        _TTSLLAMA_STATE[engine].update(values)
+
+
+def _ttsllama_alive(engine):
+    proc = _TTSLLAMA[engine]["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def _ttsllama_kill(engine):
+    proc = _TTSLLAMA[engine]["proc"]
+    _TTSLLAMA[engine]["proc"] = None
+    _TTSLLAMA[engine]["pack"] = ""
+    if not proc:
+        return
+    try:
+        proc.terminate()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def ttsllama_stop(engine):
+    engine = "zonos3" if engine == "zonos3" else "pocket"
+    with _TTSLLAMA_START:
+        _ttsllama_kill(engine)
+
+
+def ttsllama_stop_all():
+    for engine in ("pocket", "zonos3"):
+        try:
+            ttsllama_stop(engine)
+        except Exception:
+            pass
+
+
+def ttsllama_dir():
+    return MODELS_DIR / "tts" / "llama-tts"
+
+
+def ttsllama_exe():
+    path = ttsllama_dir() / "llama-server.exe"
+    return path if path.is_file() else None
+
+
+def ttsllama_runtime_installed():
+    return ttsllama_exe() is not None and (ttsllama_dir() / "llama-tts.exe").is_file() \
+        and (ttsllama_dir() / "ready.txt").is_file()
+
+
+def pocket_dir():
+    return MODELS_DIR / "tts" / "pocket"
+
+
+def zonos_dir():
+    return MODELS_DIR / "tts" / "zonos3"
+
+
+def pocket_pack(lang):
+    code = str(lang or "en").lower()[:2]
+    return code if code in POCKET_PACKS else "en"
+
+
+def pocket_pack_paths(pack):
+    model, mmproj, _sm, _sp = POCKET_PACKS[pack]
+    return pocket_dir() / os.path.basename(model), pocket_dir() / os.path.basename(mmproj)
+
+
+def pocket_model_installed():
+    for pack, (_model, _mmproj, sm, sp) in POCKET_PACKS.items():
+        model, mmproj = pocket_pack_paths(pack)
+        try:
+            if not model.is_file() or model.stat().st_size != sm:
+                return False
+            if not mmproj.is_file() or mmproj.stat().st_size != sp:
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def pocket_total_bytes():
+    return sum(sm + sp for _m, _p, sm, sp in POCKET_PACKS.values())
+
+
+def pocket_status():
+    runtime = ttsllama_runtime_installed()
+    model = pocket_model_installed()
+    return {"runtime": runtime, "model": model, "installed": runtime and model,
+            "loaded": bool(_TTSLLAMA["pocket"]["proc"] is not None
+                           and _TTSLLAMA["pocket"]["proc"].poll() is None),
+            "loading": bool(_TTSLLAMA["pocket"]["starting"]),
+            "error": _TTSLLAMA["pocket"]["error"], "voices": [],
+            "mb": round(pocket_total_bytes() / 1e6), "progress": _ttsllama_snapshot("pocket")}
+
+
+def zonos_model_installed():
+    folder = zonos_dir()
+    for name, size in ZONOS_FILES:
+        path = folder / name
+        try:
+            if not path.is_file() or path.stat().st_size != size:
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def zonos_total_bytes():
+    return sum(size for _name, size in ZONOS_FILES)
+
+
+def zonos_status():
+    runtime = ttsllama_runtime_installed()
+    model = zonos_model_installed()
+    return {"runtime": runtime, "model": model, "installed": runtime and model,
+            "loaded": bool(_TTSLLAMA["zonos3"]["proc"] is not None
+                           and _TTSLLAMA["zonos3"]["proc"].poll() is None),
+            "loading": bool(_TTSLLAMA["zonos3"]["starting"]),
+            "error": _TTSLLAMA["zonos3"]["error"], "voices": list(ZONOS_VOICES),
+            "voice": ZONOS_VOICE, "mb": round((zonos_total_bytes() + 1) / 1e6),
+            "progress": _ttsllama_snapshot("zonos3")}
+
+
+def pocket_installed():
+    return ttsllama_runtime_installed() and pocket_model_installed()
+
+
+def zonos_installed():
+    return ttsllama_runtime_installed() and zonos_model_installed()
+
+
+def _ttsllama_models(engine):
+    """Liste (repo, chemin distant, fichier local, taille attendue) a telecharger."""
+    jobs = []
+    if engine == "pocket":
+        for pack in POCKET_PACKS:
+            model, mmproj, sm, sp = POCKET_PACKS[pack]
+            jobs.append((POCKET_REPO, model, os.path.basename(model), sm))
+            jobs.append((POCKET_REPO, mmproj, os.path.basename(mmproj), sp))
+        return jobs
+    for name, size in ZONOS_FILES:
+        jobs.append((ZONOS_REPO, name, name, size))
+    return jobs
+
+
+def _ttsllama_start(engine, lang="en"):
+    """Demarre (ou reutilise) llama-server pour le moteur et la langue demandes."""
+    with _TTSLLAMA_START:
+        info = _TTSLLAMA[engine]
+        if engine == "pocket":
+            if not ttsllama_runtime_installed() or not pocket_model_installed():
+                return None, "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
+            pack = pocket_pack(lang)
+            if _ttsllama_alive(engine) and info["pack"] == pack:
+                return info["proc"], None
+            model, mmproj = pocket_pack_paths(pack)
+            port = POCKET_PORTS[pack]
+        else:
+            if not ttsllama_runtime_installed() or not zonos_model_installed():
+                return None, "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
+            pack = ""
+            if _ttsllama_alive(engine):
+                return info["proc"], None
+            model, mmproj = zonos_dir() / ZONOS_FILES[0][0], zonos_dir() / ZONOS_FILES[1][0]
+            port = ZONOS_PORT
+        _ttsllama_kill(engine)
+        exe = ttsllama_exe()
+        hw = detect_hardware()
+        gpu = (hw.get("vendor") or "") == "nvidia"
+        threads = max(2, min(8, (os.cpu_count() or 4) - 2))
+        args = [str(exe), "--host", "127.0.0.1", "--port", str(port), "-m", str(model),
+                "-mm", str(mmproj), "-ngl", "99" if gpu else "0", "-t", str(threads)]
+        if not gpu:
+            args.append("--no-mmproj-offload")
+        env = external_python_env()
+        env["PYTHONUTF8"] = "1"
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        log_path = DATA / ("ttsllama-%s.log" % pack if pack else "ttsllama-zonos3.log")
+        try:
+            err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+        except OSError:
+            err_handle = subprocess.DEVNULL
+        try:
+            proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=err_handle,
+                                    stderr=err_handle, env=env, creationflags=flags,
+                                    cwd=str(ttsllama_dir()))
+        except Exception as exc:
+            return None, "Lancement du moteur de voix impossible : " + str(exc)
+        finally:
+            if err_handle is not subprocess.DEVNULL:
+                try:
+                    err_handle.close()
+                except OSError:
+                    pass
+        deadline = time.time() + 90
+        ready = False
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                break
+            try:
+                with urlreq.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as resp:
+                    if resp.status == 200:
+                        ready = True
+                        break
+            except Exception:
+                time.sleep(0.3)
+        if not ready:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            try:
+                lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                         if line.strip()]
+                if lines:
+                    log("voix %s : echec du moteur : %s" % (engine, " | ".join(lines[-4:])[:800]))
+            except OSError:
+                pass
+            return None, "Le moteur de voix n'a pas pu demarrer (voir studio.log)."
+        info["proc"] = proc
+        info["pack"] = pack
+        info["error"] = ""
+        log("voix %s : moteur charge (%s)" % (engine, pack or "zonos3"))
+        return proc, None
+
+
+def _ttsllama_request(engine, lang, body):
+    """Envoie une demande /tts au serveur du moteur et renvoie (wav_bytes, erreur)."""
+    proc, error = _ttsllama_start(engine, lang)
+    if error:
+        return None, error
+    port = ZONOS_PORT if engine == "zonos3" else POCKET_PORTS[pocket_pack(lang)]
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    with _TTSLLAMA[engine]["gen_lock"]:
+        if not _ttsllama_alive(engine):
+            return None, "Le moteur de voix s'est arrete : reessaie."
+        req = urlreq.Request(f"http://127.0.0.1:{port}/tts", data=data,
+                             headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urlreq.urlopen(req, timeout=TTSLLAMA_TIMEOUT) as resp:
+                payload = resp.read()
+        except Exception as exc:
+            detail = str(exc)
+            try:
+                if hasattr(exc, "read"):
+                    detail = exc.read().decode("utf-8", "replace")[:300]
+            except Exception:
+                pass
+            log("voix %s : echec synthese : %s" % (engine, str(detail)[:300]))
+            return None, "Voix : " + str(detail)[:200]
+    if not payload:
+        return None, "Voix : audio vide."
+    return payload, ""
+
+
+def _pocket_ref_b64(ref_path):
+    try:
+        return base64.b64encode(Path(ref_path).read_bytes()).decode("ascii")
+    except OSError:
+        return ""
+
+
+def pocket_synthesize(text, lang="en", ref_path=None):
+    """Pocket TTS : clone l'audio de reference (obligatoire). Renvoie (wav_bytes, erreur)."""
+    spoken = tts_clean_text(text, lang)
+    if not spoken:
+        return None, "Rien a lire."
+    if not ttsllama_runtime_installed() or not pocket_model_installed():
+        return None, "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
+    ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
+    if not ref_b64:
+        return None, "Pocket TTS a besoin d'un audio de reference : choisis-le dans l'onglet Voix."
+    return _ttsllama_request("pocket", lang, {"input": spoken, "speaker_ref_b64": ref_b64})
+
+
+def zonos_synthesize(text, lang="en", voice=None, ref_path=None):
+    """ZONOS3-Mini : voix predefinie ou clonage depuis un audio de reference."""
+    spoken = tts_clean_text(text, lang)
+    if not spoken:
+        return None, "Rien a lire."
+    if not ttsllama_runtime_installed() or not zonos_model_installed():
+        return None, "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
+    code = str(lang or "en").lower()[:2]
+    body = {"input": spoken, "lang": code}
+    ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
+    if ref_b64:
+        body["speaker_ref_b64"] = ref_b64
+    else:
+        name = str(voice or "").strip()
+        if not name or name == "auto":
+            name = ZONOS_VOICE if ZONOS_VOICE != "auto" else ZONOS_DEFAULT_VOICE.get(code, "Savannah_en-American_F_1")
+        if name in ZONOS_VOICES:
+            body["voice"] = name
+    return _ttsllama_request("zonos3", lang, body)
+
+
+def _ttsllama_install_runtime(engine):
+    """Telecharge llama.cpp (llama-server + DLL) dans models\tts\llama-tts."""
+    folder = ttsllama_dir()
+    if ttsllama_runtime_installed():
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    gpu = (detect_hardware().get("vendor") or "") == "nvidia"
+    names = TTSLLAMA_CUDA if gpu else TTSLLAMA_CPU
+    _ttsllama_update(engine, stage="runtime", detail="llama.cpp (%s)" % ("CUDA" if gpu else "CPU"),
+                     done_bytes=0, total_bytes=0, error="")
+    for name in names:
+        archive = folder / name
+        with requests.get(TTSLLAMA_URL + name, stream=True, timeout=(15, 180),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(archive, "wb") as handle:
+                for chunk in resp.iter_content(1024 * 1024):
+                    if chunk:
+                        handle.write(chunk)
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(folder)
+        try:
+            archive.unlink()
+        except OSError:
+            pass
+    if ttsllama_exe() is None or not (folder / "llama-tts.exe").is_file():
+        raise RuntimeError("llama-server.exe absent de l'archive telechargee")
+    (folder / "ready.txt").write_text(APP_VERSION + (" cuda" if gpu else " cpu"), encoding="utf-8")
+    log("voix llama.cpp : moteur installe dans " + str(folder))
+
+
+def _ttsllama_install_worker(engine):
+    try:
+        _ttsllama_install_runtime(engine)
+        _ttsllama_update(engine, running=False, stage="done", detail="")
+    except Exception as exc:
+        _ttsllama_update(engine, running=False, stage="error", detail="",
+                         error=str(exc) or exc.__class__.__name__)
+        log("voix llama.cpp : echec de l'installation " + repr(exc))
+
+
+def _ttsllama_download_worker(engine):
+    jobs = _ttsllama_models(engine)
+    folder = pocket_dir() if engine == "pocket" else zonos_dir()
+    done0 = 0
+    for _repo, _remote, name, size in jobs:
+        target = folder / name
+        if target.is_file() and target.stat().st_size == size:
+            done0 += size
+    try:
+        if not ttsllama_runtime_installed():
+            _ttsllama_install_runtime(engine)
+            _ttsllama_update(engine, stage="model", detail="", done_bytes=0,
+                             total_bytes=zonos_total_bytes() if engine == "zonos3" else pocket_total_bytes())
+        else:
+            _ttsllama_update(engine, stage="model", detail="")
+        _ttsllama_update(engine, done_bytes=done0)
+        for repo, remote, name, size in jobs:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / name
+            if target.is_file() and target.stat().st_size == size:
+                continue
+            _ttsllama_update(engine, file=name, detail=name)
+            part = target.with_name(target.name + ".part")
+            url = HF_RESOLVE.format(repo=repo, path=up.quote(remote))
+            with requests.get(url, stream=True, timeout=(15, 180),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(part, "wb") as handle:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        with _TTSLLAMA_LOCK:
+                            _TTSLLAMA_STATE[engine]["done_bytes"] += len(chunk)
+            part.replace(target)
+        ok = pocket_model_installed() if engine == "pocket" else zonos_model_installed()
+        if not ok:
+            raise RuntimeError("fichiers du modele absents apres telechargement")
+        _ttsllama_update(engine, running=False, stage="done", file="", detail="")
+        log(("pocket-tts" if engine == "pocket" else "zonos3-mini") + " : modele telecharge")
+    except Exception as exc:
+        for _repo, _remote, name, _size in jobs:
+            try:
+                (folder / (name + ".part")).unlink()
+            except OSError:
+                pass
+        _ttsllama_update(engine, running=False, stage="error", file="", detail="",
+                         error=str(exc) or exc.__class__.__name__)
+        log("voix %s : echec du telechargement %r" % (engine, exc))
+
+
+def start_ttsllama_install(engine):
+    with _TTSLLAMA_LOCK:
+        if any(st["running"] for st in _TTSLLAMA_STATE.values()):
+            return None, "Une installation ou un telechargement est deja en cours."
+        if ttsllama_runtime_installed():
+            return dict(_TTSLLAMA_STATE[engine]), ""
+        _TTSLLAMA_STATE[engine].update({"running": True, "stage": "runtime", "error": "",
+                                        "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
+                                        "file": "", "scope": "runtime", "started": time.time()})
+    threading.Thread(target=_ttsllama_install_worker, args=(engine,), daemon=True,
+                     name="ttsllama-install").start()
+    return _ttsllama_snapshot(engine), ""
+
+
+def start_ttsllama_download(engine):
+    with _TTSLLAMA_LOCK:
+        if any(st["running"] for st in _TTSLLAMA_STATE.values()):
+            return None, "Une installation ou un telechargement est deja en cours."
+        if (pocket_model_installed() if engine == "pocket" else zonos_model_installed()) and ttsllama_runtime_installed():
+            return dict(_TTSLLAMA_STATE[engine]), ""
+        total = pocket_total_bytes() if engine == "pocket" else zonos_total_bytes()
+        _TTSLLAMA_STATE[engine].update({"running": True,
+                                        "stage": "runtime" if not ttsllama_runtime_installed() else "model",
+                                        "error": "", "detail": "", "done_bytes": 0, "total_bytes": total,
+                                        "file": "", "scope": "model", "started": time.time()})
+    threading.Thread(target=_ttsllama_download_worker, args=(engine,), daemon=True,
+                     name="ttsllama-download").start()
+    return _ttsllama_snapshot(engine), ""
 
 
 # MOSS-SoundEffect v2.0 : generateur d'effets sonores (prompt -> audio 48 kHz)
@@ -8662,7 +9180,8 @@ class Handler(BaseHTTPRequestHandler):
                             "stt_lang": STT_LANG_CHOICES, "engines": engine_choices(),
                             "tts_voice": ["auto", *TTS_VOICES],
                             "qwen_voice": ["auto", *QWEN_VOICE_NAMES],
-                            "magpie_voice": ["auto", *MAGPIE_VOICES]},
+                            "magpie_voice": ["auto", *MAGPIE_VOICES],
+                            "zonos_voice": ["auto", *ZONOS_VOICES]},
                 "runtime": {
                     "version": VERSION,
                     "port": PORT,
@@ -9154,6 +9673,9 @@ class Handler(BaseHTTPRequestHandler):
             engine = str(body.get("engine") or "").strip().lower()
             force_magpie = engine == "magpie"
             force_nano = engine == "nano"
+            force_pocket = engine == "pocket"
+            force_zonos = engine == "zonos3"
+            forced = force_magpie or force_nano or force_pocket or force_zonos
             speed = body.get("speed")
             try:
                 speed = float(speed) if speed not in (None, "") else None
@@ -9176,23 +9698,48 @@ class Handler(BaseHTTPRequestHandler):
                     if not nano_ref_path:
                         self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
                         return
-            if not force_magpie and not force_nano and TTS_ENGINE == "qwen3" and not qwen_python():
+            pocket_ref_path = zonos_ref_path = None
+            if force_pocket or (not forced and TTS_ENGINE == "pocket"):
+                if not pocket_installed():
+                    self.send_json({"error": "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."}, 409)
+                    return
+                ref_id = str(body.get("ref") or "").strip() or POCKET_REF
+                if ref_id:
+                    pocket_ref_path, _ref_name = moss_ref_resolve(ref_id)
+                    if not pocket_ref_path:
+                        self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
+                        return
+            if force_zonos or (not forced and TTS_ENGINE == "zonos3"):
+                if not zonos_installed():
+                    self.send_json({"error": "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."}, 409)
+                    return
+                ref_id = str(body.get("ref") or "").strip() or ZONOS_REF
+                if ref_id:
+                    zonos_ref_path, _ref_name = moss_ref_resolve(ref_id)
+                    if not zonos_ref_path:
+                        self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
+                        return
+            if not forced and TTS_ENGINE == "qwen3" and not qwen_python():
                 self.send_json({"error": "Moteur Qwen3-TTS absent : ouvre Reglages > Lecture vocale "
                                          "et installe le moteur (ou telecharge Qwen3-TTS)."}, 409)
                 return
-            if not force_magpie and TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
+            if not forced and TTS_ENGINE == "qwen3" and not any(qwen_installed(s) for s in QWEN_REPOS):
                 self.send_json({"error": "Le modele Qwen3-TTS n'est pas encore telecharge."}, 409)
                 return
-            if not force_magpie and TTS_ENGINE == "kokoro" and not tts_installed():
+            if not forced and TTS_ENGINE == "kokoro" and not tts_installed():
                 self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
                 return
-            if not force_magpie and TTS_ENGINE == "kokoro" and importlib.util.find_spec("kokoro_onnx") is None:
+            if not forced and TTS_ENGINE == "kokoro" and importlib.util.find_spec("kokoro_onnx") is None:
                 self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
                 return
             try:
                 if force_nano:
                     result, error = nano_synthesize(text, voice=voice or NANO_VOICE, ref_path=nano_ref_path)
                     audio = result["wav"] if result else None
+                elif force_pocket or (not forced and TTS_ENGINE == "pocket"):
+                    audio, error = pocket_synthesize(text, lang=lang, ref_path=pocket_ref_path)
+                elif force_zonos or (not forced and TTS_ENGINE == "zonos3"):
+                    audio, error = zonos_synthesize(text, lang=lang, voice=voice, ref_path=zonos_ref_path)
                 elif force_magpie or TTS_ENGINE == "magpie":
                     audio, error = magpie_synthesize(text, lang=lang, voice=voice)
                 elif TTS_ENGINE == "qwen3":
@@ -9498,6 +10045,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": error}, 409 if "cours" in error else 400)
                 return
             self.send_json({"ok": True, "nano": nano_status()})
+            return
+        if path in ("/api/tts/pocket/install", "/api/tts/zonos3/install"):
+            engine = "pocket" if path.startswith("/api/tts/pocket") else "zonos3"
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            _snapshot, error = start_ttsllama_install(engine)
+            if error:
+                self.send_json({"error": error}, 409 if "cours" in error else 400)
+                return
+            self.send_json({"ok": True, "status": pocket_status() if engine == "pocket" else zonos_status()})
+            return
+        if path in ("/api/tts/pocket/download", "/api/tts/zonos3/download"):
+            engine = "pocket" if path.startswith("/api/tts/pocket") else "zonos3"
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            _snapshot, error = start_ttsllama_download(engine)
+            if error:
+                self.send_json({"error": error}, 409 if "cours" in error else 400)
+                return
+            self.send_json({"ok": True, "status": pocket_status() if engine == "pocket" else zonos_status()})
             return
         if path == "/api/moss/enter":
             try:

@@ -352,6 +352,10 @@ def main():
             except Exception:
                 pass
             try:
+                server.ttsllama_stop_all()
+            except Exception:
+                pass
+            try:
                 server.stop_llm()
             except Exception:
                 pass
