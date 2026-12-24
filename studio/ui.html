@@ -763,7 +763,8 @@
         </div>
 
         <div class="side-card moss-card">
-          <div class="lbl"><span data-i18n="moss_text">Text to speech</span></div>
+          <div class="lbl"><span data-i18n="moss_text">Text to speech</span>
+            <button class="cbtn" id="mossMic" data-i18n-title="moss_mic_tip" title="Dictate the text to read aloud">🎙</button></div>
           <textarea id="mossText" rows="5" maxlength="5000" data-i18n-placeholder="moss_text_ph" placeholder="Type the text to read aloud…"></textarea>
           <div class="moss-opts">
             <label><span data-i18n="moss_lang">Language</span>
@@ -1428,7 +1429,8 @@ const I18N = {
     follow: "↓ Follow the answer", follow_tip: "Go back to the bottom and follow the text as it is written",
     input_ph_chat: "Ask your question…",
     input_ph_code: "What should I do in the folder? (e.g. summarize the .txt files, create a note…)",
-    mic_tip: "Dictate (local Parakeet)", attach_tip: "Attach a document or image",
+    mic_tip: "Dictate (local Parakeet)", moss_mic_tip: "Dictate the text to read aloud",
+    attach_tip: "Attach a document or image",
     web_tip: "Search the web before answering (Chat) or let the agent search the web (Code)", web: "Web", send_hint: "Enter to send",
     autosend_tip: "Send the message automatically when dictation is transcribed",
     footnote: "Models and data stay on this computer. The agent only reads and writes inside the open folder.",
@@ -1813,7 +1815,8 @@ const I18N = {
     follow: "↓ Suivre la réponse", follow_tip: "Revenir en bas et suivre le texte qui s'écrit",
     input_ph_chat: "Pose ta question…",
     input_ph_code: "Que dois-je faire dans le dossier ? (ex. résume les .txt, crée une note…)",
-    mic_tip: "Dicter (Parakeet local)", attach_tip: "Joindre un document ou une image",
+    mic_tip: "Dicter (Parakeet local)", moss_mic_tip: "Dicter le texte à lire à voix haute",
+    attach_tip: "Joindre un document ou une image",
     web_tip: "Chercher sur le web avant de répondre (Chat) ou autoriser l'agent à chercher sur le web (Code)", web: "Web", send_hint: "Entrée pour envoyer",
     autosend_tip: "Envoyer le message tout seul quand la dictée est transcrite",
     footnote: "Modèles et données restent sur cet ordinateur. L'agent lit et écrit uniquement dans le dossier ouvert.",
@@ -2198,7 +2201,8 @@ const I18N = {
     follow: "↓ Seguir la respuesta", follow_tip: "Volver abajo y seguir el texto mientras se escribe",
     input_ph_chat: "Haz tu pregunta…",
     input_ph_code: "¿Qué hago en la carpeta? (p. ej., resume los .txt, crea una nota…)",
-    mic_tip: "Dictar (Parakeet local)", attach_tip: "Adjuntar un documento o una imagen",
+    mic_tip: "Dictar (Parakeet local)", moss_mic_tip: "Dictar el texto que se va a leer",
+    attach_tip: "Adjuntar un documento o una imagen",
     web_tip: "Buscar en la web antes de responder (Chat) o permitir al agente buscar en la web (Código)", web: "Web", send_hint: "Intro para enviar",
     autosend_tip: "Enviar el mensaje solo cuando termine la transcripción",
     footnote: "Los modelos y los datos se quedan en este ordenador. El agente solo lee y escribe en la carpeta abierta.",
@@ -2583,7 +2587,8 @@ const I18N = {
     follow: "↓ 跟随回答", follow_tip: "回到底部并跟随正在生成的文字",
     input_ph_chat: "输入你的问题…",
     input_ph_code: "要在文件夹里做什么？（例如：汇总 .txt 文件、创建笔记……）",
-    mic_tip: "语音输入（本地 Parakeet）", attach_tip: "添加文档或图片",
+    mic_tip: "语音输入（本地 Parakeet）", moss_mic_tip: "语音输入要朗读的文本",
+    attach_tip: "添加文档或图片",
     web_tip: "回答前先搜索网页（聊天），或允许代理搜索网页（代码）", web: "网页", send_hint: "按 Enter 发送",
     autosend_tip: "语音转写完成后自动发送消息",
     footnote: "模型和数据都保存在这台电脑上。代理只会在打开的文件夹内读写。",
@@ -3770,8 +3775,10 @@ async function pollLlm(){
 }
 
 /* --------------------------------- dictee -------------------------------- */
-async function toggleMic(){
-  const button = el("mic");
+function toggleMic(){ return toggleDictation(el("mic"), "input", {autosend: true}); }
+
+async function toggleDictation(button, targetId, opts){
+  opts = opts || {};
   if (state.rec) {
     state.rec.stop();
     return;
@@ -3792,6 +3799,7 @@ async function toggleMic(){
       stopWatch();
       stream.getTracks().forEach((track) => track.stop());
       state.rec = null;
+      state.recBtn = null;
       button.classList.remove("rec");
       button.textContent = "🎙";
       const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
@@ -3803,11 +3811,15 @@ async function toggleMic(){
         const data = await response.json();
         if (data.error) { toast(data.error, true); }
         else if (data.text) {
-          const input = el("input");
+          const input = el(targetId);
           input.value = (input.value ? input.value + " " : "") + data.text;
-          autoGrow(); syncSend(); input.focus();
-          if (state.stt.autosend && input.value.trim() && !state.streaming) {
-            setTimeout(() => { if (el("input").value.trim()) send(); }, 150);
+          if (targetId === "input") {
+            autoGrow(); syncSend(); input.focus();
+            if (opts.autosend && state.stt.autosend && input.value.trim() && !state.streaming) {
+              setTimeout(() => { if (el("input").value.trim()) send(); }, 150);
+            }
+          } else {
+            input.focus();
           }
         }
       } catch (err) { toast(t("stt_error", {msg: err.message}), true); }
@@ -3815,6 +3827,7 @@ async function toggleMic(){
     };
     recorder.start();
     state.rec = recorder;
+    state.recBtn = button;
     button.classList.add("rec");
     button.textContent = "■";
 
@@ -4267,6 +4280,7 @@ async function enterMoss(){
   if (state.tab === "moss") await loadMoss();
 }
 async function leaveMoss(){
+  if (state.rec && state.recBtn === el("mossMic")) state.rec.stop();
   clearTimeout(state.moss.timer);
   state.moss.busy = false;
   try {
@@ -4379,6 +4393,7 @@ el("modeMoss").onclick = () => switchTab("moss");
 el("send").onclick = send;
 el("stopBtn").onclick = stopRun;
 el("mic").onclick = toggleMic;
+el("mossMic").onclick = () => toggleDictation(el("mossMic"), "mossText", {});
 el("attach").onclick = () => el("file").click();
 el("file").onchange = async (event) => {
   const picked = Array.from(event.target.files || []);

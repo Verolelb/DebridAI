@@ -95,7 +95,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.47"
+APP_VERSION = "1.0.48"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -6464,9 +6464,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- dictee ----------------------------------------------------------- #
     def handle_transcribe(self):
-        if _MOSS["active"]:
-            self.send_json({"error": "MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour dicter."}, 409)
-            return
+        # Parakeet tourne sur CPU : la dictee reste disponible meme quand
+        # MOSS-TTS occupe le GPU (onglet MOSS-TTS).
         if not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)
