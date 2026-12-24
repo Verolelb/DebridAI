@@ -668,6 +668,24 @@
         </select>
         <select id="voicePick" data-i18n-title="tts_voice"></select>
         <div class="wspath" id="voiceInfo">—</div>
+        <div id="sideVoicePocketRefBox" hidden>
+          <div class="lbl" data-i18n="voice_pocket_ref_label">Reference voice (required for cloning)</div>
+          <div class="moss-refrow">
+            <input type="file" id="sideVoicePocketRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+            <button class="mini" id="sideVoicePocketRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
+            <span class="hint" id="sideVoicePocketRefName"></span>
+            <button class="mini" id="sideVoicePocketRefClear" data-i18n-title="delete" hidden>×</button>
+          </div>
+        </div>
+        <div id="sideVoiceZonosRefBox" hidden>
+          <div class="lbl" data-i18n="voice_zonos_ref_label">Reference voice (cloning, optional)</div>
+          <div class="moss-refrow">
+            <input type="file" id="sideVoiceZonosRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+            <button class="mini" id="sideVoiceZonosRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
+            <span class="hint" id="sideVoiceZonosRefName"></span>
+            <button class="mini" id="sideVoiceZonosRefClear" data-i18n-title="delete" hidden>×</button>
+          </div>
+        </div>
         <div class="wsrow" id="voiceBtns">
           <button class="mini pri" id="voiceLoad" data-i18n="load">Load</button>
           <button class="mini" id="voiceUnload" style="flex:1" data-i18n="unload_voice">Unload</button>
@@ -1336,10 +1354,26 @@
           <div class="hint" data-i18n="tts_magpie_info" style="line-height:1.5;margin:6px 0">MagpieTTS 357M (NVIDIA GPU, about 1.3 GB) is downloaded automatically on first reading, in models\\tts\\magpie.</div>
         </div>
         <div id="ttsPocketBox" hidden>
-          <div class="hint" data-i18n="tts_pocket_info" style="line-height:1.5;margin:6px 0">Pocket TTS (about 1.1 GB) runs on the graphics card when available, otherwise on the CPU. Files go to models\\tts\\pocket. Choose the reference voice in the Voice tab.</div>
+          <div class="hint" data-i18n="tts_pocket_info" style="line-height:1.5;margin:6px 0">Pocket TTS (about 1.1 GB) runs on the graphics card when available, otherwise on the CPU. Files go to models\\tts\\pocket.</div>
+          <div class="lbl" style="margin-top:6px"><span data-i18n="voice_pocket_ref_label">Reference voice (required for cloning)</span></div>
+          <div class="moss-refrow">
+            <input type="file" id="ttsPocketRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+            <button class="mini" id="ttsPocketRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
+            <span class="hint" id="ttsPocketRefName"></span>
+            <button class="mini" id="ttsPocketRefClear" data-i18n-title="delete" hidden>×</button>
+          </div>
+          <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_pocket_ref_hint">Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.</div>
         </div>
         <div id="ttsZonosBox" hidden>
           <div class="hint" data-i18n="tts_zonos_info" style="line-height:1.5;margin:6px 0">ZONOS3-Mini (about 2.1 GB) runs on the NVIDIA graphics card and reads 43 languages, including French. Files go to models\\tts\\zonos3. Voices and voice cloning: Voice tab.</div>
+          <div class="lbl" style="margin-top:6px"><span data-i18n="voice_zonos_ref_label">Reference voice (cloning, optional)</span></div>
+          <div class="moss-refrow">
+            <input type="file" id="ttsZonosRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
+            <button class="mini" id="ttsZonosRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
+            <span class="hint" id="ttsZonosRefName"></span>
+            <button class="mini" id="ttsZonosRefClear" data-i18n-title="delete" hidden>×</button>
+          </div>
+          <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_zonos_ref_hint">Optional: choose a short audio to clone that voice instead of the voice selected above.</div>
         </div>
         <div id="ttsQwenBox" hidden>
           <div class="hint" id="ttsQwenWarn" style="line-height:1.5;margin:6px 0"></div>
@@ -2169,6 +2203,7 @@ const I18N = {
     voice_zonos_hint: "Reads 43 languages including French. Pick a voice above, or a reference audio to clone a voice.",
     voice_ttsllama_missing: "Not installed yet: install the engine and download the model above.",
     voice_cloned: "Cloned voice (reference audio)",
+    voice_ref_none: "No reference audio",
     voice_pocket_ref_hint: "Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.",
     voice_zonos_ref_hint: "Optional: choose a short audio to clone that voice instead of the voice selected above.",
     dlg_title: "Dialogue (two voices)",
@@ -2653,6 +2688,7 @@ const I18N = {
     voice_zonos_hint: "Lit 43 langues dont le français. Choisis une voix ci-dessus, ou un audio de référence pour cloner une voix.",
     voice_ttsllama_missing: "Pas encore installé : installe le moteur et télécharge le modèle ci-dessus.",
     voice_cloned: "Voix clonée (audio de référence)",
+    voice_ref_none: "Aucun audio de référence",
     voice_pocket_ref_hint: "Choisis 3 à 30 secondes de parole nette. Pocket TTS clone cette voix. Obligatoire.",
     voice_zonos_ref_hint: "Facultatif : choisis un court audio pour cloner cette voix à la place de la voix choisie ci-dessus.",
     dlg_title: "Dialogue (deux voix)",
@@ -3137,6 +3173,7 @@ const I18N = {
     voice_zonos_hint: "Lee 43 idiomas, incluido el francés. Elige una voz arriba, o un audio de referencia para clonar una voz.",
     voice_ttsllama_missing: "Aún no instalado: instala el motor y descarga el modelo arriba.",
     voice_cloned: "Voz clonada (audio de referencia)",
+    voice_ref_none: "Sin audio de referencia",
     voice_pocket_ref_hint: "Elige de 3 a 30 segundos de voz clara. Pocket TTS clona esa voz. Obligatorio.",
     voice_zonos_ref_hint: "Opcional: elige un audio corto para clonar esa voz en lugar de la voz elegida arriba.",
     dlg_title: "Diálogo (dos voces)",
@@ -3621,6 +3658,7 @@ const I18N = {
     voice_zonos_hint: "可读 43 种语言，包括法语。请在上方选择声音，或选择参考音频来克隆声音。",
     voice_ttsllama_missing: "尚未安装：请先安装上面的引擎并下载模型。",
     voice_cloned: "克隆声音（参考音频）",
+    voice_ref_none: "没有参考音频",
     voice_pocket_ref_hint: "选择 3 到 30 秒清晰的语音。Pocket TTS 会克隆该声音。必需。",
     voice_zonos_ref_hint: "可选：选择一段简短音频来克隆该声音，代替上方选择的声音。",
     dlg_title: "对话（两个声音）",
@@ -6278,41 +6316,51 @@ async function ttsllamaAction(engine, kind){
 }
 ["pocket", "zonos3"].forEach((engine) => {
   const cap = engine === "pocket" ? "Pocket" : "Zonos";
-  const key = engine === "pocket" ? "pocket" : "zonos";
   el("voice" + cap + "Inst").onclick = () => ttsllamaAction(engine, "install");
   el("voice" + cap + "Dl").onclick = () => ttsllamaAction(engine, "download");
-  el("voice" + cap + "RefPick").onclick = () => el("voice" + cap + "RefFile").click();
-  el("voice" + cap + "RefClear").onclick = async () => {
+});
+function repaintTtsAll(){ paintVoice(); paintVoiceTab(); paintTtsSettings(); }
+function wireTtsRef(prefix, key){
+  const pick = el(prefix + "RefPick"), file = el(prefix + "RefFile"), clr = el(prefix + "RefClear");
+  if (!pick || !file || !clr) return;
+  pick.onclick = () => file.click();
+  clr.onclick = async () => {
     const patch = {};
     patch[key + "_ref"] = ""; patch[key + "_ref_name"] = "";
     try { await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)}); } catch (e) {}
     state.tts[key + "Ref"] = ""; state.tts[key + "RefName"] = "";
-    loadTts().then(paintVoiceTab);
+    loadTts().then(repaintTtsAll);
   };
-  el("voice" + cap + "RefFile").onchange = (event) => {
-    const file = (event.target.files || [])[0];
+  file.onchange = (event) => {
+    const f = (event.target.files || [])[0];
     event.target.value = "";
-    if (!file) return;
-    if (file.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
+    if (!f) return;
+    if (f.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
     const reader = new FileReader();
     reader.onload = async () => {
       try {
         const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({name: file.name, data: String(reader.result || "")})});
+          body: JSON.stringify({name: f.name, data: String(reader.result || "")})});
         if (data.error) { toast(t("voice_error", {msg: data.error}), true); return; }
-        const name = data.name || file.name;
+        const name = data.name || f.name;
         const patch = {};
         patch[key + "_ref"] = data.ref; patch[key + "_ref_name"] = name;
         await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)});
         state.tts[key + "Ref"] = data.ref; state.tts[key + "RefName"] = name;
-        paintVoiceTab();
+        repaintTtsAll();
         toast(t("moss_ref_ok", {name}));
       } catch (err) { toast(t("voice_error", {msg: err.message}), true); }
     };
     reader.onerror = () => toast(t("moss_ref_error"), true);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(f);
   };
-});
+}
+wireTtsRef("voicePocket", "pocket");
+wireTtsRef("voiceZonos", "zonos");
+wireTtsRef("sideVoicePocket", "pocket");
+wireTtsRef("sideVoiceZonos", "zonos");
+wireTtsRef("ttsPocket", "pocket");
+wireTtsRef("ttsZonos", "zonos");
 function pollNano(){
   clearTimeout(state.voice.nanoTimer);
   state.voice.nanoTimer = setTimeout(async () => {
@@ -7275,6 +7323,15 @@ function paintVoice(){
   if (pick.dataset.sig !== sig){ pick.innerHTML = opts.join(""); pick.dataset.sig = sig; }
   pick.value = cur;
   const info = el("voiceInfo");
+  const sbP = el("sideVoicePocketRefBox"), sbZ = el("sideVoiceZonosRefBox");
+  if (sbP) sbP.hidden = !isP;
+  if (sbZ) sbZ.hidden = !isZ;
+  if (isP || isZ){
+    const key = isP ? "pocket" : "zonos";
+    const pre = isP ? "sideVoicePocket" : "sideVoiceZonos";
+    el(pre + "RefName").textContent = state.tts[key + "RefName"] || t("voice_ref_none");
+    el(pre + "RefClear").hidden = !state.tts[key + "Ref"];
+  }
   if (isP || isZ){
     const st = isP ? pk : zn;
     const ready = !!st.installed, loaded = !!st.loaded, loading = !!st.loading || !!((st.progress || {}).running);
@@ -7607,6 +7664,10 @@ function paintTtsSettings(){
     el("ttsSetDl").disabled = running;
     el("ttsSetDl").textContent = t("tts_ttsllama_dl", {mb});
     el("ttsSetTest").disabled = !st.installed;
+    const key = isP ? "pocket" : "zonos";
+    const pre = isP ? "ttsPocket" : "ttsZonos";
+    el(pre + "RefName").textContent = state.tts[key + "RefName"] || t("voice_ref_none");
+    el(pre + "RefClear").hidden = !state.tts[key + "Ref"];
     return;
   }
   if (isM){
