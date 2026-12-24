@@ -97,7 +97,7 @@ LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.55"
+APP_VERSION = "1.0.56"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -4416,9 +4416,11 @@ def moss_history_write(items):
 def moss_add_history(payload, meta, seconds):
     hid = f"moss-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
     (moss_outputs_dir() / (hid + ".wav")).write_bytes(payload)
-    entry = {"id": hid, "text": str(meta.get("text") or "")[:400],
+    entry = {"id": hid, "kind": str(meta.get("kind") or "tts"),
+             "text": str(meta.get("text") or "")[:400],
              "language": str(meta.get("language") or ""), "clone": bool(meta.get("clone")),
              "ref_name": str(meta.get("ref_name") or "")[:120],
+             "steps": int(meta.get("steps") or 0),
              "seconds": round(float(seconds or 0), 2), "created": time.time()}
     with _MOSS_HIST_LOCK:
         items = moss_history_read()
@@ -4550,6 +4552,8 @@ def moss_leave():
     """Quitte le studio : arrete MOSS-TTS. Le LLM reste decharge."""
     moss_worker_stop()
     _MOSS["starting"] = False
+    se_worker_stop()
+    _SE["starting"] = False
     with _MOSS_LOCK:
         was = _MOSS["active"]
         _MOSS["active"] = False
@@ -4595,6 +4599,9 @@ def _moss_worker_start():
         return None, "Le modele MOSS-TTS n'est pas telecharge."
     if moss_worker_alive() and _MOSS["loaded"]:
         return _MOSS["proc"], None
+    # Un seul modele MOSS sur le GPU : on libere le generateur d'effets sonores.
+    se_worker_stop()
+    _SE["starting"] = False
     moss_worker_stop()
     env = external_python_env()
     env["PYTHONUTF8"] = "1"
@@ -4856,6 +4863,461 @@ def _moss_download_worker():
             _MOSS_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
                                 "error": str(exc) or exc.__class__.__name__})
         log("moss-tts : echec du telechargement " + repr(exc))
+
+
+# MOSS-SoundEffect v2.0 : generateur d'effets sonores (prompt -> audio 48 kHz)
+# --------------------------------------------------------------------------- #
+
+SE_REPO = "OpenMOSS-Team/MOSS-SoundEffect-v2.0"
+SE_SRC_SHA = "6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0"
+SE_SRC_URL = "https://codeload.github.com/OpenMOSS/MOSS-TTS/tar.gz/" + SE_SRC_SHA
+SE_FILES = [
+    (".gitattributes", 1580), ("README.md", 4098), ("model_index.json", 504),
+    ("scheduler/scheduler_config.json", 134),
+    ("text_encoder/config.json", 726), ("text_encoder/generation_config.json", 239),
+    ("text_encoder/model-00001-of-00002.safetensors", 3441185608),
+    ("text_encoder/model-00002-of-00002.safetensors", 622329984),
+    ("text_encoder/model.safetensors.index.json", 25605),
+    ("tokenizer/merges.txt", 1671853), ("tokenizer/tokenizer.json", 11422654),
+    ("tokenizer/tokenizer_config.json", 9732), ("tokenizer/vocab.json", 2776833),
+    ("transformer/config.json", 311),
+    ("transformer/diffusion_pytorch_model.safetensors", 5664274560),
+    ("vae/config.json", 169), ("vae/vae_128d_48k.pth", 1486465965),
+]
+SE_MAX_PROMPT = 500
+SE_MAX_SECONDS = 30.0
+SE_DEFAULT_SECONDS = 10.0
+SE_DEFAULT_STEPS = 100
+SE_DEFAULT_CFG = 4.0
+SE_TIMEOUT = 1800
+
+
+def se_root():
+    return MODELS_DIR / "moss" / "se"
+
+
+def se_runtime_dir():
+    return se_root() / "runtime"
+
+
+def se_src_dir():
+    return se_runtime_dir() / "src"
+
+
+def se_model_dir():
+    return MODELS_DIR / "moss" / "models" / "soundeffect-v2.0"
+
+
+def se_python():
+    py = se_runtime_dir() / "venv" / "Scripts" / "python.exe"
+    return py if py.is_file() else None
+
+
+def se_total_bytes():
+    return sum(size for _name, size in SE_FILES)
+
+
+_SE = {"proc": None, "loaded": False, "starting": False, "error": "",
+       "gen_lock": threading.Lock()}
+_SE_START_LOCK = threading.Lock()
+_SE_LOCK = threading.Lock()
+_SE_CANCEL = threading.Event()
+_SE_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
+             "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
+
+
+class _SeCancelled(Exception):
+    pass
+
+
+def se_snapshot():
+    with _SE_LOCK:
+        return dict(_SE_STATE)
+
+
+def se_runtime_installed():
+    runtime = se_runtime_dir()
+    return ((runtime / "venv" / "Scripts" / "python.exe").is_file()
+            and (runtime / "ready.txt").is_file()
+            and (se_src_dir() / "moss_soundeffect_v2" / "__init__.py").is_file())
+
+
+def se_model_installed():
+    model = se_model_dir()
+    return all((model / name).is_file() for name, _size in SE_FILES
+               if name not in (".gitattributes", "README.md"))
+
+
+def se_worker_script():
+    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
+        path = folder / "se_worker.py"
+        if path.is_file():
+            return path
+    return None
+
+
+def se_worker_alive():
+    proc = _SE["proc"]
+    return bool(proc is not None and proc.poll() is None)
+
+
+def se_status():
+    return {"runtime": se_runtime_installed(), "model": se_model_installed(),
+            "loaded": bool(_SE["loaded"] and se_worker_alive()),
+            "loading": bool(_SE["starting"]), "error": _SE["error"],
+            "progress": se_snapshot(),
+            "model_name": "MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz mono, 30 s max)",
+            "mb": round(se_total_bytes() / 1e6), "max_seconds": SE_MAX_SECONDS,
+            "default_seconds": SE_DEFAULT_SECONDS, "default_steps": SE_DEFAULT_STEPS,
+            "default_cfg": SE_DEFAULT_CFG}
+
+
+def se_worker_stop():
+    proc = _SE["proc"]
+    _SE["proc"] = None
+    _SE["loaded"] = False
+    if not proc:
+        return
+    try:
+        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
+        proc.stdin.flush()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def se_worker_start():
+    with _SE_START_LOCK:
+        return _se_worker_start()
+
+
+def _se_worker_start():
+    py = se_python()
+    script = se_worker_script()
+    if not script:
+        return None, "Fichier du moteur MOSS-SoundEffect absent de cette version : reinstalle DebridAI."
+    if not py or not se_runtime_installed():
+        return None, "Le moteur MOSS-SoundEffect n'est pas installe."
+    if not se_model_installed():
+        return None, "Le modele MOSS-SoundEffect n'est pas telecharge."
+    if se_worker_alive() and _SE["loaded"]:
+        return _SE["proc"], None
+    # Un seul modele MOSS sur le GPU : on libere la voix MOSS-TTS.
+    moss_worker_stop()
+    _MOSS["starting"] = False
+    se_worker_stop()
+    env = external_python_env()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    # Pas de torch.compile / Triton sur Windows : calcul eager classique.
+    env["TORCHDYNAMO_DISABLE"] = "1"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    log_path = DATA / "se_worker.log"
+    try:
+        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        err_handle = subprocess.DEVNULL
+    try:
+        proc = subprocess.Popen([str(py), "-P", str(script), str(se_model_dir()),
+                                 str(se_src_dir())],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=err_handle, text=True, encoding="utf-8",
+                                errors="replace", env=env, creationflags=flags,
+                                cwd=str(se_root()))
+    except Exception as exc:
+        return None, "Lancement du moteur MOSS-SoundEffect impossible : " + str(exc)
+    finally:
+        if err_handle is not subprocess.DEVNULL:
+            try:
+                err_handle.close()
+            except OSError:
+                pass
+    first = _qwen_read(proc, 900)
+    if not first or not first.get("ready"):
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                     if line.strip()]
+            if lines:
+                log("moss-soundeffect : echec du moteur : " + " | ".join(lines[-5:])[:1400])
+        except OSError:
+            pass
+        return None, "MOSS-SoundEffect n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
+    if not _MOSS["active"]:
+        # L'utilisateur a quitte l'onglet pendant le chargement.
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return None, "Chargement annule (onglet MOSS-TTS quitte)."
+    _SE["proc"] = proc
+    _SE["loaded"] = True
+    return proc, None
+
+
+def se_load_async():
+    if _SE["starting"]:
+        return False, "Chargement deja en cours."
+    if se_worker_alive() and _SE["loaded"]:
+        return True, ""
+    _SE["starting"] = True
+    _SE["error"] = ""
+
+    def run():
+        started = time.time()
+        try:
+            proc, error = se_worker_start()
+            if error:
+                _SE["error"] = error
+                log("moss-soundeffect : chargement impossible : " + str(error)[:300])
+            else:
+                log("moss-soundeffect : moteur charge en " + str(round(time.time() - started, 1)) + " s")
+        except Exception as exc:
+            _SE["error"] = f"{type(exc).__name__}: {exc}"
+            log("moss-soundeffect : chargement impossible : " + repr(exc))
+        finally:
+            _SE["starting"] = False
+
+    threading.Thread(target=run, daemon=True, name="se-load").start()
+    return True, ""
+
+
+def se_synthesize(prompt, seconds=SE_DEFAULT_SECONDS, steps=SE_DEFAULT_STEPS,
+                  cfg=SE_DEFAULT_CFG, seed=None):
+    proc, error = se_worker_start()
+    if error:
+        return None, error
+    if seed is None:
+        seed = secrets.randbelow(2_000_000_000)
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-se-")
+    os.close(fd)
+    try:
+        reply = None
+        with _SE["gen_lock"]:
+            if not se_worker_alive() or _SE["proc"] is not proc:
+                return None, "MOSS-SoundEffect : le moteur s'est arrete."
+            try:
+                proc.stdin.write(json.dumps({
+                    "op": "generate", "prompt": prompt, "out": path,
+                    "seconds": seconds, "steps": steps, "cfg": cfg, "seed": seed},
+                    ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+                reply = _qwen_read(proc, SE_TIMEOUT)
+            except (OSError, ValueError):
+                reply = None
+        if reply is None:
+            se_worker_stop()
+            return None, "MOSS-SoundEffect n'a pas repondu a temps : le moteur a ete decharge, reessaie."
+        if not reply.get("ok"):
+            return None, "MOSS-SoundEffect : " + (reply.get("error") or "pas de reponse")
+        payload = Path(path).read_bytes()
+        return {"wav": payload, "seconds": float(reply.get("seconds") or 0),
+                "sr": int(reply.get("sr") or 48000)}, ""
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def start_se_install():
+    with _SE_LOCK:
+        if _SE_STATE["running"]:
+            return None, "Une installation ou un telechargement est deja en cours."
+        if se_runtime_installed():
+            return dict(_SE_STATE), ""
+        _SE_CANCEL.clear()
+        _SE_STATE.update({"running": True, "stage": "runtime", "error": "",
+                          "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
+                          "file": "", "scope": "runtime", "started": time.time()})
+    threading.Thread(target=_se_install_worker, daemon=True, name="se-install").start()
+    return se_snapshot(), ""
+
+
+def _se_install_worker():
+    runtime = se_runtime_dir()
+    src = se_src_dir()
+    try:
+        runtime.mkdir(parents=True, exist_ok=True)
+        src.mkdir(parents=True, exist_ok=True)
+        uv = runtime / "uv.exe"
+        moss_uv = moss_runtime_dir() / "uv.exe"
+        if not uv.is_file() and moss_uv.is_file():
+            shutil.copyfile(moss_uv, uv)
+        if not uv.is_file():
+            with _SE_LOCK:
+                _SE_STATE.update({"stage": "runtime", "detail": "telechargement de l'outil d'installation"})
+            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+            archive = runtime / "uv.zip"
+            with requests.get(url, stream=True, timeout=(10, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(archive, "wb") as handle:
+                    for chunk in resp.iter_content(262144):
+                        if _SE_CANCEL.is_set():
+                            raise _SeCancelled()
+                        if chunk:
+                            handle.write(chunk)
+            with zipfile.ZipFile(archive) as zf:
+                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
+                if not member:
+                    raise RuntimeError("uv.exe absent de l'archive")
+                uv.write_bytes(zf.read(member))
+            try:
+                archive.unlink()
+            except OSError:
+                pass
+        env = external_python_env()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        moss_py_dir = moss_runtime_dir() / "python"
+        env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
+        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
+        py = runtime / "venv" / "Scripts" / "python.exe"
+        if not py.is_file():
+            with _SE_LOCK:
+                _SE_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
+            _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
+        with _SE_LOCK:
+            _SE_STATE.update({"stage": "runtime", "detail": "PyTorch CUDA (plusieurs Go)"})
+        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
+                   "https://download.pytorch.org/whl/cu128", "torch==2.9.0", "torchaudio==2.9.0",
+                   "torchvision==0.24.0"], env, 5400)
+        with _SE_LOCK:
+            _SE_STATE.update({"stage": "runtime", "detail": "dependances MOSS-SoundEffect"})
+        _qwen_run([uv, "pip", "install", "--python", py, "diffusers==0.37.1",
+                   "transformers==4.57.1", "numpy==1.26.4", "descript-audiotools==0.7.2",
+                   "soundfile==0.13.1", "einops==0.8.2", "safetensors==0.7.0", "ftfy==6.3.1",
+                   "regex==2026.4.4", "imageio==2.37.3", "pillow==12.2.0", "tqdm==4.67.3",
+                   "psutil", "torchcodec==0.8.0", "typing-extensions"], env, 3600)
+        with _SE_LOCK:
+            _SE_STATE.update({"stage": "runtime", "detail": "code du modele MOSS-SoundEffect"})
+        archive = runtime / "moss-tts.tar.gz"
+        with requests.get(SE_SRC_URL, stream=True, timeout=(15, 120),
+                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+            resp.raise_for_status()
+            with open(archive, "wb") as handle:
+                for chunk in resp.iter_content(262144):
+                    if _SE_CANCEL.is_set():
+                        raise _SeCancelled()
+                    if chunk:
+                        handle.write(chunk)
+        prefix = "moss_soundeffect_v2/"
+        extracted = False
+        with tarfile.open(archive, "r:gz") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                parts = member.name.split("/", 1)
+                if len(parts) != 2:
+                    continue
+                rel = parts[1]
+                if not rel.startswith(prefix):
+                    continue
+                target = src / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                data = tf.extractfile(member)
+                if data is not None:
+                    target.write_bytes(data.read())
+                    extracted = True
+        try:
+            archive.unlink()
+        except OSError:
+            pass
+        if not extracted or not (src / "moss_soundeffect_v2" / "__init__.py").is_file():
+            raise RuntimeError("code moss_soundeffect_v2 absent de l'archive")
+        if not py.is_file():
+            raise RuntimeError("python du runtime MOSS-SoundEffect introuvable apres installation")
+        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
+        with _SE_LOCK:
+            _SE_STATE.update({"running": False, "stage": "done", "detail": ""})
+        log("moss-soundeffect : moteur installe dans " + str(runtime))
+    except _SeCancelled:
+        with _SE_LOCK:
+            _SE_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
+        log("moss-soundeffect : installation du moteur annulee")
+    except Exception as exc:
+        with _SE_LOCK:
+            _SE_STATE.update({"running": False, "stage": "error", "detail": "",
+                              "error": str(exc) or exc.__class__.__name__})
+        log("moss-soundeffect : echec de l'installation du moteur " + repr(exc))
+
+
+def start_se_download():
+    with _SE_LOCK:
+        if _SE_STATE["running"]:
+            return None, "Une installation ou un telechargement est deja en cours."
+        if se_model_installed():
+            return dict(_SE_STATE), ""
+        _SE_CANCEL.clear()
+        _SE_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
+                          "done_bytes": 0, "total_bytes": se_total_bytes(), "file": "",
+                          "scope": "model", "started": time.time()})
+    threading.Thread(target=_se_download_worker, daemon=True, name="se-download").start()
+    return se_snapshot(), ""
+
+
+def _se_download_worker():
+    folder = se_model_dir()
+    jobs = [(SE_REPO, folder, name, size) for name, size in SE_FILES]
+    try:
+        for repo, dest, name, size in jobs:
+            target = dest / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.is_file() and (not size or target.stat().st_size == size):
+                with _SE_LOCK:
+                    _SE_STATE["done_bytes"] += target.stat().st_size
+                continue
+            with _SE_LOCK:
+                _SE_STATE["file"] = name
+                _SE_STATE["detail"] = name
+            part = target.with_name(target.name + ".part")
+            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
+            if size > 50_000_000:
+                log("moss-soundeffect : telechargement de " + name)
+            with requests.get(url, stream=True, timeout=(15, 120),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                with open(part, "wb") as handle:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        if _SE_CANCEL.is_set():
+                            raise _SeCancelled()
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        with _SE_LOCK:
+                            _SE_STATE["done_bytes"] += len(chunk)
+            part.replace(target)
+        if not se_model_installed():
+            raise RuntimeError("fichiers MOSS-SoundEffect absents apres telechargement")
+        with _SE_LOCK:
+            _SE_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
+        log("moss-soundeffect : modele telecharge dans " + str(folder))
+    except _SeCancelled:
+        for _repo, dest, name, _size in jobs:
+            try:
+                (dest / (name + ".part")).unlink()
+            except OSError:
+                pass
+        with _SE_LOCK:
+            _SE_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
+        log("moss-soundeffect : telechargement du modele annule")
+    except Exception as exc:
+        with _SE_LOCK:
+            _SE_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
+                              "error": str(exc) or exc.__class__.__name__})
+        log("moss-soundeffect : echec du telechargement " + repr(exc))
 
 
 # PersonaPlex 7B INT8 : studio de conversation vocale dedie et exclusif
@@ -7294,6 +7756,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(moss_status())
             return
 
+        if path == "/api/se/status":
+            self.send_json(se_status())
+            return
+
         if path == "/api/plex/status":
             self.send_json(plex_status())
             return
@@ -7933,6 +8399,100 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             plex_clear_history()
             self.send_json({"ok": True})
+            return
+        if path == "/api/se/install":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if se_runtime_installed():
+                self.send_json({"ok": True, "status": se_status()})
+                return
+            _snapshot, error = start_se_install()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "status": se_status()})
+            return
+        if path == "/api/se/download":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if se_model_installed():
+                self.send_json({"ok": True, "status": se_status()})
+                return
+            _snapshot, error = start_se_download()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "status": se_status()})
+            return
+        if path == "/api/se/load":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            if not se_runtime_installed():
+                self.send_json({"error": "Le moteur MOSS-SoundEffect n'est pas installe."}, 409)
+                return
+            if not se_model_installed():
+                self.send_json({"error": "Le modele MOSS-SoundEffect n'est pas telecharge."}, 409)
+                return
+            _ok, error = se_load_async()
+            if error:
+                self.send_json({"error": error}, 409)
+                return
+            self.send_json({"ok": True, "status": se_status()})
+            return
+        if path == "/api/se/unload":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            already = _SE["proc"] is None and not _SE["starting"]
+            se_worker_stop()
+            _SE["starting"] = False
+            self.send_json({"ok": True, "already": already, "status": se_status()})
+            return
+        if path == "/api/se/generate":
+            body = self.read_json()
+            prompt = str(body.get("prompt") or "").strip()
+            if not prompt:
+                self.send_json({"error": "Description vide."}, 400)
+                return
+            if len(prompt) > SE_MAX_PROMPT:
+                self.send_json({"error": f"Description trop longue ({SE_MAX_PROMPT} caracteres max)."}, 400)
+                return
+            if not se_runtime_installed():
+                self.send_json({"error": "Le moteur MOSS-SoundEffect n'est pas installe."}, 409)
+                return
+            if not se_model_installed():
+                self.send_json({"error": "Le modele MOSS-SoundEffect n'est pas telecharge."}, 409)
+                return
+            try:
+                seconds = float(body.get("seconds") or SE_DEFAULT_SECONDS)
+            except (TypeError, ValueError):
+                seconds = SE_DEFAULT_SECONDS
+            seconds = min(SE_MAX_SECONDS, max(0.5, round(seconds, 1)))
+            try:
+                steps = int(body.get("steps") or SE_DEFAULT_STEPS)
+            except (TypeError, ValueError):
+                steps = SE_DEFAULT_STEPS
+            steps = min(200, max(5, steps))
+            try:
+                cfg = float(body.get("cfg") if body.get("cfg") is not None else SE_DEFAULT_CFG)
+            except (TypeError, ValueError):
+                cfg = SE_DEFAULT_CFG
+            cfg = min(10.0, max(1.0, cfg))
+            result, error = se_synthesize(prompt, seconds=seconds, steps=steps, cfg=cfg)
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            entry = moss_add_history(result["wav"], {
+                "text": prompt, "kind": "se", "steps": steps}, result["seconds"])
+            log(f"moss-soundeffect : {len(prompt)} caracteres, {seconds} s -> {entry['seconds']} s")
+            self.send_json({"ok": True, "entry": entry})
             return
         if path == "/api/moss/enter":
             try:

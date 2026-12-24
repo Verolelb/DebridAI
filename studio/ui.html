@@ -567,10 +567,10 @@
   .moss-opts select{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px}
   .moss-refrow{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
   .moss-actions{display:flex;align-items:center;gap:9px;margin-top:9px;flex-wrap:wrap}
-  #mossPlayerWrap{display:flex;align-items:center;gap:8px;margin-top:10px}
-  #mossPlayerWrap[hidden]{display:none}
-  #mossPlayerWrap a.mini{text-decoration:none}
-  #mossPlayer{height:36px;flex:1;max-width:520px}
+  #mossPlayerWrap, #sePlayerWrap{display:flex;align-items:center;gap:8px;margin-top:10px}
+  #mossPlayerWrap[hidden], #sePlayerWrap[hidden]{display:none}
+  #mossPlayerWrap a.mini, #sePlayerWrap a.mini{text-decoration:none}
+  #mossPlayer, #sePlayer{height:36px;flex:1;max-width:520px}
   #plexInputWrap{display:flex;align-items:center;gap:8px;margin-top:8px}
   #plexInputWrap[hidden]{display:none}
   #plexInputPlayer,#plexPlayer{height:36px;flex:1;max-width:520px}
@@ -823,6 +823,47 @@
           <div id="mossPlayerWrap" hidden>
             <audio id="mossPlayer" controls></audio>
             <a class="mini" id="mossDownload" download data-i18n="moss_export">Save</a>
+          </div>
+        </div>
+
+        <div class="side-card moss-card" id="seCard">
+          <div class="lbl"><span data-i18n="se_title">Sound effects</span>
+            <span class="pill" id="sePill"><i class="dot"></i><span id="sePillText">—</span></span></div>
+          <div class="moss-row"><span data-i18n="se_runtime_label">Sound-effects engine (Python, PyTorch, diffusers, ~6 GB)</span><b id="seRtState">—</b></div>
+          <div class="moss-bar"><i id="seRtBar"></i></div>
+          <div class="moss-row"><span data-i18n="se_model_label">Model MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz, 30 s max, ~11.2 GB)</span><b id="seMdState">—</b></div>
+          <div class="moss-bar"><i id="seMdBar"></i></div>
+          <div class="hint" id="seProgressText" style="margin-top:2px"></div>
+          <div class="wsrow" style="margin-top:8px">
+            <button class="mini" id="seInstRt" data-i18n="se_install_rt">Install the engine</button>
+            <button class="mini" id="seDlModel" data-i18n="se_download_model">Download the model</button>
+          </div>
+          <div class="wsrow" style="margin-top:6px">
+            <button class="mini pri" id="seLoad" data-i18n="load">Load</button>
+            <button class="mini" id="seUnload" data-i18n="unload_voice">Unload</button>
+          </div>
+          <div class="lbl" style="margin-top:10px"><span data-i18n="se_prompt">Sound description</span></div>
+          <textarea id="seText" rows="3" maxlength="500" data-i18n-placeholder="se_prompt_ph" placeholder="Describe the sound effect in English or Chinese (e.g. heavy rain on a tin roof)…"></textarea>
+          <div class="moss-opts">
+            <label><span data-i18n="se_duration">Duration</span>
+              <select id="seSeconds">
+                <option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option>
+                <option value="5">5 s</option><option value="10" selected>10 s</option>
+                <option value="15">15 s</option><option value="20">20 s</option><option value="30">30 s</option>
+              </select></label>
+            <label><span data-i18n="se_steps">Steps</span>
+              <select id="seSteps">
+                <option value="25">25</option><option value="50">50</option>
+                <option value="100" selected>100</option><option value="150">150</option>
+              </select></label>
+          </div>
+          <div class="moss-actions">
+            <button class="mini pri" id="seGen" data-i18n="se_generate">Generate sound effect</button>
+            <span class="hint" id="seHint"></span>
+          </div>
+          <div id="sePlayerWrap" hidden>
+            <audio id="sePlayer" controls></audio>
+            <a class="mini" id="seDownload" download data-i18n="moss_export">Save</a>
           </div>
         </div>
 
@@ -1914,6 +1955,16 @@ const I18N = {
     moss_clear: "Clear", moss_clone_tag: "cloned voice",
     moss_done_toast: "Audio ready ({s} s)", moss_no_text: "Type a text first.",
     moss_stopping_models: "Stopping DebridAI models to free the GPU…",
+    se_title: "Sound effects", se_tag: "sound effect",
+    se_runtime_label: "Sound-effects engine (Python, PyTorch, diffusers, ~6 GB)",
+    se_model_label: "Model MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz, 30 s max, ~11.2 GB)",
+    se_install_rt: "Install the engine", se_download_model: "Download the model",
+    se_prompt: "Sound description",
+    se_prompt_ph: "Describe the sound effect in English or Chinese (e.g. heavy rain on a tin roof)…",
+    se_duration: "Duration", se_steps: "Steps",
+    se_generate: "Generate sound effect",
+    se_generating: "Generating the sound effect… this can take a few minutes.",
+    se_error: "Sound-effect error: {msg}",
     plex_tab: "PersonaPlex", plex_title: "PersonaPlex Studio",
     plex_sub: "English voice-to-voice conversation test, separate from the chat.",
     plex_exclusive: "Exclusive space: entering this tab stops the chat model, the chat voice, MOSS-TTS and dictation. GPU memory is kept for PersonaPlex. Leaving the tab unloads PersonaPlex; the chat model stays unloaded until you load it again.",
@@ -2336,6 +2387,16 @@ const I18N = {
     moss_clear: "Vider", moss_clone_tag: "voix clonée",
     moss_done_toast: "Audio prêt ({s} s)", moss_no_text: "Écris d'abord un texte.",
     moss_stopping_models: "Arrêt des modèles DebridAI pour libérer la carte graphique…",
+    se_title: "Effets sonores", se_tag: "effet sonore",
+    se_runtime_label: "Moteur effets sonores (Python, PyTorch, diffusers, ~6 Go)",
+    se_model_label: "Modèle MOSS-SoundEffect v2.0 (DiT 1,3 B, 48 kHz, 30 s max, ~11,2 Go)",
+    se_install_rt: "Installer le moteur", se_download_model: "Télécharger le modèle",
+    se_prompt: "Description du son",
+    se_prompt_ph: "Décris l'effet sonore en anglais ou en chinois (ex. : forte pluie sur un toit en tôle)…",
+    se_duration: "Durée", se_steps: "Étapes",
+    se_generate: "Générer l'effet sonore",
+    se_generating: "Génération de l'effet sonore… cela peut prendre quelques minutes.",
+    se_error: "Erreur effets sonores : {msg}",
     plex_tab: "PersonaPlex", plex_title: "Studio PersonaPlex",
     plex_sub: "Test de conversation vocale en anglais, séparé du chat.",
     plex_exclusive: "Espace exclusif : entrer dans cet onglet arrête le modèle du chat, la voix du chat, MOSS-TTS et la dictée. La mémoire du GPU est réservée à PersonaPlex. Quitter l'onglet décharge PersonaPlex ; le modèle du chat reste déchargé jusqu'à ce que tu le recharges.",
@@ -2758,6 +2819,16 @@ const I18N = {
     moss_clear: "Vaciar", moss_clone_tag: "voz clonada",
     moss_done_toast: "Audio listo ({s} s)", moss_no_text: "Escribe un texto primero.",
     moss_stopping_models: "Deteniendo los modelos de DebridAI para liberar la GPU…",
+    se_title: "Efectos de sonido", se_tag: "efecto de sonido",
+    se_runtime_label: "Motor de efectos de sonido (Python, PyTorch, diffusers, ~6 GB)",
+    se_model_label: "Modelo MOSS-SoundEffect v2.0 (DiT 1,3 B, 48 kHz, 30 s máx., ~11,2 GB)",
+    se_install_rt: "Instalar el motor", se_download_model: "Descargar el modelo",
+    se_prompt: "Descripción del sonido",
+    se_prompt_ph: "Describe el efecto de sonido en inglés o chino (p. ej. lluvia fuerte sobre un techo de hojalata)…",
+    se_duration: "Duración", se_steps: "Pasos",
+    se_generate: "Generar efecto de sonido",
+    se_generating: "Generando el efecto de sonido… puede tardar unos minutos.",
+    se_error: "Error de efectos de sonido: {msg}",
     plex_tab: "PersonaPlex", plex_title: "Studio PersonaPlex",
     plex_sub: "Prueba de conversación por voz en inglés, separada del chat.",
     plex_exclusive: "Espacio exclusivo: entrar en esta pestaña detiene el modelo del chat, la voz del chat, MOSS-TTS y el dictado. La memoria de la GPU queda para PersonaPlex. Al salir de la pestaña se descarga PersonaPlex; el modelo del chat sigue descargado hasta que lo vuelvas a cargar.",
@@ -3180,6 +3251,16 @@ const I18N = {
     moss_clear: "清空", moss_clone_tag: "克隆声音",
     moss_done_toast: "音频已就绪（{s} 秒）", moss_no_text: "请先输入文字。",
     moss_stopping_models: "正在停止 DebridAI 模型以释放显卡…",
+    se_title: "音效", se_tag: "音效",
+    se_runtime_label: "音效引擎（Python、PyTorch、diffusers，约 6 GB）",
+    se_model_label: "MOSS-SoundEffect v2.0 模型（DiT 1.3B，48 kHz，最长 30 秒，约 11.2 GB）",
+    se_install_rt: "安装引擎", se_download_model: "下载模型",
+    se_prompt: "音效描述",
+    se_prompt_ph: "用英语或中文描述音效（例如：大雨打在铁皮屋顶上）…",
+    se_duration: "时长", se_steps: "步数",
+    se_generate: "生成音效",
+    se_generating: "正在生成音效…可能需要几分钟。",
+    se_error: "音效错误：{msg}",
     plex_tab: "PersonaPlex", plex_title: "PersonaPlex 工作室",
     plex_sub: "英语语音对话测试，与聊天分开。",
     plex_exclusive: "独立空间：进入此标签页会停止聊天模型、聊天语音、MOSS-TTS 和语音输入。显存留给 PersonaPlex。离开标签页时会卸载 PersonaPlex；聊天模型保持卸载状态，直到你再次加载。",
@@ -3257,6 +3338,7 @@ const state = {
   updateJob: null,
   tab: "chat",
   moss: {status: null, history: [], ref: null, timer: null, busy: false},
+  se: {status: null, timer: null, busy: false},
   plex: {status: null, history: [], timer: null, busy: false, audioData: null, audioName: "",
          audioSecs: 0, mediaRec: null, recStream: null, recChunks: [], recTimer: null, recStart: 0},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
@@ -4513,6 +4595,7 @@ function paintMossHistory(){
       '<div class="moss-hist-txt"><b>' + esc(item.text || "") + '</b><span>' +
       esc(mossDate(item.created)) + " · " + esc(secs) + " s" +
       (item.clone ? " · " + esc(t("moss_clone_tag")) + (item.ref_name ? " (" + esc(item.ref_name) + ")" : "") : "") +
+      (item.kind === "se" ? " · " + esc(t("se_tag")) + (item.steps ? " (" + Number(item.steps) + ")" : "") : "") +
       '</span></div>' +
       '<a class="mini" href="/api/moss/audio/' + encodeURIComponent(item.id || "") + '" download="' + id + '.wav" title="' + esc(t("moss_export")) + '">⤓</a>' +
       '<button class="mini" data-moss-del="' + id + '" title="' + esc(t("delete")) + '">×</button>' +
@@ -4552,12 +4635,14 @@ async function enterMoss(){
   } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
   loadStatus(); loadTts();
   await loadMossHistory();
-  if (state.tab === "moss") await loadMoss();
+  if (state.tab === "moss") { await loadMoss(); await loadSe(); }
 }
 async function leaveMoss(){
   if (state.rec && state.recBtn === el("mossMic")) state.rec.stop();
   clearTimeout(state.moss.timer);
+  clearTimeout(state.se.timer);
   state.moss.busy = false;
+  state.se.busy = false;
   try {
     await api("/api/moss/leave", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   } catch (err) {}
@@ -4627,7 +4712,7 @@ el("mossSpeak").onclick = async () => {
       toast(t("moss_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
     }
   } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  finally { state.moss.busy = false; paintMoss(); loadMoss(); }
+  finally { state.moss.busy = false; paintMoss(); loadMoss(); if (state.tab === "moss") loadSe(); }
 };
 el("mossHistory").addEventListener("click", async (event) => {
   const play = event.target.closest("[data-moss-play]");
@@ -4658,6 +4743,96 @@ el("mossHistClear").onclick = async () => {
     state.moss.history = [];
     paintMossHistory();
   } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
+};
+
+/* --------------------------- MOSS-SoundEffect v2.0 ------------------------ */
+function paintSe(){
+  const st = state.se.status || {};
+  const prog = st.progress || {};
+  const loaded = !!st.loaded, loading = !!st.loading;
+  const pill = el("sePill");
+  if (pill) pill.className = "pill " + (loaded ? "ready" : (loading || prog.running) ? "loading" : st.error ? "error" : "");
+  el("sePillText").textContent = loaded ? t("moss_loaded") : loading ? t("moss_loading")
+    : st.error ? t("moss_error_pill") : t("moss_stopped");
+  el("seRtState").textContent = st.runtime ? t("moss_installed") : t("moss_missing");
+  el("seMdState").textContent = st.model ? t("moss_installed") : t("moss_missing");
+  el("seRtBar").style.width = st.runtime ? "100%" : "0%";
+  el("seMdBar").style.width = st.model ? "100%"
+    : (prog.scope === "model" && prog.running ? mossPct(prog) + "%" : "0%");
+  const busyProg = !!prog.running;
+  el("seInstRt").disabled = !!st.runtime || busyProg || loading;
+  el("seDlModel").disabled = !!st.model || busyProg || loading;
+  const ready = !!(st.runtime && st.model);
+  el("seLoad").disabled = !ready || loaded || loading || busyProg;
+  el("seUnload").disabled = (!loaded && !loading) || busyProg;
+  el("seGen").disabled = !ready || state.se.busy || busyProg || loading;
+  el("seHint").textContent = state.se.busy ? t("se_generating") : "";
+  let ptext = "";
+  if (busyProg) {
+    if (prog.scope === "runtime") ptext = t("moss_progress_runtime", {detail: prog.detail || "…"});
+    else ptext = t("moss_progress_model", {pct: mossPct(prog), file: prog.file || ""});
+  } else if (prog.stage === "error" && prog.error) ptext = t("se_error", {msg: prog.error});
+  else if (prog.stage === "done" && prog.scope) ptext = t("moss_done");
+  else if (st.error) ptext = t("se_error", {msg: st.error});
+  el("seProgressText").textContent = ptext;
+}
+function pollSe(){
+  clearTimeout(state.se.timer);
+  state.se.timer = setTimeout(async () => {
+    if (state.tab !== "moss") return;
+    await loadSe();
+  }, 1200);
+}
+async function loadSe(){
+  try {
+    const data = await api("/api/se/status", {cache: "no-store"});
+    if (!data || data.error) return;
+    state.se.status = data;
+    paintSe();
+    const prog = data.progress || {};
+    if (data.loading || prog.running) pollSe();
+  } catch (err) {}
+}
+async function seAction(path){
+  try {
+    const data = await mossPost(path);
+    if (data.error) { toast(t("se_error", {msg: data.error}), true); return; }
+    if (data.status) { state.se.status = data.status; paintSe(); }
+    const prog = (state.se.status || {}).progress || {};
+    if ((state.se.status || {}).loading || prog.running) pollSe();
+  } catch (err) { toast(t("se_error", {msg: err.message}), true); }
+}
+el("seInstRt").onclick = () => seAction("/api/se/install");
+el("seDlModel").onclick = () => seAction("/api/se/download");
+el("seLoad").onclick = () => seAction("/api/se/load");
+el("seUnload").onclick = async () => {
+  try { const data = await mossPost("/api/se/unload"); if (data.status) { state.se.status = data.status; paintSe(); } }
+  catch (err) { toast(t("se_error", {msg: err.message}), true); }
+};
+el("seGen").onclick = async () => {
+  const prompt = (el("seText").value || "").trim();
+  if (!prompt) { toast(t("moss_no_text"), true); return; }
+  if (state.se.busy) return;
+  state.se.busy = true;
+  paintSe();
+  try {
+    const data = await api("/api/se/generate", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({prompt, seconds: Number(el("seSeconds").value || 10),
+        steps: Number(el("seSteps").value || 100), cfg: 4.0})});
+    if (data.error) { toast(t("se_error", {msg: data.error}), true); return; }
+    if (data.entry) {
+      const url = "/api/moss/audio/" + encodeURIComponent(data.entry.id) + "?t=" + Date.now();
+      el("sePlayer").src = url;
+      el("seDownload").href = url;
+      el("seDownload").download = data.entry.id + ".wav";
+      el("sePlayerWrap").hidden = false;
+      try { el("sePlayer").play(); } catch (e) {}
+      state.moss.history.unshift(data.entry);
+      paintMossHistory();
+      toast(t("moss_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
+    }
+  } catch (err) { toast(t("se_error", {msg: err.message}), true); }
+  finally { state.se.busy = false; paintSe(); loadSe(); loadMoss(); }
 };
 
 /* ------------------------------ PersonaPlex ------------------------------ */
