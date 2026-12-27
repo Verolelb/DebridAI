@@ -52,7 +52,7 @@
     font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);
     padding:0 16px 6px;font-weight:600
   }
-  .chats{flex:1;overflow-y:auto;padding:0 8px 8px;min-height:0}
+  .chats{flex:1 1 60px;overflow-y:auto;padding:0 8px 8px;min-height:60px}
   .chat{
     display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;
     font-size:12.8px;color:#c9ced0;cursor:pointer;border:1px solid transparent;
@@ -66,9 +66,24 @@
   .chat:hover .x{opacity:1}
   .chat .x:hover{color:var(--err)}
   .chats .none{color:var(--dim);font-size:12px;padding:6px 8px;font-style:italic}
-  .side-foot{border-top:1px solid var(--line);padding:10px 10px 12px;display:flex;flex-direction:column;gap:8px}
+  .side-backup{flex:none;margin:0 12px 2px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--muted)}
+  .side-backup:hover{color:#fff}
+  .side-split{flex:none;height:14px;margin:0 8px 2px;cursor:row-resize;display:flex;align-items:center;justify-content:center;touch-action:none;border-radius:6px}
+  .side-split::before{content:"";width:46px;height:4px;border-radius:99px;background:#2a2e30;transition:background .15s}
+  .side-split:hover::before,.side-split.drag::before{background:var(--accent-dim)}
+  .side.resized .chats{flex:0 0 auto}
+  .side.resized .side-foot{flex:1 1 0}
+  .side-foot{border-top:1px solid var(--line);padding:10px 10px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0;flex:0 1 auto}
+  .side-foot::-webkit-scrollbar{width:8px}
+  .side-foot::-webkit-scrollbar-thumb{border-width:1px}
+  .side-card textarea{width:100%;box-sizing:border-box;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font:inherit;font-size:11.5px;line-height:1.45;padding:6px 7px;resize:vertical;min-height:58px;max-height:160px}
+  .side-card textarea:focus{outline:none;border-color:var(--accent)}
+  .side-card .wsrow select{flex:1;width:auto;min-width:0;margin-bottom:0}
+  #sidePromptHint{margin-top:5px;min-height:14px}
+  #sidePromptHint.ok{color:var(--accent)}
+  #sidePromptHint.err{color:var(--err)}
   .side-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
-  .side-card .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:6px;font-weight:600}
+  .side-card .lbl{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:6px;font-weight:600}
   .side-card select{width:100%;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:11px;padding:4px 6px;margin-bottom:5px}
   .wsrow{display:flex;gap:5px}
   .wsrow[hidden]{display:none}
@@ -167,6 +182,10 @@
   .head .acts button{color:var(--dim);font-size:11.5px;border:1px solid var(--line2);
     border-radius:6px;padding:2px 7px}
   .head .acts button:hover{color:#dfe4e6;border-color:#3a4042}
+  .relook{margin-top:6px;opacity:0;transition:.15s}
+  .turn:hover .relook,.relook:focus-within{opacity:1}
+  .relook button{color:var(--dim);font-size:11px;border:1px solid var(--line2);border-radius:6px;padding:2px 7px;background:transparent}
+  .relook button:hover{color:#dfe4e6;border-color:#3a4042}
   .steps{display:flex;flex-direction:column;gap:3px;margin:0 0 10px}
   .step{
     display:flex;align-items:flex-start;gap:8px;font-size:12.2px;color:#aab0b3;
@@ -524,10 +543,7 @@
   .lan-gate-input{width:100%;font-size:22px;letter-spacing:.32em;text-align:center;font-family:var(--mono);
     background:#0e1011;color:#eafaf1;border:1px solid var(--line2);border-radius:9px;padding:9px 10px;outline:none}
   .lan-gate-input:focus{border-color:var(--accent-dim)}
-  /* ---------------------------- studio MOSS-TTS --------------------------- */
-  .app.moss-on .thread, .app.moss-on .composer-wrap, .app.moss-on #followBtn,
-  .app.moss-on #llmPill, .app.moss-on #modelUnloadTop,
-  .app.moss-on #exportPdf, .app.moss-on #termBtn, .app.moss-on #stopBtn,
+  /* ------------------------- studios TTS et Voix ------------------------- */
   .app.ttsst-on .thread, .app.ttsst-on .composer-wrap, .app.ttsst-on #followBtn,
   .app.ttsst-on #llmPill, .app.ttsst-on #modelUnloadTop,
   .app.ttsst-on #exportPdf, .app.ttsst-on #termBtn, .app.ttsst-on #stopBtn,
@@ -537,10 +553,20 @@
   .moss{flex:1;min-height:0;overflow-y:auto;padding:16px 18px 28px}
   .moss[hidden]{display:none}
   .moss-wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  #voiceStudio .moss-wrap{max-width:1280px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px 14px;align-items:start}
+  #voiceStudio .moss-head{grid-column:1/-1}
+  .voice-main,.voice-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .voice-mem-list{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:44vh;overflow-y:auto}
+  .voice-mem-item{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:12.5px;line-height:1.45;background:#0e1011;border:1px solid var(--line);border-radius:8px;padding:6px 8px;word-break:break-word}
+  .voice-mem-item button{flex:none;padding:0 6px;font-size:12px;line-height:1.5}
+  .voice-mem-add{display:flex;gap:6px;margin-top:8px}
+  .voice-mem-add input{flex:1;min-width:0;background:#0e1011;color:var(--text);border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px}
+  .voice-mem-add input:focus{outline:0;border-color:var(--accent-dim)}
+  .voice-mem-sum{margin-top:4px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  @media (max-width:1050px){#voiceStudio .moss-wrap{grid-template-columns:1fr}}
   .moss-head{display:flex;align-items:center;gap:10px;justify-content:space-between}
   .moss-head b{font-size:16px}
   .moss-head .hint{display:block}
-  .moss-warn{font-size:12px;line-height:1.5;color:#e8d9a8;background:#211d10;border:1px solid #4a3f1c;border-radius:9px;padding:8px 10px}
   .moss-card .lbl{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .moss-row{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-top:5px}
   .moss-row b{color:#dfe3e4;font-weight:600}
@@ -553,11 +579,14 @@
   .moss-opts select{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px}
   .moss-refrow{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
   .moss-actions{display:flex;align-items:center;gap:9px;margin-top:9px;flex-wrap:wrap}
-  #mossPlayerWrap, #sePlayerWrap, #ttsstPlayerWrap{display:flex;align-items:center;gap:8px;margin-top:10px}
-  #mossPlayerWrap[hidden], #sePlayerWrap[hidden], #ttsstPlayerWrap[hidden]{display:none}
-  #mossPlayerWrap a.mini, #sePlayerWrap a.mini, #ttsstPlayerWrap a.mini{text-decoration:none}
-  #mossPlayer, #sePlayer, #ttsstPlayer{height:36px;flex:1;max-width:520px}
+  #ttsstPlayerWrap{display:flex;align-items:center;gap:8px;margin-top:10px}
+  #ttsstPlayerWrap[hidden]{display:none}
+  #ttsstPlayerWrap a.mini{text-decoration:none}
+  #ttsstPlayer{height:36px;flex:1;max-width:520px}
   #stopAllBtn{width:100%;background:#3a1a1a !important;border-color:#7a3a3a !important;color:#ffd7d7 !important}
+  #unloadAllBtn{width:100%;margin-top:5px}
+  #backupSel{width:100%;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:4px 6px;min-width:0}
+  #backupHint{word-break:break-word}
   #sideSilence{width:100%;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:4px 6px;margin-top:3px}
   #sideThresh{width:100%;accent-color:var(--accent);margin:4px 0 2px;cursor:pointer}
   #sideSilenceVal{font-size:11px;color:#dfe3e4;font-weight:600}
@@ -571,18 +600,14 @@
   .moss-opts label[hidden]{display:none}
   .moss-opts input{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px;width:100%}
   #ttsstRefBox[hidden], #ttsstZonosBox[hidden], #ttsstSetup[hidden]{display:none}
-  .moss-rec{background:#3a1a1a !important;border-color:#7a3a3a !important;color:#ffd7d7 !important}
-  .moss-hist{display:flex;align-items:center;gap:7px;padding:6px 0;border-top:1px solid var(--line)}
-  .moss-hist:first-child{border-top:0}
-  .moss-hist-txt{flex:1;min-width:0;display:flex;flex-direction:column}
-  .moss-hist-txt b{font-weight:500;font-size:12px;color:#dfe3e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .moss-hist-txt span{font-size:10.5px;color:var(--dim)}
-  .moss-hist a.mini{text-decoration:none}
   .moss-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .voice-pick{align-items:center;gap:8px;flex-wrap:wrap}
   .voice-sel{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:4px 6px;max-width:260px}
-  #seTr[aria-pressed="true"]{background:#173a2c;border-color:#2f7a58;color:#d9ffe9}
   .voice-level{height:6px;border-radius:99px;background:#0e1011;border:1px solid var(--line);overflow:hidden;flex:1;min-width:80px}
+  .voice-auto{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);cursor:pointer;user-select:none}
+  #voiceMic{background:#1b1e1f;border-color:var(--line2);color:#8a9294;opacity:.72}
+  #voiceMic:hover{border-color:#3b4143}
+  #voiceMic.rec{background:linear-gradient(150deg,#1d6f4c,#14503a);border-color:#2c8159;color:#eafff4;opacity:1}
   .voice-level i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s linear}
   .voice-log{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:2px}
   .voice-msg{font-size:13px;line-height:1.5;padding:8px 10px;border-radius:10px;max-width:86%;white-space:pre-wrap;word-break:break-word}
@@ -620,6 +645,8 @@
     <button class="newbtn" id="newChat"><span data-i18n="new_chat">+ New chat</span><kbd>Ctrl K</kbd></button>
     <div class="side-label" data-i18n="conversations">Conversations</div>
     <div class="chats" id="chats"><div class="none" data-i18n="no_chats">No conversations</div></div>
+    <button class="mini side-backup" id="sideBackupBtn" data-i18n-title="backup_open_tip" title="Open the backups folder">📂 <span data-i18n="backup_open">Folder</span></button>
+    <div class="side-split" id="sideSplit" role="separator" aria-orientation="horizontal" data-i18n-title="side_split_tip" title="Drag up or down to resize the list. Double-click to reset."></div>
     <div class="side-foot">
       <div class="side-card" id="llmCard">
         <div class="lbl" data-i18n="model">Model</div>
@@ -627,6 +654,7 @@
       </div>
       <div class="side-card" id="sideCtl">
         <button class="mini" id="stopAllBtn" data-i18n-title="stop_all_tip" title="Stop everything running">■ <span data-i18n="stop_all">Stop all</span></button>
+        <button class="mini" id="unloadAllBtn" data-i18n-title="unload_all_tip" title="Unload every model and free RAM and VRAM">⏏ <span data-i18n="unload_all">Unload all</span></button>
         <div class="lbl" style="margin-top:8px" data-i18n="silence">Stop on silence</div>
         <select id="sideSilence" data-i18n-title="silence_desc" title="Dictation stops by itself after this time without speech. 0 = off.">
           <option value="0" data-i18n="silence_off">Off</option>
@@ -638,6 +666,18 @@
         <input type="range" id="sideThresh" min="-60" max="-10" step="1" value="-34" data-i18n-title="side_thresh_tip" title="Level below this value counts as silence (decibels)">
         <div class="sil-meter" id="sideMeter" data-i18n-title="side_meter_tip" title="Microphone level"><i></i><b id="sideMeterMark"></b></div>
         <div class="sil-meta"><span>-60 dB</span><span id="sideMeterVal">-60 dB</span><span>0 dB</span></div>
+      </div>
+      <div class="side-card" id="backupCard">
+        <div class="lbl"><span data-i18n="backup_label">Backups</span><b id="backupWhen">—</b></div>
+        <div class="wsrow">
+          <button class="mini pri" id="backupBtn" style="flex:1" data-i18n="backup_now">Save now</button>
+          <button class="mini" id="backupOpen" data-i18n="backup_open">Folder</button>
+        </div>
+        <div class="wsrow" style="margin-top:5px">
+          <select id="backupSel" data-i18n-title="backup_restore_tip" title="Backups, newest first"></select>
+          <button class="mini" id="backupRestore" data-i18n="backup_restore">Restore</button>
+        </div>
+        <div class="hint" id="backupHint" style="margin-top:5px;line-height:1.45"></div>
       </div>
       <div class="side-card" id="wsCard">
         <div class="lbl" data-i18n="workspace">Working folder</div>
@@ -665,6 +705,20 @@
         </div>
         <div class="hint" id="modelNoEngine" hidden style="margin-top:6px;color:var(--warn)"></div>
       </div>
+      <div class="side-card" id="promptCard">
+        <div class="lbl" data-i18n="sysprompt_label">AI role (system prompt)</div>
+        <textarea id="sidePrompt" rows="4" spellcheck="true" data-i18n-placeholder="sysprompt_ph"
+          placeholder="E.g.: You are a patient teacher. You explain step by step with simple examples…"></textarea>
+        <div class="wsrow" style="margin-top:6px">
+          <select id="sidePromptMode" data-i18n-title="sysprompt_desc" title="Describe the role, tone or personality of your AI">
+            <option value="add" data-i18n="sysprompt_add">Add to the role</option>
+            <option value="replace" data-i18n="sysprompt_replace">Replace the role</option>
+          </select>
+          <button class="mini pri" id="sidePromptSave" data-i18n="save">Save</button>
+          <button class="mini" id="sidePromptClear" data-i18n="sysprompt_clear">Clear</button>
+        </div>
+        <div class="hint" id="sidePromptHint"></div>
+      </div>
       <div class="side-card" id="voiceCard">
         <button class="mini" id="voiceToggle" style="width:100%;margin-bottom:7px"
           aria-pressed="false" data-i18n-title="tts_toggle_off">🔇 Activer la voix</button>
@@ -685,6 +739,7 @@
             <span class="hint" id="sideVoicePocketRefName"></span>
             <button class="mini" id="sideVoicePocketRefClear" data-i18n-title="delete" hidden>×</button>
           </div>
+          <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
         </div>
         <div id="sideVoiceZonosRefBox" hidden>
           <div class="lbl" data-i18n="voice_zonos_ref_label">Reference voice (cloning, optional)</div>
@@ -694,6 +749,7 @@
             <span class="hint" id="sideVoiceZonosRefName"></span>
             <button class="mini" id="sideVoiceZonosRefClear" data-i18n-title="delete" hidden>×</button>
           </div>
+          <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
         </div>
         <div class="wsrow" id="voiceBtns">
           <button class="mini pri" id="voiceLoad" data-i18n="load">Load</button>
@@ -729,7 +785,6 @@
         <button id="modeChat" class="on" data-i18n="chat">Chat</button>
         <button id="modeCode" data-i18n="code">Code</button>
         <button id="modeVoice" data-i18n="voice_tab">Discussion</button>
-        <button id="modeMoss" data-i18n="moss_tab">MOSS-TTS</button>
         <button id="modeTts" data-i18n="ttsst_tab">TTS Studio</button>
       </div>
       <span class="pill" id="llmPill"><i class="dot"></i><span id="llmText">—</span></span>
@@ -782,164 +837,6 @@
       <div class="footnote"><span data-i18n="footnote">Models and data stay on this computer. The agent only reads and writes inside the open folder.</span>
         · <a href="https://paypal.me/NicolasDEROUSSEAUX" target="_blank" rel="noopener" id="donateLink" class="donate" data-i18n="buy_coffee">☕ Buy me a coffee</a></div>
     </div>
-    <section class="moss" id="mossStudio" hidden>
-      <div class="moss-wrap">
-        <div class="moss-head">
-          <div>
-            <b data-i18n="moss_title">MOSS-TTS Studio</b>
-            <span class="hint" data-i18n="moss_sub">Speech, voice cloning and sound, separate from the chat.</span>
-          </div>
-          <span class="pill" id="mossPill"><i class="dot"></i><span id="mossPillText">—</span></span>
-        </div>
-        <div class="moss-warn" data-i18n="moss_exclusive">Exclusive space: entering this tab stops the chat model, the chat voice and dictation. GPU memory is kept for MOSS-TTS. Leaving the tab unloads MOSS-TTS; the chat model stays unloaded until you load it again.</div>
-        <div class="side-card moss-card" id="mossSetup">
-          <div class="lbl"><span data-i18n="moss_setup">Setup</span></div>
-          <div class="moss-row"><span data-i18n="moss_runtime_label">Engine (Python, PyTorch, ~4 GB)</span><b id="mossRtState">—</b></div>
-          <div class="moss-bar"><i id="mossRtBar"></i></div>
-          <div class="moss-row"><span data-i18n="moss_model_label">Model MOSS-TTS Local Transformer v1.5 (4B, stereo 48 kHz) + audio codec (~17.6 GB)</span><b id="mossMdState">—</b></div>
-          <div class="moss-bar"><i id="mossMdBar"></i></div>
-          <div class="hint" id="mossProgressText" style="margin-top:2px"></div>
-          <div class="wsrow" style="margin-top:8px">
-            <button class="mini" id="mossInstRt" data-i18n="moss_install_rt">Install the engine</button>
-            <button class="mini" id="mossDlModel" data-i18n="moss_download_model">Download the model</button>
-          </div>
-          <div class="wsrow" id="mossLoadRow" style="margin-top:6px">
-            <button class="mini pri" id="mossLoad" data-i18n="load">Load</button>
-            <button class="mini" id="mossUnload" data-i18n="unload_voice">Unload</button>
-          </div>
-        </div>
-        <div class="side-card moss-card">
-          <div class="lbl"><span data-i18n="moss_text">Text to speech</span>
-            <button class="cbtn" id="mossMic" data-i18n-title="moss_mic_tip" title="Dictate: record your voice and transcribe it">🎙</button></div>
-          <div class="hint" id="mossDictHint" style="margin:-2px 0 6px"></div>
-          <textarea id="mossText" rows="5" maxlength="5000" data-i18n-placeholder="moss_text_ph" placeholder="Type the text to read aloud…"></textarea>
-          <div class="moss-opts">
-            <label><span data-i18n="moss_lang">Language</span>
-              <select id="mossLang">
-                <option value="" data-i18n="moss_lang_auto">Auto</option>
-                <option value="zh">中文</option><option value="yue">粵語</option><option value="en">English</option>
-                <option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option>
-                <option value="it">Italiano</option><option value="pt">Português</option><option value="nl">Nederlands</option>
-                <option value="ru">Русский</option><option value="pl">Polski</option><option value="cs">Čeština</option>
-                <option value="da">Dansk</option><option value="sv">Svenska</option><option value="fi">Suomi</option>
-                <option value="hu">Magyar</option><option value="el">Ελληνικά</option><option value="ro">Română</option>
-                <option value="ar">العربية</option><option value="he">עברית</option><option value="fa">فارسی</option>
-                <option value="hi">हिन्दी</option><option value="th">ไทย</option><option value="vi">Tiếng Việt</option>
-                <option value="ko">한국어</option><option value="ja">日本語</option><option value="ms">Bahasa Melayu</option>
-                <option value="tl">Tagalog</option><option value="sw">Kiswahili</option><option value="tr">Türkçe</option>
-                <option value="mk">Македонски</option>
-              </select></label>
-            <label><span data-i18n="moss_duration">Duration</span>
-              <select id="mossTok">
-                <option value="" data-i18n="moss_duration_auto">Auto</option>
-                <option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option>
-                <option value="30">30 s</option><option value="60">60 s</option>
-              </select></label>
-          </div>
-          <div class="moss-opts"><label><span data-i18n="moss_pause">Pauses</span></label></div>
-          <div class="moss-refrow">
-            <button class="mini" data-moss-ins="[pause 0.5s]">+ 0.5 s</button>
-            <button class="mini" data-moss-ins="[pause 1s]">+ 1 s</button>
-            <button class="mini" data-moss-ins="[pause 2s]">+ 2 s</button>
-            <button class="mini" data-moss-ins="[pause 3s]">+ 3 s</button>
-            <span class="hint" data-i18n="moss_pause_hint">Inserts [pause Xs] at the cursor in the text.</span>
-          </div>
-          <div class="moss-opts">
-            <label><span data-i18n="moss_ref">Reference voice (cloning, optional)</span></label>
-          </div>
-          <div class="moss-refrow">
-            <input type="file" id="mossRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-            <button class="mini" id="mossRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
-            <span class="hint" id="mossRefName"></span>
-            <button class="mini" id="mossRefClear" hidden>×</button>
-          </div>
-          <div class="moss-actions">
-            <button class="mini pri" id="mossSpeak" data-i18n="moss_speak">Generate</button>
-            <span class="hint" id="mossSpeakHint"></span>
-          </div>
-          <div id="mossPlayerWrap" hidden>
-            <audio id="mossPlayer" controls></audio>
-            <a class="mini" id="mossDownload" download data-i18n="moss_export">Save</a>
-          </div>
-        </div>
-        <div class="side-card moss-card" id="dlgCard">
-          <div class="lbl"><span data-i18n="dlg_title">Dialogue (two voices)</span></div>
-          <div class="hint" style="line-height:1.5;margin-bottom:6px" data-i18n="dlg_hint">One line per reply, starting with A: or B:. Each voice is cloned from its reference audio. Language: the one chosen in the text-to-speech card above.</div>
-          <textarea id="dlgText" rows="6" maxlength="5000" data-i18n-placeholder="dlg_ph" placeholder="A: Hello!&#10;B: Hi, how are you?"></textarea>
-          <div class="moss-refrow">
-            <input type="file" id="dlgRefAFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-            <button class="mini" id="dlgRefAPick" data-i18n="dlg_ref_a">Voice A (reference audio)</button>
-            <span class="hint" id="dlgRefAName"></span>
-            <button class="mini" id="dlgRefAClear" hidden>×</button>
-          </div>
-          <div class="moss-refrow">
-            <input type="file" id="dlgRefBFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-            <button class="mini" id="dlgRefBPick" data-i18n="dlg_ref_b">Voice B (reference audio)</button>
-            <span class="hint" id="dlgRefBName"></span>
-            <button class="mini" id="dlgRefBClear" hidden>×</button>
-          </div>
-          <div class="moss-actions">
-            <button class="mini pri" id="dlgGo" data-i18n="dlg_go">Generate dialogue</button>
-            <span class="hint" id="dlgHint"></span>
-          </div>
-          <div id="dlgPlayerWrap" hidden>
-            <audio id="dlgPlayer" controls></audio>
-            <a class="mini" id="dlgDownload" download data-i18n="moss_export">Save</a>
-          </div>
-        </div>
-        <div class="side-card moss-card" id="seCard">
-          <div class="lbl"><span data-i18n="se_title">Sound effects</span>
-            <span class="pill" id="sePill"><i class="dot"></i><span id="sePillText">—</span></span></div>
-          <div class="moss-row"><span data-i18n="se_runtime_label">Sound-effects engine (Python, PyTorch, diffusers, ~6 GB)</span><b id="seRtState">—</b></div>
-          <div class="moss-bar"><i id="seRtBar"></i></div>
-          <div class="moss-row"><span data-i18n="se_model_label">Model MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz, 30 s max, ~11.2 GB)</span><b id="seMdState">—</b></div>
-          <div class="moss-bar"><i id="seMdBar"></i></div>
-          <div class="hint" id="seProgressText" style="margin-top:2px"></div>
-          <div class="wsrow" style="margin-top:8px">
-            <button class="mini" id="seInstRt" data-i18n="se_install_rt">Install the engine</button>
-            <button class="mini" id="seDlModel" data-i18n="se_download_model">Download the model</button>
-          </div>
-          <div class="wsrow" style="margin-top:6px">
-            <button class="mini pri" id="seLoad" data-i18n="load">Load</button>
-            <button class="mini" id="seUnload" data-i18n="unload_voice">Unload</button>
-          </div>
-          <div class="lbl" style="margin-top:10px"><span data-i18n="se_prompt">Sound description</span>
-            <span class="moss-tools">
-              <button class="mini" id="seMic" type="button" data-i18n-title="se_mic_tip" title="Transcribe your voice into the description">🎙 <span data-i18n="se_mic">Dictate</span></button>
-              <button class="mini" id="seTr" type="button" aria-pressed="false" data-i18n-title="se_tr_tip" title="Translate dictation from French to English: off (click to turn on)">FR → EN</button>
-            </span>
-          </div>
-          <textarea id="seText" rows="3" maxlength="500" data-i18n-placeholder="se_prompt_ph" placeholder="Describe the sound effect in English or Chinese (e.g. heavy rain on a tin roof)…"></textarea>
-          <div class="hint" style="line-height:1.5;margin-top:4px" data-i18n="se_tr_hint">The model understands English or Chinese only. Turn on FR → EN to dictate in French: the description is translated automatically.</div>
-          <div class="moss-opts">
-            <label><span data-i18n="se_duration">Duration</span>
-              <select id="seSeconds">
-                <option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option>
-                <option value="5">5 s</option><option value="10" selected>10 s</option>
-                <option value="15">15 s</option><option value="20">20 s</option><option value="30">30 s</option>
-              </select></label>
-            <label><span data-i18n="se_steps">Steps</span>
-              <select id="seSteps">
-                <option value="25">25</option><option value="50" selected>50</option>
-                <option value="100">100</option><option value="150">150</option>
-              </select></label>
-          </div>
-          <div class="moss-actions">
-            <button class="mini pri" id="seGen" data-i18n="se_generate">Generate sound effect</button>
-            <span class="hint" id="seHint"></span>
-          </div>
-          <div id="sePlayerWrap" hidden>
-            <audio id="sePlayer" controls></audio>
-            <a class="mini" id="seDownload" download data-i18n="moss_export">Save</a>
-          </div>
-        </div>
-        <div class="side-card moss-card">
-          <div class="lbl"><span data-i18n="moss_history">History</span>
-            <button class="mini" id="mossHistClear" data-i18n="moss_clear">Clear</button></div>
-          <div id="mossHistory"><div class="hint" data-i18n="moss_history_empty">No audio yet.</div></div>
-        </div>
-      </div>
-    </section>
     <section class="moss" id="ttsStudio" hidden>
       <div class="moss-wrap">
         <div class="moss-head">
@@ -997,6 +894,7 @@
               <span class="hint" id="ttsstRefName"></span>
               <button class="mini" id="ttsstRefClear" data-i18n-title="delete" hidden>×</button>
             </div>
+            <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
             <div class="hint" id="ttsstRefHint" style="margin-top:2px;line-height:1.5"></div>
           </div>
           <div id="ttsstZonosBox">
@@ -1032,8 +930,11 @@
             <b data-i18n="voice_title">Voice conversation</b>
             <span class="hint" data-i18n="voice_sub">Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.</span>
           </div>
-          <span class="pill" id="voicePill"><i class="dot"></i><span id="voicePillText" data-i18n="voice_idle">Stopped</span></span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="pill" id="voicePill"><i class="dot"></i><span id="voicePillText" data-i18n="voice_idle">Stopped</span></span>
+          </div>
         </div>
+        <div class="voice-main">
         <div class="side-card moss-card">
           <div class="moss-row voice-pick"><span data-i18n="voice_ears">Ears · dictation</span>
             <span class="moss-tools"><select id="voiceSttModel" class="voice-sel" data-i18n-title="whisper_model" title="Dictation model"></select><b id="voiceStt">—</b></span></div>
@@ -1041,30 +942,12 @@
             <span class="moss-tools"><select id="voiceModel" class="voice-sel" data-i18n-title="model_select_tip" title="Local model in use"></select><b id="voiceBrain">—</b></span></div>
           <div class="moss-row voice-pick"><span data-i18n="voice_engine">Voice · engine</span>
             <span class="moss-tools"><select id="voiceTtsEngine" class="voice-sel">
-              <option value="magpie">MagpieTTS (GPU)</option>
-              <option value="nano">MOSS-TTS-Nano (CPU)</option>
-              <option value="pocket" data-i18n="tts_engine_pocket_s">Pocket TTS (clone)</option>
               <option value="zonos3" data-i18n="tts_engine_zonos3_s">ZONOS3-Mini (clone)</option>
+              <option value="magpie">MagpieTTS (GPU)</option>
+              <option value="pocket" data-i18n="tts_engine_pocket_s">Pocket TTS (clone)</option>
             </select></span></div>
           <div class="moss-row voice-pick"><span data-i18n="voice_voice">Voice</span>
             <span class="moss-tools"><select id="voiceVoice" class="voice-sel" data-i18n-title="tts_magpie_voice" title="Voice"></select><b id="voiceTts">—</b></span></div>
-          <div id="voiceNanoBox" hidden>
-            <div class="moss-row"><span data-i18n="voice_nano_label">MOSS-TTS-Nano (ONNX, CPU): engine (~1 GB) + model (0.76 GB)</span><b id="voiceNanoState">—</b></div>
-            <div class="moss-bar"><i id="voiceNanoBar"></i></div>
-            <div class="wsrow" style="margin-top:6px">
-              <button class="mini" id="voiceNanoInst" data-i18n="moss_install_rt">Install the engine</button>
-              <button class="mini" id="voiceNanoDl" data-i18n="moss_download_model">Download the model</button>
-            </div>
-            <div class="hint" id="voiceNanoHint" style="margin-top:4px;line-height:1.5"></div>
-            <div class="lbl" style="margin-top:6px"><span data-i18n="moss_ref">Reference voice (cloning, optional)</span></div>
-            <div class="moss-refrow">
-              <input type="file" id="voiceNanoRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-              <button class="mini" id="voiceNanoRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
-              <span class="hint" id="voiceNanoRefName"></span>
-              <button class="mini" id="voiceNanoRefClear" data-i18n-title="delete" hidden>×</button>
-            </div>
-            <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_nano_ref_hint">Choose a short audio in French: Nano clones that voice instead of the selected voice.</div>
-          </div>
           <div id="voicePocketBox" hidden>
             <div class="moss-row"><span data-i18n="voice_pocket_label">Pocket TTS (voice cloning): engine + models (about 1.6 GB)</span><b id="voicePocketState">—</b></div>
             <div class="moss-bar"><i id="voicePocketBar"></i></div>
@@ -1080,6 +963,7 @@
               <span class="hint" id="voicePocketRefName"></span>
               <button class="mini" id="voicePocketRefClear" data-i18n-title="delete" hidden>×</button>
             </div>
+            <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
             <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_pocket_ref_hint">Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.</div>
           </div>
           <div id="voiceZonosBox" hidden>
@@ -1097,11 +981,15 @@
               <span class="hint" id="voiceZonosRefName"></span>
               <button class="mini" id="voiceZonosRefClear" data-i18n-title="delete" hidden>×</button>
             </div>
+            <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
             <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_zonos_ref_hint">Optional: choose a short audio to clone that voice instead of the voice selected above.</div>
           </div>
           <div class="moss-actions">
-            <button class="mini pri" id="voiceOn" data-i18n="voice_start">Start conversation</button>
+            <button class="mini" id="voiceMic" aria-pressed="false" data-i18n-title="voice_mic_off_tip" title="Microphone">🎤</button>
+            <label class="voice-auto" data-i18n-title="voice_auto_tip" title="Automatic"><input type="checkbox" id="voiceAuto" checked> <span data-i18n="voice_auto">Automatic</span></label>
             <button class="mini" id="voiceHalt" data-i18n="voice_stop_speech" disabled>Stop reading</button>
+            <button class="mini" id="voiceStopGen" data-i18n="voice_stop_gen" disabled>Stop generation</button>
+            <button class="mini" id="voiceResumeGen" data-i18n="voice_resume_gen" disabled>Resume</button>
             <div class="voice-level" id="voiceLevel" data-i18n-title="voice_sens" title="Microphone sensitivity"><i></i></div>
           </div>
           <div class="moss-opts">
@@ -1121,6 +1009,23 @@
           </div>
           <div class="voice-log" id="voiceLog"><div class="hint" data-i18n="voice_empty">No message yet.</div></div>
         </div>
+        </div>
+        <aside class="voice-side">
+          <div class="side-card moss-card" id="voiceMemCard">
+            <div class="moss-actions" style="margin-top:0;margin-bottom:4px">
+              <b data-i18n="voice_mem">Memory</b>
+              <button class="mini" id="voiceMemClear" data-i18n="voice_clear">Clear</button>
+            </div>
+            <div class="hint" data-i18n="voice_mem_hint" style="line-height:1.5">What the assistant keeps in mind about you between voice conversations. It updates by itself after each exchange.</div>
+            <div class="voice-mem-list" id="voiceMemFacts"></div>
+            <div class="voice-mem-add">
+              <input type="text" id="voiceMemInput" maxlength="240" data-i18n-placeholder="voice_mem_ph" placeholder="Add a fact…">
+              <button class="mini" id="voiceMemAdd" data-i18n="voice_mem_add">Add</button>
+            </div>
+            <div class="lbl" style="margin-top:12px"><span data-i18n="voice_mem_summary">Recent context</span></div>
+            <div class="voice-mem-sum" id="voiceMemSummary"></div>
+          </div>
+        </aside>
       </div>
     </section>
     <section class="term" id="term">
@@ -1360,6 +1265,7 @@
             <span class="hint" id="ttsPocketRefName"></span>
             <button class="mini" id="ttsPocketRefClear" data-i18n-title="delete" hidden>×</button>
           </div>
+          <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
           <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_pocket_ref_hint">Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.</div>
         </div>
         <div id="ttsZonosBox" hidden>
@@ -1371,6 +1277,7 @@
             <span class="hint" id="ttsZonosRefName"></span>
             <button class="mini" id="ttsZonosRefClear" data-i18n-title="delete" hidden>×</button>
           </div>
+          <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
           <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_zonos_ref_hint">Optional: choose a short audio to clone that voice instead of the voice selected above.</div>
         </div>
         <div class="srow">
@@ -1733,7 +1640,7 @@ const I18N = {
     follow: "↓ Follow the answer", follow_tip: "Go back to the bottom and follow the text as it is written",
     input_ph_chat: "Ask your question…",
     input_ph_code: "What should I do in the folder? (e.g. summarize the .txt files, create a note…)",
-    mic_tip: "Dictate (local Parakeet)", moss_mic_tip: "Dictate: record your voice and transcribe it",
+    mic_tip: "Dictate (local Parakeet)",
     dict_recording: "Recording… speak now.", dict_transcribing: "Transcribing…", dict_done: "Transcription ready.",
     attach_tip: "Attach a document or image",
     web_tip: "Search the web before answering (Chat) or let the agent search the web (Code)", web: "Web", send_hint: "Enter to send",
@@ -1846,7 +1753,8 @@ const I18N = {
     chip_code_1: "Summarize the files in this folder", chip_code_2: "Create a README for this project",
     chip_code_3: "Find the TODOs and list them", chip_chat_1: "Explain what you can do",
     chip_chat_2: "Compare two technical approaches", chip_chat_3: "Summarize the latest AI news",
-    regenerate: "Regenerate", copy: "Copy", copied: "Copied", remove: "Remove", delete: "Delete",
+    regenerate: "Regenerate", replay: "Read aloud", replay_tip: "Read this answer aloud with the voice",
+    copy: "Copy", copied: "Copied", remove: "Remove", delete: "Delete",
     just_now: "just now", unit_min: "min", unit_h: "h", unit_day: "d", kb: "KB", mb: "MB",
     read_error: "cannot read file", pasted_image: "pasted-image-", unnamed_file: "unnamed-file.txt",
     unsupported_format: "Unsupported format: {name}",
@@ -1989,6 +1897,7 @@ const I18N = {
     sysprompt_ph: "E.g.: You are a patient teacher. You explain step by step with simple examples…",
     sysprompt_clear: "Clear", sysprompt_default: "Back to default profile",
     sysprompt_saved: "Default profile restored", sysprompt_count: "{n} characters",
+    sideprompt_saved: "Role saved", sideprompt_cleared: "Role cleared",
     sysprompt_replace_warn: "Replace mode: your text becomes the whole system message. The built-in rules (sources, markdown) are no longer sent.",
     sysprompt_hint: "Saved in studio\\data\\settings.json (key system_prompt). Takes effect at the next answer, no model reload. In Code mode, your text only sets the tone of the final answer: the agent keeps its JSON actions.",
     sp_preset_teacher: "Patient teacher", sp_preset_engineer: "Senior engineer",
@@ -2072,47 +1981,14 @@ const I18N = {
     hint_moyen: "a 4–8 GB model (Q4) is recommended",
     hint_leger: "a 3–4 GB model (Q4) at most",
     hint_cpu: "a small 1–3 GB model (Q4)",
-    moss_tab: "MOSS-TTS", moss_title: "MOSS-TTS Studio",
-    moss_sub: "Speech, voice cloning and sound, separate from the chat.",
-    moss_exclusive: "Exclusive space: entering this tab stops the chat model, the chat voice and dictation. GPU memory is kept for MOSS-TTS. Leaving the tab unloads MOSS-TTS; the chat model stays unloaded until you load it again.",
-    moss_setup: "Setup", moss_runtime_label: "Engine (Python, PyTorch, ~4 GB)",
-    moss_model_label: "Model MOSS-TTS Local Transformer v1.5 (4B, stereo 48 kHz) + audio codec (~17.6 GB)",
     moss_install_rt: "Install the engine", moss_download_model: "Download the model",
-    moss_installed: "Ready", moss_missing: "Not installed",
-    moss_progress_runtime: "Installation: {detail}", moss_progress_model: "Download: {pct}% · {file}",
-    moss_done: "Done.", moss_error: "MOSS-TTS error: {msg}",
-    moss_stopped: "Unloaded", moss_loading: "Loading…", moss_loaded: "Loaded", moss_error_pill: "Error",
-    moss_text: "Text to speech", moss_text_ph: "Type the text to read aloud…",
-    moss_lang: "Language", moss_lang_auto: "Auto", moss_quality: "Quality",
-    moss_duration: "Duration", moss_duration_auto: "Auto", moss_pause: "Pauses",
-    moss_pause_hint: "Inserts [pause Xs] at the cursor in the text.",
-    moss_ref: "Reference voice (cloning, optional)", moss_ref_pick: "Choose an audio file",
+    moss_progress_runtime: "Installation: {detail}",
+moss_ref_pick: "Choose an audio file",
     moss_ref_ok: "Reference voice: {name}", moss_ref_too_big: "Audio file too large (25 MB max).",
     moss_ref_error: "Cannot read this audio file.",
-    moss_speak: "Generate", moss_speaking: "Generating the voice… this can take a minute.",
-    moss_export: "Save", moss_history: "History", moss_history_empty: "No audio yet.",
-    moss_clear: "Clear", moss_clone_tag: "cloned voice",
-    moss_done_toast: "Audio ready ({s} s)", moss_no_text: "Type a text first.",
-    moss_stopping_models: "Stopping DebridAI models to free the GPU…",
-    se_title: "Sound effects", se_tag: "sound effect",
-    se_runtime_label: "Sound-effects engine (Python, PyTorch, diffusers, ~6 GB)",
-    se_model_label: "Model MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz, 30 s max, ~11.2 GB)",
-    se_install_rt: "Install the engine", se_download_model: "Download the model",
-    se_prompt: "Sound description",
-    se_prompt_ph: "Describe the sound effect in English or Chinese (e.g. heavy rain on a tin roof)…",
-    se_mic: "Dictate", se_mic_stop: "Stop", se_mic_tip: "Transcribe your voice into the description",
-    se_mic_busy: "Transcribing…", se_mic_error: "Dictation failed: {msg}",
-    se_translating: "Translating to English…", se_translate_empty: "The translation returned no text.",
-    se_tr_tip: "Translate dictation from French to English: off (click to turn on)",
-    se_tr_on_tip: "Translate dictation from French to English: on (click to turn off)",
-    se_tr_on: "Automatic translation French → English: on", se_tr_off: "Automatic translation French → English: off",
-    se_tr_hint: "The model understands English or Chinese only. Turn on FR → EN to dictate in French: the description is translated automatically.",
-    se_duration: "Duration", se_steps: "Steps",
-    se_generate: "Generate sound effect",
-    se_generating: "Generating the sound effect… this can take a few minutes.",
-    se_error: "Sound-effect error: {msg}",
+    ref_trim: "Remove silences", ref_trim_ok: "Reference voice: {name} (silences removed: {before} s → {after} s)",
     voice_tab: "Discussion", voice_title: "Voice conversation",
-    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", silence_off: "Off", side_meter_tip: "Microphone level", side_thresh: "Silence threshold", side_thresh_tip: "Level below this value counts as silence (decibels)", tts_zonos_t: "Natural voice - ZONOS3-Mini", tts_zonos_d: "Natural voice with 27 built-in voices and voice cloning. Needs an NVIDIA graphics card (8 GB+ VRAM).", tts_zonos_meta: "NVIDIA GPU detected: {vram} GB VRAM.", tts_zonos_no_gpu: "Needs an NVIDIA graphics card: not available on this PC.",
+    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", unload_all: "Unload all", unload_all_tip: "Unload every model (chat, voice, dictation) and free RAM and VRAM", unload_all_done: "All models unloaded: memory freed.", unload_all_error: "Unload failed: {msg}", silence_off: "Off", side_meter_tip: "Microphone level", side_thresh: "Silence threshold", side_thresh_tip: "Level below this value counts as silence (decibels)", tts_zonos_t: "Natural voice - ZONOS3-Mini", tts_zonos_d: "Natural voice with 27 built-in voices and voice cloning. Needs an NVIDIA graphics card (8 GB+ VRAM).", tts_zonos_meta: "NVIDIA GPU detected: {vram} GB VRAM.", tts_zonos_no_gpu: "Needs an NVIDIA graphics card: not available on this PC.",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Speech studio with ZONOS3-Mini, MagpieTTS and Pocket TTS, separate from the chat.",
     ttsst_engine: "Engine",
@@ -2142,18 +2018,22 @@ const I18N = {
     voice_idle: "Stopped", voice_listening: "Listening…", voice_recording: "Recording…",
     voice_transcribing: "Transcribing…", voice_thinking: "Thinking…", voice_speaking: "Speaking…",
     voice_session: "Conversation", voice_clear: "Clear", voice_empty: "No message yet.",
+    voice_mem: "Memory", voice_mem_hint: "What the assistant keeps in mind about you between voice conversations. It updates by itself after each exchange.", voice_mem_empty: "No fact yet.", voice_mem_add: "Add", voice_mem_ph: "Add a fact…", voice_mem_summary: "Recent context", voice_mem_sum_empty: "No summary yet.",     voice_mem_clear_q: "Clear all memory (facts and summary)?",
+    backup_label: "Backups", backup_now: "Save now", backup_open: "Folder", backup_restore: "Restore", backup_none: "None", backup_restore_tip: "Backups, newest first", backup_done: "Backup saved.", backup_error: "Backup failed: {msg}", backup_restored: "Restored {chats} conversation(s).", backup_restore_q: "Restore this backup? Chats with the same name are overwritten.", backup_hint: "One automatic backup per day. Last 10 kept.", backup_open_tip: "Open the backups folder", side_split_tip: "Drag up or down to resize the conversation list. Double-click to reset.",
     voice_interrupted: "Answer interrupted.",
     voice_sens: "Microphone sensitivity", voice_sens_low: "Low (noisy room)", voice_sens_med: "Medium", voice_sens_high: "High (quiet room)",
-    voice_hint: "Speak normally. Two seconds of silence ends your turn and sends the message. If you speak while the answer is written or read, it stops and your new words are recorded.",
+    voice_hint: "Speak normally. A short silence ends your turn and sends the message (about 1.3 s after a clear phrase, 2 s if you hesitate). If you speak while the answer is written or read, it stops and your new words are recorded. If nothing is said, the answer resumes after two seconds.",
     voice_mic_error: "Microphone unavailable: {msg}",
     voice_stt_missing: "Parakeet dictation is not installed: open Settings > Dictation and download the model.",
     voice_stt_error: "Transcription failed: {msg}",
     voice_brain_error: "Chat model error: {msg}", voice_brain_wait: "Loading the chat model…", voice_brain_timeout: "The chat model did not load in time.",
     voice_no_model: "No chat model selected.", voice_tts_error: "Voice error: {msg}",
     voice_engine: "Voice · engine", voice_stop_speech: "Stop reading",
-    voice_nano_ref_hint: "Choose a short audio in French: Nano clones that voice instead of the selected voice.",
-    voice_nano_hint: "Runs on the processor: keeps the graphics card free for the chat model.",
-    voice_nano_missing: "MOSS-TTS-Nano is not installed yet: install the engine and the model above.",
+    voice_auto: "Automatic", voice_mic_off_tip: "Microphone off — click to turn on", voice_mic_on_tip: "Microphone on — click to turn off",
+    voice_auto_tip: "Checked: the system listens and sends your message by itself. Unchecked: manual, the microphone button starts each recording.",
+    voice_stop_gen: "Stop generation", voice_resume_gen: "Resume",
+    voice_back: "← Back to chat", voice_mode_tip: "Voice conversation mode: talk to the assistant with the microphone and hear the answers",
+    voice_read_stopped: "Reading stopped, the answer continues.", voice_gen_stopped: "Text generation stopped.",
     tts_engine_pocket_s: "Pocket TTS (clone)", tts_engine_zonos3_s: "ZONOS3-Mini (clone)",
     tts_engine_pocket: "Clone - Pocket TTS (CPU or GPU, voice cloning)",
     tts_engine_zonos3: "Clone - ZONOS3-Mini (GPU, voice cloning)",
@@ -2174,11 +2054,6 @@ const I18N = {
     voice_ref_none: "No reference audio",
     voice_pocket_ref_hint: "Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.",
     voice_zonos_ref_hint: "Optional: choose a short audio to clone that voice instead of the voice selected above.",
-    dlg_title: "Dialogue (two voices)",
-    dlg_hint: "One line per reply, starting with A: or B:. Each voice is cloned from its reference audio. Language: the one chosen in the text-to-speech card above.",
-    dlg_ph: "A: Hello!\nB: Hi, how are you?",
-    dlg_ref_a: "Voice A (reference audio)", dlg_ref_b: "Voice B (reference audio)",
-    dlg_go: "Generate dialogue", dlg_tag: "dialogue",
     stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ languages, speakers, GPU)",
   },
   fr: {
@@ -2201,7 +2076,7 @@ const I18N = {
     follow: "↓ Suivre la réponse", follow_tip: "Revenir en bas et suivre le texte qui s'écrit",
     input_ph_chat: "Pose ta question…",
     input_ph_code: "Que dois-je faire dans le dossier ? (ex. résume les .txt, crée une note…)",
-    mic_tip: "Dicter (Parakeet local)", moss_mic_tip: "Dicter : enregistrer ma voix et la transcrire",
+    mic_tip: "Dicter (Parakeet local)",
     dict_recording: "Enregistrement… parle maintenant.", dict_transcribing: "Transcription…", dict_done: "Transcription prête.",
     attach_tip: "Joindre un document ou une image",
     web_tip: "Chercher sur le web avant de répondre (Chat) ou autoriser l'agent à chercher sur le web (Code)", web: "Web", send_hint: "Entrée pour envoyer",
@@ -2314,7 +2189,8 @@ const I18N = {
     chip_code_1: "Résume les fichiers de ce dossier", chip_code_2: "Crée un README pour ce projet",
     chip_code_3: "Cherche les TODO et liste-les", chip_chat_1: "Explique-moi ce que tu sais faire",
     chip_chat_2: "Compare deux approches techniques", chip_chat_3: "Résume-moi l'actualité de l'IA",
-    regenerate: "Régénérer", copy: "Copier", copied: "Copié", remove: "Retirer", delete: "Supprimer",
+    regenerate: "Régénérer", replay: "Relecture", replay_tip: "Relire cette réponse à voix haute avec la voix",
+    copy: "Copier", copied: "Copié", remove: "Retirer", delete: "Supprimer",
     just_now: "à l'instant", unit_min: "min", unit_h: "h", unit_day: "j", kb: "Ko", mb: "Mo",
     read_error: "lecture impossible", pasted_image: "image-collee-", unnamed_file: "fichier-sans-nom.txt",
     unsupported_format: "Format non pris en charge : {name}",
@@ -2457,6 +2333,7 @@ const I18N = {
     sysprompt_ph: "Ex. : Tu es un professeur patient. Tu expliques pas à pas, avec des exemples simples…",
     sysprompt_clear: "Vider", sysprompt_default: "Revenir au profil par défaut",
     sysprompt_saved: "Profil par défaut rétabli", sysprompt_count: "{n} caractères",
+    sideprompt_saved: "Rôle enregistré", sideprompt_cleared: "Rôle effacé",
     sysprompt_replace_warn: "Mode remplacer : ton texte devient tout le message système. Les règles internes (sources, markdown) ne sont plus envoyées.",
     sysprompt_hint: "Enregistré dans studio\\data\\settings.json (clé system_prompt). Effet à la prochaine réponse, sans recharger le modèle. En mode Code, ton texte règle seulement le ton de la réponse finale : l'agent garde ses actions JSON.",
     sp_preset_teacher: "Professeur patient", sp_preset_engineer: "Ingénieur senior",
@@ -2540,47 +2417,14 @@ const I18N = {
     hint_moyen: "un modèle de 4 à 8 Go (Q4) est conseillé",
     hint_leger: "un modèle de 3 à 4 Go (Q4) au maximum",
     hint_cpu: "un petit modèle de 1 à 3 Go (Q4)",
-    moss_tab: "MOSS-TTS", moss_title: "Studio MOSS-TTS",
-    moss_sub: "Voix, clonage de voix et sons, à part du chat.",
-    moss_exclusive: "Espace exclusif : entrer dans cet onglet arrête le modèle du chat, la voix du chat et la dictée. La mémoire graphique est réservée à MOSS-TTS. En quittant l'onglet, MOSS-TTS est déchargé ; le modèle du chat reste déchargé jusqu'à ce que tu le recharges.",
-    moss_setup: "Installation", moss_runtime_label: "Moteur (Python, PyTorch, ~4 Go)",
-    moss_model_label: "Modèle MOSS-TTS Local Transformer v1.5 (4B, stéréo 48 kHz) + codec audio (~17,6 Go)",
     moss_install_rt: "Installer le moteur", moss_download_model: "Télécharger le modèle",
-    moss_installed: "Prêt", moss_missing: "Non installé",
-    moss_progress_runtime: "Installation : {detail}", moss_progress_model: "Téléchargement : {pct} % · {file}",
-    moss_done: "Terminé.", moss_error: "Erreur MOSS-TTS : {msg}",
-    moss_stopped: "Déchargé", moss_loading: "Chargement…", moss_loaded: "Chargé", moss_error_pill: "Erreur",
-    moss_text: "Texte → voix", moss_text_ph: "Écris le texte à lire à voix haute…",
-    moss_lang: "Langue", moss_lang_auto: "Auto", moss_quality: "Qualité",
-    moss_duration: "Durée", moss_duration_auto: "Auto", moss_pause: "Pauses",
-    moss_pause_hint: "Insère [pause Xs] à la position du curseur dans le texte.",
-    moss_ref: "Voix de référence (clonage, facultatif)", moss_ref_pick: "Choisir un audio",
+    moss_progress_runtime: "Installation : {detail}",
+moss_ref_pick: "Choisir un audio",
     moss_ref_ok: "Voix de référence : {name}", moss_ref_too_big: "Audio trop lourd (25 Mo max).",
     moss_ref_error: "Impossible de lire cet audio.",
-    moss_speak: "Générer", moss_speaking: "Génération de la voix… cela peut prendre une minute.",
-    moss_export: "Enregistrer", moss_history: "Historique", moss_history_empty: "Aucun audio pour l'instant.",
-    moss_clear: "Vider", moss_clone_tag: "voix clonée",
-    moss_done_toast: "Audio prêt ({s} s)", moss_no_text: "Écris d'abord un texte.",
-    moss_stopping_models: "Arrêt des modèles DebridAI pour libérer la carte graphique…",
-    se_title: "Effets sonores", se_tag: "effet sonore",
-    se_runtime_label: "Moteur effets sonores (Python, PyTorch, diffusers, ~6 Go)",
-    se_model_label: "Modèle MOSS-SoundEffect v2.0 (DiT 1,3 B, 48 kHz, 30 s max, ~11,2 Go)",
-    se_install_rt: "Installer le moteur", se_download_model: "Télécharger le modèle",
-    se_prompt: "Description du son",
-    se_prompt_ph: "Décris l'effet sonore en anglais ou en chinois (ex. : forte pluie sur un toit en tôle)…",
-    se_mic: "Dicter", se_mic_stop: "Arrêter", se_mic_tip: "Transcrire ta voix dans la description",
-    se_mic_busy: "Transcription…", se_mic_error: "Dictée impossible : {msg}",
-    se_translating: "Traduction en anglais…", se_translate_empty: "La traduction n'a rien renvoyé.",
-    se_tr_tip: "Traduire la dictée du français vers l'anglais : désactivé (clique pour activer)",
-    se_tr_on_tip: "Traduire la dictée du français vers l'anglais : activé (clique pour désactiver)",
-    se_tr_on: "Traduction automatique français → anglais : activée", se_tr_off: "Traduction automatique français → anglais : désactivée",
-    se_tr_hint: "Le modèle ne comprend que l'anglais ou le chinois. Active FR → EN pour dicter en français : la description est traduite automatiquement.",
-    se_duration: "Durée", se_steps: "Étapes",
-    se_generate: "Générer l'effet sonore",
-    se_generating: "Génération de l'effet sonore… cela peut prendre quelques minutes.",
-    se_error: "Erreur effets sonores : {msg}",
+    ref_trim: "Supprimer les silences", ref_trim_ok: "Voix de référence : {name} (silences retirés : {before} s → {after} s)",
     voice_tab: "Discussion", voice_title: "Conversation vocale",
-    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone", side_thresh: "Seuil de silence", side_thresh_tip: "Le niveau en dessous de cette valeur compte comme du silence (décibels)", tts_zonos_t: "Voix naturelle - ZONOS3-Mini", tts_zonos_d: "Voix naturelle avec 27 voix intégrées et clonage de voix. Demande une carte NVIDIA (8 Go de VRAM ou plus).", tts_zonos_meta: "Carte NVIDIA détectée : {vram} Go de VRAM.", tts_zonos_no_gpu: "Demande une carte NVIDIA : indisponible sur ce PC.",
+    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", unload_all: "Tout décharger", unload_all_tip: "Décharge tous les modèles (discussion, voix, dictée) et libère la RAM et la VRAM", unload_all_done: "Tous les modèles déchargés : mémoire libérée.", unload_all_error: "Déchargement impossible : {msg}", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone", side_thresh: "Seuil de silence", side_thresh_tip: "Le niveau en dessous de cette valeur compte comme du silence (décibels)", tts_zonos_t: "Voix naturelle - ZONOS3-Mini", tts_zonos_d: "Voix naturelle avec 27 voix intégrées et clonage de voix. Demande une carte NVIDIA (8 Go de VRAM ou plus).", tts_zonos_meta: "Carte NVIDIA détectée : {vram} Go de VRAM.", tts_zonos_no_gpu: "Demande une carte NVIDIA : indisponible sur ce PC.",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Studio de parole avec ZONOS3-Mini, MagpieTTS et Pocket TTS, séparé de la discussion.",
     ttsst_engine: "Moteur",
@@ -2610,18 +2454,22 @@ const I18N = {
     voice_idle: "Arrêté", voice_listening: "Écoute…", voice_recording: "Enregistrement…",
     voice_transcribing: "Transcription…", voice_thinking: "Réflexion…", voice_speaking: "Lecture…",
     voice_session: "Conversation", voice_clear: "Effacer", voice_empty: "Aucun message pour l'instant.",
+    voice_mem: "Mémoire", voice_mem_hint: "Ce que l'assistant retient de vous entre les discussions vocales. La fiche se met à jour toute seule après chaque échange.", voice_mem_empty: "Aucun fait pour l'instant.", voice_mem_add: "Ajouter", voice_mem_ph: "Ajouter un fait…", voice_mem_summary: "Contexte récent", voice_mem_sum_empty: "Aucun résumé pour l'instant.",     voice_mem_clear_q: "Effacer toute la mémoire (faits et résumé) ?",
+    backup_label: "Sauvegardes", backup_now: "Sauvegarder", backup_open: "Dossier", backup_restore: "Restaurer", backup_none: "Aucune", backup_restore_tip: "Sauvegardes, de la plus récente à la plus ancienne", backup_done: "Sauvegarde créée.", backup_error: "Sauvegarde impossible : {msg}", backup_restored: "{chats} conversation(s) restaurée(s).", backup_restore_q: "Restaurer cette sauvegarde ? Les conversations du même nom sont remplacées.", backup_hint: "Une sauvegarde automatique par jour. Les 10 dernières sont gardées.", backup_open_tip: "Ouvrir le dossier des sauvegardes", side_split_tip: "Glisse vers le haut ou le bas pour changer la taille de la liste des conversations. Double-clic pour réinitialiser.",
     voice_interrupted: "Réponse interrompue.",
     voice_sens: "Sensibilité du micro", voice_sens_low: "Faible (pièce bruyante)", voice_sens_med: "Moyenne", voice_sens_high: "Élevée (pièce calme)",
-    voice_hint: "Parle normalement. Deux secondes de silence terminent ton tour et envoient le message. Si tu parles pendant que la réponse s'écrit ou se lit, elle s'arrête et tes nouveaux mots sont enregistrés.",
+    voice_hint: "Parle normalement. Un court silence termine ton tour et envoie le message (environ 1,3 s après une phrase nette, 2 s si tu hésites). Si tu parles pendant que la réponse s'écrit ou se lit, elle s'arrête et tes nouveaux mots sont enregistrés. Si personne ne parle, la réponse reprend après deux secondes.",
     voice_mic_error: "Micro indisponible : {msg}",
     voice_stt_missing: "La dictée Parakeet n'est pas installée : ouvre Réglages > Dictée et télécharge le modèle.",
     voice_stt_error: "Transcription impossible : {msg}",
     voice_brain_error: "Erreur du modèle de chat : {msg}", voice_brain_wait: "Chargement du modèle de chat…", voice_brain_timeout: "Le modèle de chat ne s'est pas chargé à temps.",
     voice_no_model: "Aucun modèle de chat sélectionné.", voice_tts_error: "Erreur de voix : {msg}",
     voice_engine: "Voix · moteur", voice_stop_speech: "Arrêter la lecture",
-    voice_nano_ref_hint: "Choisis un court audio en français : Nano clone cette voix à la place de la voix choisie.",
-    voice_nano_hint: "Tourne sur le processeur : laisse la carte graphique libre pour le modèle de chat.",
-    voice_nano_missing: "MOSS-TTS-Nano n'est pas encore installé : installe le moteur et le modèle ci-dessus.",
+    voice_auto: "Automatique", voice_mic_off_tip: "Micro coupé — clique pour allumer", voice_mic_on_tip: "Micro allumé — clique pour couper",
+    voice_auto_tip: "Coché : le système écoute et envoie ton message tout seul. Décoché : manuel, le bouton micro lance chaque enregistrement.",
+    voice_stop_gen: "Arrêter la génération", voice_resume_gen: "Reprendre",
+    voice_back: "← Retour au chat", voice_mode_tip: "Mode discussion vocale : parler à l'assistant avec le micro et écouter ses réponses",
+    voice_read_stopped: "Lecture arrêtée, la réponse continue.", voice_gen_stopped: "Génération de texte arrêtée.",
     tts_engine_pocket_s: "Pocket TTS (clone)", tts_engine_zonos3_s: "ZONOS3-Mini (clone)",
     tts_engine_pocket: "Clonage - Pocket TTS (CPU ou GPU, clonage de voix)",
     tts_engine_zonos3: "Clonage - ZONOS3-Mini (GPU, clonage de voix)",
@@ -2642,11 +2490,6 @@ const I18N = {
     voice_ref_none: "Aucun audio de référence",
     voice_pocket_ref_hint: "Choisis 3 à 30 secondes de parole nette. Pocket TTS clone cette voix. Obligatoire.",
     voice_zonos_ref_hint: "Facultatif : choisis un court audio pour cloner cette voix à la place de la voix choisie ci-dessus.",
-    dlg_title: "Dialogue (deux voix)",
-    dlg_hint: "Une ligne par réplique, commençant par A: ou B:. Chaque voix est clonée depuis son audio de référence. Langue : celle choisie dans la carte synthèse vocale ci-dessus.",
-    dlg_ph: "A: Bonjour !\nB: Salut, ça va ?",
-    dlg_ref_a: "Voix A (audio de référence)", dlg_ref_b: "Voix B (audio de référence)",
-    dlg_go: "Générer le dialogue", dlg_tag: "dialogue",
     stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ langues, locuteurs, GPU)",
   },
   es: {
@@ -2669,7 +2512,7 @@ const I18N = {
     follow: "↓ Seguir la respuesta", follow_tip: "Volver abajo y seguir el texto mientras se escribe",
     input_ph_chat: "Haz tu pregunta…",
     input_ph_code: "¿Qué hago en la carpeta? (p. ej., resume los .txt, crea una nota…)",
-    mic_tip: "Dictar (Parakeet local)", moss_mic_tip: "Dictar: grabar mi voz y transcribirla",
+    mic_tip: "Dictar (Parakeet local)",
     dict_recording: "Grabando… habla ahora.", dict_transcribing: "Transcribiendo…", dict_done: "Transcripción lista.",
     attach_tip: "Adjuntar un documento o una imagen",
     web_tip: "Buscar en la web antes de responder (Chat) o permitir al agente buscar en la web (Código)", web: "Web", send_hint: "Intro para enviar",
@@ -2782,7 +2625,8 @@ const I18N = {
     chip_code_1: "Resume los archivos de esta carpeta", chip_code_2: "Crea un README para este proyecto",
     chip_code_3: "Busca los TODO y lístalos", chip_chat_1: "Explícame qué sabes hacer",
     chip_chat_2: "Compara dos enfoques técnicos", chip_chat_3: "Resúmeme la actualidad de la IA",
-    regenerate: "Regenerar", copy: "Copiar", copied: "Copiado", remove: "Quitar", delete: "Eliminar",
+    regenerate: "Regenerar", replay: "Leer en voz alta", replay_tip: "Leer esta respuesta en voz alta con la voz",
+    copy: "Copiar", copied: "Copiado", remove: "Quitar", delete: "Eliminar",
     just_now: "ahora mismo", unit_min: "min", unit_h: "h", unit_day: "d", kb: "KB", mb: "MB",
     read_error: "no se puede leer", pasted_image: "imagen-pegada-", unnamed_file: "archivo-sin-nombre.txt",
     unsupported_format: "Formato no admitido: {name}",
@@ -2925,6 +2769,7 @@ const I18N = {
     sysprompt_ph: "Ej.: Eres un profesor paciente. Explicas paso a paso, con ejemplos sencillos…",
     sysprompt_clear: "Vaciar", sysprompt_default: "Volver al perfil por defecto",
     sysprompt_saved: "Perfil por defecto restaurado", sysprompt_count: "{n} caracteres",
+    sideprompt_saved: "Rol guardado", sideprompt_cleared: "Rol borrado",
     sysprompt_replace_warn: "Modo reemplazar: tu texto se convierte en todo el mensaje del sistema. Las reglas internas (fuentes, markdown) ya no se envían.",
     sysprompt_hint: "Guardado en studio\\data\\settings.json (clave system_prompt). Se aplica en la siguiente respuesta, sin recargar el modelo. En modo Código, tu texto solo fija el tono de la respuesta final: el agente conserva sus acciones JSON.",
     sp_preset_teacher: "Profesor paciente", sp_preset_engineer: "Ingeniero senior",
@@ -3008,47 +2853,14 @@ const I18N = {
     hint_moyen: "se recomienda un modelo de 4 a 8 GB (Q4)",
     hint_leger: "un modelo de 3 a 4 GB (Q4) como máximo",
     hint_cpu: "un modelo pequeño de 1 a 3 GB (Q4)",
-    moss_tab: "MOSS-TTS", moss_title: "Estudio MOSS-TTS",
-    moss_sub: "Voz, clonación de voz y sonidos, aparte del chat.",
-    moss_exclusive: "Espacio exclusivo: al entrar en esta pestaña se detienen el modelo del chat, la voz del chat y el dictado. La memoria de la GPU queda para MOSS-TTS. Al salir de la pestaña se descarga MOSS-TTS; el modelo del chat sigue descargado hasta que lo vuelvas a cargar.",
-    moss_setup: "Instalación", moss_runtime_label: "Motor (Python, PyTorch, ~4 GB)",
-    moss_model_label: "Modelo MOSS-TTS Local Transformer v1.5 (4B, estéreo 48 kHz) + códec de audio (~17,6 GB)",
     moss_install_rt: "Instalar el motor", moss_download_model: "Descargar el modelo",
-    moss_installed: "Listo", moss_missing: "No instalado",
-    moss_progress_runtime: "Instalación: {detail}", moss_progress_model: "Descarga: {pct} % · {file}",
-    moss_done: "Hecho.", moss_error: "Error de MOSS-TTS: {msg}",
-    moss_stopped: "Descargado", moss_loading: "Cargando…", moss_loaded: "Cargado", moss_error_pill: "Error",
-    moss_text: "Texto a voz", moss_text_ph: "Escribe el texto para leer en voz alta…",
-    moss_lang: "Idioma", moss_lang_auto: "Auto", moss_quality: "Calidad",
-    moss_duration: "Duración", moss_duration_auto: "Auto", moss_pause: "Pausas",
-    moss_pause_hint: "Inserta [pause Xs] en el cursor del texto.",
-    moss_ref: "Voz de referencia (clonación, opcional)", moss_ref_pick: "Elegir un audio",
+    moss_progress_runtime: "Instalación: {detail}",
+moss_ref_pick: "Elegir un audio",
     moss_ref_ok: "Voz de referencia: {name}", moss_ref_too_big: "Audio demasiado grande (25 MB máx.).",
     moss_ref_error: "No se puede leer este audio.",
-    moss_speak: "Generar", moss_speaking: "Generando la voz… puede tardar un minuto.",
-    moss_export: "Guardar", moss_history: "Historial", moss_history_empty: "Aún no hay audio.",
-    moss_clear: "Vaciar", moss_clone_tag: "voz clonada",
-    moss_done_toast: "Audio listo ({s} s)", moss_no_text: "Escribe un texto primero.",
-    moss_stopping_models: "Deteniendo los modelos de DebridAI para liberar la GPU…",
-    se_title: "Efectos de sonido", se_tag: "efecto de sonido",
-    se_runtime_label: "Motor de efectos de sonido (Python, PyTorch, diffusers, ~6 GB)",
-    se_model_label: "Modelo MOSS-SoundEffect v2.0 (DiT 1,3 B, 48 kHz, 30 s máx., ~11,2 GB)",
-    se_install_rt: "Instalar el motor", se_download_model: "Descargar el modelo",
-    se_prompt: "Descripción del sonido",
-    se_prompt_ph: "Describe el efecto de sonido en inglés o chino (p. ej. lluvia fuerte sobre un techo de hojalata)…",
-    se_mic: "Dictar", se_mic_stop: "Parar", se_mic_tip: "Transcribir tu voz en la descripción",
-    se_mic_busy: "Transcribiendo…", se_mic_error: "Error de dictado: {msg}",
-    se_translating: "Traduciendo al inglés…", se_translate_empty: "La traducción no devolvió texto.",
-    se_tr_tip: "Traducir el dictado del francés al inglés: desactivado (clic para activar)",
-    se_tr_on_tip: "Traducir el dictado del francés al inglés: activado (clic para desactivar)",
-    se_tr_on: "Traducción automática francés → inglés: activada", se_tr_off: "Traducción automática francés → inglés: desactivada",
-    se_tr_hint: "El modelo solo entiende inglés o chino. Activa FR → EN para dictar en francés: la descripción se traduce automáticamente.",
-    se_duration: "Duración", se_steps: "Pasos",
-    se_generate: "Generar efecto de sonido",
-    se_generating: "Generando el efecto de sonido… puede tardar unos minutos.",
-    se_error: "Error de efectos de sonido: {msg}",
+    ref_trim: "Quitar los silencios", ref_trim_ok: "Voz de referencia: {name} (silencios quitados: {before} s → {after} s)",
     voice_tab: "Discusión", voice_title: "Conversación por voz",
-    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono", side_thresh: "Umbral de silencio", side_thresh_tip: "El nivel por debajo de este valor cuenta como silencio (decibelios)", tts_zonos_t: "Voz natural - ZONOS3-Mini", tts_zonos_d: "Voz natural con 27 voces integradas y clonado de voz. Necesita una tarjeta NVIDIA (8 GB o más de VRAM).", tts_zonos_meta: "Tarjeta NVIDIA detectada: {vram} GB de VRAM.", tts_zonos_no_gpu: "Necesita una tarjeta NVIDIA: no disponible en este PC.",
+    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", unload_all: "Descargar todo", unload_all_tip: "Descarga todos los modelos (chat, voz, dictado) y libera la RAM y la VRAM", unload_all_done: "Todos los modelos descargados: memoria liberada.", unload_all_error: "No se pudo descargar: {msg}", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono", side_thresh: "Umbral de silencio", side_thresh_tip: "El nivel por debajo de este valor cuenta como silencio (decibelios)", tts_zonos_t: "Voz natural - ZONOS3-Mini", tts_zonos_d: "Voz natural con 27 voces integradas y clonado de voz. Necesita una tarjeta NVIDIA (8 GB o más de VRAM).", tts_zonos_meta: "Tarjeta NVIDIA detectada: {vram} GB de VRAM.", tts_zonos_no_gpu: "Necesita una tarjeta NVIDIA: no disponible en este PC.",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "Estudio de voz con ZONOS3-Mini, MagpieTTS y Pocket TTS, separado del chat.",
     ttsst_engine: "Motor",
@@ -3078,18 +2890,22 @@ const I18N = {
     voice_idle: "Detenido", voice_listening: "Escuchando…", voice_recording: "Grabando…",
     voice_transcribing: "Transcribiendo…", voice_thinking: "Pensando…", voice_speaking: "Hablando…",
     voice_session: "Conversación", voice_clear: "Borrar", voice_empty: "Sin mensajes todavía.",
+    voice_mem: "Memoria", voice_mem_hint: "Lo que el asistente recuerda de ti entre las conversaciones de voz. Se actualiza solo después de cada intercambio.", voice_mem_empty: "Aún no hay datos.", voice_mem_add: "Añadir", voice_mem_ph: "Añadir un dato…", voice_mem_summary: "Contexto reciente", voice_mem_sum_empty: "Aún no hay resumen.",     voice_mem_clear_q: "¿Borrar toda la memoria (datos y resumen)?",
+    backup_label: "Copias de seguridad", backup_now: "Guardar ahora", backup_open: "Carpeta", backup_restore: "Restaurar", backup_none: "Ninguna", backup_restore_tip: "Copias, de la más reciente a la más antigua", backup_done: "Copia guardada.", backup_error: "Error al guardar la copia: {msg}", backup_restored: "Restauradas {chats} conversación(es).", backup_restore_q: "¿Restaurar esta copia? Las conversaciones con el mismo nombre se sobrescriben.", backup_hint: "Una copia automática al día. Se guardan las 10 últimas.", backup_open_tip: "Abrir la carpeta de copias", side_split_tip: "Arrastra hacia arriba o abajo para cambiar el tamaño de la lista de conversaciones. Doble clic para restablecer.",
     voice_interrupted: "Respuesta interrumpida.",
     voice_sens: "Sensibilidad del micrófono", voice_sens_low: "Baja (sala ruidosa)", voice_sens_med: "Media", voice_sens_high: "Alta (sala silenciosa)",
-    voice_hint: "Habla con normalidad. Dos segundos de silencio terminan tu turno y envían el mensaje. Si hablas mientras la respuesta se escribe o se lee, se detiene y se graban tus nuevas palabras.",
+    voice_hint: "Habla con normalidad. Un silencio corto termina tu turno y envía el mensaje (unos 1,3 s tras una frase clara, 2 s si dudas). Si hablas mientras la respuesta se escribe o se lee, se detiene y se graban tus nuevas palabras. Si no se dice nada, la respuesta se reanuda tras dos segundos.",
     voice_mic_error: "Micrófono no disponible: {msg}",
     voice_stt_missing: "El dictado Parakeet no está instalado: abre Ajustes > Dictado y descarga el modelo.",
     voice_stt_error: "Error de transcripción: {msg}",
     voice_brain_error: "Error del modelo de chat: {msg}", voice_brain_wait: "Cargando el modelo de chat…", voice_brain_timeout: "El modelo de chat no se cargó a tiempo.",
     voice_no_model: "Ningún modelo de chat seleccionado.", voice_tts_error: "Error de voz: {msg}",
     voice_engine: "Voz · motor", voice_stop_speech: "Detener la lectura",
-    voice_nano_ref_hint: "Elige un audio corto en francés: Nano clona esa voz en lugar de la voz elegida.",
-    voice_nano_hint: "Funciona en el procesador: deja la tarjeta gráfica libre para el modelo de chat.",
-    voice_nano_missing: "MOSS-TTS-Nano aún no está instalado: instala el motor y el modelo arriba.",
+    voice_auto: "Automático", voice_mic_off_tip: "Micrófono apagado — haz clic para encender", voice_mic_on_tip: "Micrófono encendido — haz clic para apagar",
+    voice_auto_tip: "Marcado: el sistema escucha y envía tu mensaje solo. Desmarcado: manual, el botón de micrófono inicia cada grabación.",
+    voice_stop_gen: "Detener la generación", voice_resume_gen: "Reanudar",
+    voice_back: "← Volver al chat", voice_mode_tip: "Modo conversación de voz: habla con el asistente con el micrófono y escucha las respuestas",
+    voice_read_stopped: "Lectura detenida, la respuesta continúa.", voice_gen_stopped: "Generación de texto detenida.",
     tts_engine_pocket_s: "Pocket TTS (clon)", tts_engine_zonos3_s: "ZONOS3-Mini (clon)",
     tts_engine_pocket: "Clonación - Pocket TTS (CPU o GPU, clonación de voz)",
     tts_engine_zonos3: "Clonación - ZONOS3-Mini (GPU, clonación de voz)",
@@ -3110,11 +2926,6 @@ const I18N = {
     voice_ref_none: "Sin audio de referencia",
     voice_pocket_ref_hint: "Elige de 3 a 30 segundos de voz clara. Pocket TTS clona esa voz. Obligatorio.",
     voice_zonos_ref_hint: "Opcional: elige un audio corto para clonar esa voz en lugar de la voz elegida arriba.",
-    dlg_title: "Diálogo (dos voces)",
-    dlg_hint: "Una línea por réplica, empezando por A: o B:. Cada voz se clona desde su audio de referencia. Idioma: el elegido en la tarjeta de síntesis de voz de arriba.",
-    dlg_ph: "A: ¡Hola!\nB: Hola, ¿qué tal?",
-    dlg_ref_a: "Voz A (audio de referencia)", dlg_ref_b: "Voz B (audio de referencia)",
-    dlg_go: "Generar diálogo", dlg_tag: "diálogo",
     stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ idiomas, GPU)",
   },
   zh: {
@@ -3137,7 +2948,7 @@ const I18N = {
     follow: "↓ 跟随回答", follow_tip: "回到底部并跟随正在生成的文字",
     input_ph_chat: "输入你的问题…",
     input_ph_code: "要在文件夹里做什么？（例如：汇总 .txt 文件、创建笔记……）",
-    mic_tip: "语音输入（本地 Parakeet）", moss_mic_tip: "语音输入：录制我的声音并转写",
+    mic_tip: "语音输入（本地 Parakeet）",
     dict_recording: "正在录音…请说话。", dict_transcribing: "正在转写…", dict_done: "转写完成。",
     attach_tip: "添加文档或图片",
     web_tip: "回答前先搜索网页（聊天），或允许代理搜索网页（代码）", web: "网页", send_hint: "按 Enter 发送",
@@ -3250,7 +3061,8 @@ const I18N = {
     chip_code_1: "汇总这个文件夹里的文件", chip_code_2: "为这个项目创建 README",
     chip_code_3: "找出所有 TODO 并列出来", chip_chat_1: "介绍一下你能做什么",
     chip_chat_2: "比较两种技术方案", chip_chat_3: "汇总最新的 AI 新闻",
-    regenerate: "重新生成", copy: "复制", copied: "已复制", remove: "移除", delete: "删除",
+    regenerate: "重新生成", replay: "朗读", replay_tip: "用语音朗读这条回答",
+    copy: "复制", copied: "已复制", remove: "移除", delete: "删除",
     just_now: "刚刚", unit_min: "分钟", unit_h: "小时", unit_day: "天", kb: "KB", mb: "MB",
     read_error: "无法读取", pasted_image: "粘贴的图片-", unnamed_file: "无名称文件.txt",
     unsupported_format: "不支持的文件格式：{name}",
@@ -3393,6 +3205,7 @@ const I18N = {
     sysprompt_ph: "例如：你是一位耐心的老师。你会用简单的例子逐步讲解……",
     sysprompt_clear: "清空", sysprompt_default: "恢复默认配置",
     sysprompt_saved: "已恢复默认配置", sysprompt_count: "{n} 个字符",
+    sideprompt_saved: "角色已保存", sideprompt_cleared: "角色已清除",
     sysprompt_replace_warn: "替换模式：你的文字将成为整个系统消息，内置规则（来源、Markdown）不再发送。",
     sysprompt_hint: "保存在 studio\\data\\settings.json（键 system_prompt）。下一次回答即生效，无需重新加载模型。在代码模式下，你的文字只决定最终回答的语气：代理仍保持 JSON 动作。",
     sp_preset_teacher: "耐心的老师", sp_preset_engineer: "资深工程师",
@@ -3476,47 +3289,14 @@ const I18N = {
     hint_moyen: "建议使用 4–8 GB 的模型（Q4）",
     hint_leger: "最多使用 3–4 GB 的模型（Q4）",
     hint_cpu: "小型 1–3 GB 模型（Q4）",
-    moss_tab: "MOSS-TTS", moss_title: "MOSS-TTS 工作室",
-    moss_sub: "语音、声音克隆和音效，与聊天分开。",
-    moss_exclusive: "独立空间：进入此标签页会停止聊天模型、聊天语音和语音输入。显存留给 MOSS-TTS。离开标签页时会卸载 MOSS-TTS；聊天模型保持卸载状态，直到你再次加载。",
-    moss_setup: "安装", moss_runtime_label: "引擎（Python、PyTorch，约 4 GB）",
-    moss_model_label: "MOSS-TTS Local Transformer v1.5 模型（4B，48 kHz 立体声）+ 音频编解码器（约 17.6 GB）",
     moss_install_rt: "安装引擎", moss_download_model: "下载模型",
-    moss_installed: "就绪", moss_missing: "未安装",
-    moss_progress_runtime: "安装：{detail}", moss_progress_model: "下载：{pct}% · {file}",
-    moss_done: "完成。", moss_error: "MOSS-TTS 错误：{msg}",
-    moss_stopped: "已卸载", moss_loading: "加载中…", moss_loaded: "已加载", moss_error_pill: "错误",
-    moss_text: "文字转语音", moss_text_ph: "输入要朗读的文字…",
-    moss_lang: "语言", moss_lang_auto: "自动", moss_quality: "质量",
-    moss_duration: "时长", moss_duration_auto: "自动", moss_pause: "停顿",
-    moss_pause_hint: "在文本光标处插入 [pause Xs]。",
-    moss_ref: "参考声音（克隆，可选）", moss_ref_pick: "选择音频文件",
+    moss_progress_runtime: "安装：{detail}",
+moss_ref_pick: "选择音频文件",
     moss_ref_ok: "参考声音：{name}", moss_ref_too_big: "音频过大（最多 25 MB）。",
     moss_ref_error: "无法读取此音频。",
-    moss_speak: "生成", moss_speaking: "正在生成语音…可能需要一分钟。",
-    moss_export: "保存", moss_history: "历史记录", moss_history_empty: "还没有音频。",
-    moss_clear: "清空", moss_clone_tag: "克隆声音",
-    moss_done_toast: "音频已就绪（{s} 秒）", moss_no_text: "请先输入文字。",
-    moss_stopping_models: "正在停止 DebridAI 模型以释放显卡…",
-    se_title: "音效", se_tag: "音效",
-    se_runtime_label: "音效引擎（Python、PyTorch、diffusers，约 6 GB）",
-    se_model_label: "MOSS-SoundEffect v2.0 模型（DiT 1.3B，48 kHz，最长 30 秒，约 11.2 GB）",
-    se_install_rt: "安装引擎", se_download_model: "下载模型",
-    se_prompt: "音效描述",
-    se_prompt_ph: "用英语或中文描述音效（例如：大雨打在铁皮屋顶上）…",
-    se_mic: "听写", se_mic_stop: "停止", se_mic_tip: "将你的语音转写到描述中",
-    se_mic_busy: "正在转写…", se_mic_error: "听写失败：{msg}",
-    se_translating: "正在翻译成英语…", se_translate_empty: "翻译没有返回文本。",
-    se_tr_tip: "将听写的法语翻译成英语：已关闭（点击开启）",
-    se_tr_on_tip: "将听写的法语翻译成英语：已开启（点击关闭）",
-    se_tr_on: "自动翻译 法语 → 英语：已开启", se_tr_off: "自动翻译 法语 → 英语：已关闭",
-    se_tr_hint: "模型只理解英语或中文。开启 FR → EN 后可用法语听写：描述会自动翻译。",
-    se_duration: "时长", se_steps: "步数",
-    se_generate: "生成音效",
-    se_generating: "正在生成音效…可能需要几分钟。",
-    se_error: "音效错误：{msg}",
+    ref_trim: "去除静音", ref_trim_ok: "参考声音：{name}（已去除静音：{before} 秒 → {after} 秒）",
     voice_tab: "对话", voice_title: "语音对话",
-    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", silence_off: "关闭", side_meter_tip: "麦克风音量", side_thresh: "静音阈值", side_thresh_tip: "低于此值的声音算作静音（分贝）", tts_zonos_t: "自然声音 - ZONOS3-Mini", tts_zonos_d: "自然声音，内置 27 种声音并支持声音克隆。需要 NVIDIA 显卡（8 GB 以上显存）。", tts_zonos_meta: "检测到 NVIDIA 显卡：{vram} GB 显存。", tts_zonos_no_gpu: "需要 NVIDIA 显卡：此电脑不可用。",
+    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", unload_all: "全部卸载", unload_all_tip: "卸载所有模型（对话、语音、听写）并释放内存和显存", unload_all_done: "所有模型已卸载：内存已释放。", unload_all_error: "卸载失败：{msg}", silence_off: "关闭", side_meter_tip: "麦克风音量", side_thresh: "静音阈值", side_thresh_tip: "低于此值的声音算作静音（分贝）", tts_zonos_t: "自然声音 - ZONOS3-Mini", tts_zonos_d: "自然声音，内置 27 种声音并支持声音克隆。需要 NVIDIA 显卡（8 GB 以上显存）。", tts_zonos_meta: "检测到 NVIDIA 显卡：{vram} GB 显存。", tts_zonos_no_gpu: "需要 NVIDIA 显卡：此电脑不可用。",
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
     ttsst_sub: "语音工作室：ZONOS3-Mini、MagpieTTS 和 Pocket TTS，独立于聊天。",
     ttsst_engine: "引擎",
@@ -3546,18 +3326,22 @@ const I18N = {
     voice_idle: "已停止", voice_listening: "正在聆听…", voice_recording: "正在录音…",
     voice_transcribing: "正在转写…", voice_thinking: "正在思考…", voice_speaking: "正在朗读…",
     voice_session: "对话", voice_clear: "清空", voice_empty: "暂无消息。",
+    voice_mem: "记忆", voice_mem_hint: "语音对话之间助手记住的关于你的信息。每次交流后会自动更新。", voice_mem_empty: "暂无信息。", voice_mem_add: "添加", voice_mem_ph: "添加一条信息…", voice_mem_summary: "最近上下文", voice_mem_sum_empty: "暂无摘要。",     voice_mem_clear_q: "清空全部记忆（信息和摘要）？",
+    backup_label: "备份", backup_now: "立即备份", backup_open: "文件夹", backup_restore: "恢复", backup_none: "无", backup_restore_tip: "备份列表，最新在前", backup_done: "备份已保存。", backup_error: "备份失败：{msg}", backup_restored: "已恢复 {chats} 个对话。", backup_restore_q: "恢复此备份？同名对话将被覆盖。", backup_hint: "每天自动备份一次，保留最近 10 份。", backup_open_tip: "打开备份文件夹", side_split_tip: "上下拖动可调整对话列表大小。双击重置。",
     voice_interrupted: "回答已中断。",
     voice_sens: "麦克风灵敏度", voice_sens_low: "低（嘈杂环境）", voice_sens_med: "中", voice_sens_high: "高（安静环境）",
-    voice_hint: "正常说话即可。静音两秒后结束本轮并发送消息。如果在回答生成或朗读时你开口说话，回答会停止，并录下你的新话。",
+    voice_hint: "正常说话即可。短暂静音后结束本轮并发送消息（清晰的一句话约 1.3 秒，犹豫时 2 秒）。如果在回答生成或朗读时你开口说话，回答会停止，并录下你的新话。如果没有人说话，回答会在两秒后继续。",
     voice_mic_error: "麦克风不可用：{msg}",
     voice_stt_missing: "未安装 Parakeet 听写：打开 设置 > 听写 并下载模型。",
     voice_stt_error: "转写失败：{msg}",
     voice_brain_error: "聊天模型错误：{msg}", voice_brain_wait: "正在加载聊天模型…", voice_brain_timeout: "聊天模型未及时加载。",
     voice_no_model: "未选择聊天模型。", voice_tts_error: "声音错误：{msg}",
     voice_engine: "声音 · 引擎", voice_stop_speech: "停止朗读",
-    voice_nano_ref_hint: "选择一段简短的法语音频：Nano 会克隆该声音，而不是所选声音。",
-    voice_nano_hint: "在处理器上运行：显卡留给聊天模型。",
-    voice_nano_missing: "尚未安装 MOSS-TTS-Nano：请先安装上面的引擎和模型。",
+    voice_auto: "自动", voice_mic_off_tip: "麦克风已关闭 — 点击开启", voice_mic_on_tip: "麦克风已开启 — 点击关闭",
+    voice_auto_tip: "勾选：系统自行聆听并发送消息。取消勾选：手动，由麦克风按钮开始每次录音。",
+    voice_stop_gen: "停止生成", voice_resume_gen: "继续",
+    voice_back: "← 返回聊天", voice_mode_tip: "语音对话模式：用麦克风与助手交谈并聆听回答",
+    voice_read_stopped: "已停止朗读，回答继续生成。", voice_gen_stopped: "已停止文本生成。",
     tts_engine_pocket_s: "Pocket TTS（克隆）", tts_engine_zonos3_s: "ZONOS3-Mini（克隆）",
     tts_engine_pocket: "克隆 - Pocket TTS（CPU 或显卡，声音克隆）",
     tts_engine_zonos3: "克隆 - ZONOS3-Mini（显卡，声音克隆）",
@@ -3578,11 +3362,6 @@ const I18N = {
     voice_ref_none: "没有参考音频",
     voice_pocket_ref_hint: "选择 3 到 30 秒清晰的语音。Pocket TTS 会克隆该声音。必需。",
     voice_zonos_ref_hint: "可选：选择一段简短音频来克隆该声音，代替上方选择的声音。",
-    dlg_title: "对话（两个声音）",
-    dlg_hint: "每行一句台词，以 A: 或 B: 开头。每个声音都从其参考音频克隆。语言：使用上方文本转语音卡片中选择的语言。",
-    dlg_ph: "A: 你好！\nB: 嗨，你好吗？",
-    dlg_ref_a: "声音 A（参考音频）", dlg_ref_b: "声音 B（参考音频）",
-    dlg_go: "生成对话", dlg_tag: "对话",
     stt_diar: "MOSS-Transcribe-Diarize 0.9B（50+ 种语言，显卡）",
   },
 };
@@ -3612,10 +3391,10 @@ function setLang(lang){
   try { localStorage.setItem("debridai.lang", lang); } catch (e) {}
   el("langSel").value = lang;
   applyI18n();
-  if ((state.tab || "chat") === "moss") { paintMoss(); paintMossHistory(); if (state.moss.history.length) loadMossHistory(); }
-  else if ((state.tab || "chat") === "ttsst") { paintTtsStudio(); }
+  if ((state.tab || "chat") === "ttsst") { paintTtsStudio(); }
+  else if ((state.tab || "chat") === "voice") { paintVoiceTab(); }
   else setMode(state.mode, true);
-  paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats();
+  paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats(); loadBackups();
   paintLlamaCard(); if (state.llama.open) paintLlamaSheet();
   paintProfile();
   if (!el("firstModelSheet").hidden) paintFirstModel();
@@ -3630,18 +3409,18 @@ const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
-    engine:"zonos3", magpie:null, magpieVoice:"auto", dlKind:"zonos3", sheetMode:"choose", voiceTimer:null},
+    engine:"pocket", magpie:null, magpieVoice:"auto", dlKind:"pocket", sheetMode:"choose", voiceTimer:null},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
   updateJob: null,
-  tab: "chat",
-  moss: {status: null, history: [], ref: null, timer: null, busy: false, dlgA: null, dlgB: null, dlgBusy: false},
-  se: {status: null, timer: null, busy: false, translate: false, mic: null, micBusy: false, drop: false, micHint: ""},
-  ttsst: {engine: "zonos3", busy: false, timer: null, ctrl: null, url: null, loading: false, lang: {}, voice: {}},
-  voice: {on: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null, recorder: null, chunks: [],
-          speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null,
-          audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0, statusTimer: 0},
+  tab: "chat", voiceShown: false, voiceMem: {facts: [], summary: ""}, backups: [], backupDir: "",
+  ttsst: {engine: "pocket", busy: false, timer: null, ctrl: null, url: null, loading: false, lang: {}, voice: {}},
+  voice: {on: false, mic: false, auto: true, phase: "idle", stream: null, ctx: null, analyser: null, samples: null,
+          proc: null, pcm: null, pcmLen: 0, pcmRate: 0, rec: false, afterMs: 0, bargeParked: false,
+          speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null, turn: null,
+          audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0, statusTimer: 0, noise: null,
+          pauses: 0, speechMs: 0, silentMs: 0, lastMetrics: null},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
        progress: null, timer: null, t0: 0, b0: 0, inspectError: "", withVision: false,
        suggest: null, preferModel: ""}
@@ -3841,7 +3620,9 @@ function turnAssistant(modelLabel){
     '<div class="head"><span class="avatar">D</span><span class="who">DebridAI</span>' +
     '<span class="sub">' + esc(modelLabel || "") + "</span>" +
     '<span class="acts"><button data-retry>' + esc(t("regenerate")) + '</button></span></div>' +
-    '<div class="steps"></div><div class="body"></div><div class="sources"></div>';
+    '<div class="steps"></div><div class="body"></div><div class="sources"></div>' +
+    '<div class="relook"><button type="button" data-replay data-i18n="replay" data-i18n-title="replay_tip">' +
+    esc(t("replay")) + "</button></div>";
   return node;
 }
 function renderEmpty(){
@@ -4001,6 +3782,115 @@ async function loadStatus(){
     el("llmText").textContent = t("unreachable");
   }
 }
+/* ------------------------------ sauvegardes ------------------------------ */
+function backupDate(ts){
+  const d = new Date(ts * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+    + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function paintBackups(){
+  const rows = state.backups || [];
+  el("backupWhen").textContent = rows.length ? backupDate(rows[0].created) : t("backup_none");
+  el("backupHint").textContent = (state.backupDir || "") + (state.backupDir ? " · " : "") + t("backup_hint");
+  const sel = el("backupSel");
+  const keep = sel.value;
+  sel.innerHTML = rows.map((row) => '<option value="' + esc(row.name) + '">' + esc(backupDate(row.created))
+    + " · " + row.chats + " " + esc(t("conversations")) + "</option>").join("");
+  if (rows.some((row) => row.name === keep)) sel.value = keep;
+  el("backupRestore").disabled = !rows.length;
+  sel.disabled = !rows.length;
+}
+async function loadBackups(){
+  try {
+    const data = await api("/api/backup", {cache: "no-store"});
+    if (!data || !Array.isArray(data.backups)) return;
+    state.backups = data.backups;
+    state.backupDir = data.dir || "";
+    paintBackups();
+  } catch (e) {}
+}
+el("backupBtn").onclick = async () => {
+  el("backupBtn").disabled = true;
+  try {
+    const data = await api("/api/backup", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: "{}"});
+    if (data.error){ toast(data.error, true); return; }
+    state.backups = data.backups || [];
+    state.backupDir = data.dir || state.backupDir;
+    paintBackups();
+    toast(t("backup_done"));
+  } catch (err) { toast(t("backup_error", {msg: err.message}), true); }
+  finally { el("backupBtn").disabled = false; }
+};
+el("backupRestore").onclick = async () => {
+  const name = el("backupSel").value;
+  if (!name || !confirm(t("backup_restore_q"))) return;
+  try {
+    const data = await api("/api/backup/restore", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({name})});
+    if (data.error){ toast(data.error, true); return; }
+    toast(t("backup_restored", {chats: (data.restored || {}).chats || 0}));
+    await loadChats();
+    loadVoiceMemory();
+  } catch (err) { toast(t("backup_error", {msg: err.message}), true); }
+};
+async function openBackupFolder(){
+  try {
+    const data = await api("/api/open-folder", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({target: "backups"})});
+    if (data.error) toast(data.error, true);
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
+}
+el("backupOpen").onclick = openBackupFolder;
+el("sideBackupBtn").onclick = openBackupFolder;
+// Poignee entre la liste des conversations et les reglages : on la glisse pour agrandir
+// ou reduire la liste. La hauteur choisie est gardee. Double-clic = taille par defaut.
+(function(){
+  const split = el("sideSplit");
+  const chats = el("chats");
+  const side = document.querySelector(".side");
+  const KEY = "debridai.chatsH";
+  const MIN_H = 60, MIN_FOOT = 150;
+  function setHeight(px){
+    chats.style.height = px + "px";
+    side.classList.add("resized");
+  }
+  try {
+    const saved = parseInt(localStorage.getItem(KEY) || "", 10);
+    if (saved >= MIN_H) setHeight(saved);
+  } catch (e) {}
+  let dragging = false, startY = 0, startH = 0;
+  split.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    dragging = true;
+    startY = event.clientY;
+    startH = chats.getBoundingClientRect().height;
+    split.classList.add("drag");
+    try { split.setPointerCapture(event.pointerId); } catch (e) {}
+    event.preventDefault();
+  });
+  split.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    const top = chats.getBoundingClientRect().top - side.getBoundingClientRect().top;
+    const maxH = Math.max(MIN_H, side.clientHeight - top - MIN_FOOT);
+    setHeight(Math.round(Math.max(MIN_H, Math.min(maxH, startH + event.clientY - startY))));
+  });
+  function stop(event){
+    if (!dragging) return;
+    dragging = false;
+    split.classList.remove("drag");
+    try { split.releasePointerCapture(event.pointerId); } catch (e) {}
+    try { localStorage.setItem(KEY, String(Math.round(chats.getBoundingClientRect().height))); } catch (e) {}
+  }
+  split.addEventListener("pointerup", stop);
+  split.addEventListener("pointercancel", stop);
+  split.addEventListener("dblclick", () => {
+    chats.style.height = "";
+    side.classList.remove("resized");
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  });
+})();
 async function loadChats(){
   try {
     const data = await api("/api/chats", {cache:"no-store"});
@@ -4155,6 +4045,24 @@ async function send(opts){
   const sourcesBox = turn.querySelector(".sources");
   let answer = "";
   let pending = false;
+  let aborted = false;
+  // Arret (Stop / Tout arreter) : eteint les spinners et remplace « reflexion... ».
+  const showInterrupted = () => {
+    if (!answer.trim()) body.innerHTML = "";
+    const running = stepsBox.querySelectorAll(".step.run");
+    running.forEach((node) => {
+      const lab = node.querySelector(".lab");
+      node.className = "step failed";
+      node.innerHTML = stepInner({label: lab ? lab.textContent : "", detail: t("interrupted"),
+        state: "failed"});
+    });
+    if (!running.length) {
+      const note = document.createElement("div");
+      note.className = "notice";
+      note.textContent = t("interrupted");
+      stepsBox.appendChild(note);
+    }
+  };
   const paintBody = () => {
     pending = false;
     const thread = el("thread");
@@ -4191,7 +4099,9 @@ async function send(opts){
       }
     }
   } catch (err) {
-    if (err.name !== "AbortError") {
+    if (err.name === "AbortError") {
+      aborted = true;
+    } else {
       const box = document.createElement("div");
       box.className = "errbox";
       box.textContent = t("error_prefix") + " " + err.message;
@@ -4202,7 +4112,10 @@ async function send(opts){
     state.ctrl = null;
     el("stopBtn").disabled = true;
     body.classList.remove("cursor");
-    if (!answer.trim() && !stepsBox.children.length) {
+    if (aborted && !answer.trim()) {
+      // Tout arreter / Stop : on remplace « reflexion... » par une note d'arret.
+      showInterrupted();
+    } else if (!answer.trim() && !stepsBox.children.length) {
       body.innerHTML = '<div class="notice">' + esc(t("no_answer")) + '</div>';
     }
     syncSend();
@@ -4291,10 +4204,7 @@ async function send(opts){
       turn.insertBefore(box, stepsBox);
       scrollDown();
     } else if (event === "cancelled") {
-      const note = document.createElement("div");
-      note.className = "notice";
-      note.textContent = t("interrupted");
-      stepsBox.appendChild(note);
+      showInterrupted();
     }
   }
 }
@@ -4668,6 +4578,9 @@ async function saveSettings(){
       headers:{"Content-Type":"application/json"}, body: JSON.stringify(patch)});
     if (data.error) { toast(data.error, true); return; }
     closeSettings();
+    el("sidePrompt").value = patch.system_prompt;
+    el("sidePromptMode").value = patch.system_prompt_mode;
+    paintSidePromptHint("");
     await loadStatus();
     loadTts();
     const notes = [t("settings_saved")];
@@ -4761,485 +4674,118 @@ async function exportPdf(){
     button.classList.remove("on");
   }
 }
-/* ------------------------------ studio MOSS-TTS --------------------------- */
+/* ---------------------- conversation vocale (onglet Discussion) ------------- */
+// La discussion vocale est l'onglet "voice" de la barre du haut.
+function voiceActive(){ return (state.tab || "chat") === "voice"; }
+function syncVoiceMode(){
+  const on = voiceActive();
+  const app = document.querySelector(".app");
+  app.classList.toggle("voice-on", on);
+  el("voiceStudio").hidden = !on;
+  el("term").style.display = ((state.tab === "ttsst" || on)) ? "none" : "";
+  if (on && !state.voiceShown){ state.voiceShown = true; enterVoice(); }
+  else if (!on && state.voiceShown){ state.voiceShown = false; leaveVoice(); }
+}
 function switchTab(tab){
   const prev = state.tab || "chat";
   state.tab = tab;
   el("modeChat").classList.toggle("on", tab === "chat");
   el("modeCode").classList.toggle("on", tab === "code");
-  el("modeMoss").classList.toggle("on", tab === "moss");
-  el("modeTts").classList.toggle("on", tab === "ttsst");
   el("modeVoice").classList.toggle("on", tab === "voice");
+  el("modeTts").classList.toggle("on", tab === "ttsst");
   const app = document.querySelector(".app");
-  app.classList.toggle("moss-on", tab === "moss");
   app.classList.toggle("ttsst-on", tab === "ttsst");
-  app.classList.toggle("voice-on", tab === "voice");
-  el("mossStudio").hidden = tab !== "moss";
   el("ttsStudio").hidden = tab !== "ttsst";
-  el("voiceStudio").hidden = tab !== "voice";
-  el("term").style.display = (tab === "moss" || tab === "ttsst" || tab === "voice") ? "none" : "";
-  if (tab === "moss" && prev !== "moss") enterMoss();
-  if (tab !== "moss" && prev === "moss") leaveMoss();
   if (tab === "ttsst" && prev !== "ttsst") enterTtsst();
   if (tab !== "ttsst" && prev === "ttsst") leaveTtsst();
-  if (tab === "voice" && prev !== "voice") enterVoice();
-  if (tab !== "voice" && prev === "voice") leaveVoice();
+  syncVoiceMode();
 }
-function mossPct(prog){
-  return prog && prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
-}
-function mossDate(ts){
-  try { return new Date((ts || 0) * 1000).toLocaleString(); } catch (e) { return ""; }
-}
-function paintMoss(){
-  const st = state.moss.status || {};
-  const prog = st.progress || {};
-  const loaded = !!st.loaded, loading = !!st.loading;
-  const pill = el("mossPill");
-  pill.className = "pill " + (loaded ? "ready" : (loading || prog.running) ? "loading" : st.error ? "error" : "");
-  el("mossPillText").textContent = loaded ? t("moss_loaded") : loading ? t("moss_loading")
-    : st.error ? t("moss_error_pill") : t("moss_stopped");
-  el("mossRtState").textContent = st.runtime ? t("moss_installed") : t("moss_missing");
-  el("mossMdState").textContent = st.model ? t("moss_installed") : t("moss_missing");
-  el("mossRtBar").style.width = st.runtime ? "100%" : "0%";
-  el("mossMdBar").style.width = st.model ? "100%"
-    : (prog.scope === "model" && prog.running ? mossPct(prog) + "%" : "0%");
-  const busyProg = !!prog.running;
-  el("mossInstRt").disabled = !!st.runtime || busyProg || loading;
-  el("mossDlModel").disabled = !!st.model || busyProg || loading;
-  const ready = !!(st.runtime && st.model);
-  el("mossLoadRow").hidden = !ready;
-  el("mossLoad").disabled = !ready || loaded || loading;
-  el("mossUnload").disabled = (!loaded && !loading) || busyProg;
-  el("mossSpeak").disabled = !ready || state.moss.busy || busyProg || loading;
-  el("mossRefPick").disabled = !ready || state.moss.busy;
-  el("mossRefClear").hidden = !state.moss.ref;
-  el("mossRefName").textContent = state.moss.ref ? state.moss.ref.name : "";
-  el("mossSpeakHint").textContent = state.moss.busy ? t("moss_speaking") : "";
-  let ptext = "";
-  if (busyProg) {
-    if (prog.scope === "runtime") ptext = t("moss_progress_runtime", {detail: prog.detail || "…"});
-    else ptext = t("moss_progress_model", {pct: mossPct(prog), file: prog.file || ""});
-  } else if (prog.stage === "error" && prog.error) ptext = t("moss_error", {msg: prog.error});
-  else if (prog.stage === "done" && prog.scope) ptext = t("moss_done");
-  else if (st.error) ptext = t("moss_error", {msg: st.error});
-  el("mossProgressText").textContent = ptext;
-  paintDlg();
-}
-function paintDlg(){
-  const st = state.moss.status || {};
-  const ready = !!(st.runtime && st.model);
-  el("dlgRefAName").textContent = state.moss.dlgA ? state.moss.dlgA.name : "";
-  el("dlgRefBName").textContent = state.moss.dlgB ? state.moss.dlgB.name : "";
-  el("dlgRefAClear").hidden = !state.moss.dlgA;
-  el("dlgRefBClear").hidden = !state.moss.dlgB;
-  el("dlgGo").disabled = !ready || state.moss.dlgBusy || state.moss.busy;
-  el("dlgRefAPick").disabled = !ready || state.moss.dlgBusy || state.moss.busy;
-  el("dlgRefBPick").disabled = !ready || state.moss.dlgBusy || state.moss.busy;
-  el("dlgHint").textContent = state.moss.dlgBusy ? t("moss_speaking") : "";
-}
-function dlgUpload(event, who){
-  const file = (event.target.files || [])[0];
-  event.target.value = "";
-  if (!file) return;
-  if (file.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({name: file.name, data: String(reader.result || "")})});
-      if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
-      state.moss["dlg" + who] = {id: data.ref, name: data.name || file.name};
-      paintDlg();
-      toast(t("moss_ref_ok", {name: state.moss["dlg" + who].name}));
-    } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  };
-  reader.onerror = () => toast(t("moss_ref_error"), true);
-  reader.readAsDataURL(file);
-}
-function paintMossHistory(){
-  const box = el("mossHistory");
-  if (!box) return;
-  const items = state.moss.history || [];
-  if (!items.length) {
-    box.innerHTML = '<div class="hint">' + esc(t("moss_history_empty")) + '</div>';
-    return;
-  }
-  box.innerHTML = items.map((item) => {
-    const id = esc(item.id || "");
-    const secs = Number(item.seconds || 0).toFixed(1);
-    return '<div class="moss-hist">' +
-      '<button class="mini" data-moss-play="' + id + '" title="' + esc(t("moss_tab")) + '">▶</button>' +
-      '<div class="moss-hist-txt"><b>' + esc(item.text || "") + '</b><span>' +
-      esc(mossDate(item.created)) + " · " + esc(secs) + " s" +
-      (item.clone ? " · " + esc(t("moss_clone_tag")) + (item.ref_name ? " (" + esc(item.ref_name) + ")" : "") : "") +
-      (item.kind === "se" ? " · " + esc(t("se_tag")) + (item.steps ? " (" + Number(item.steps) + ")" : "") : "") +
-      (item.kind === "dialogue" ? " · " + esc(t("dlg_tag")) + (item.lines ? " (" + Number(item.lines) + ")" : "") : "") +
-      '</span></div>' +
-      '<a class="mini" href="/api/moss/audio/' + encodeURIComponent(item.id || "") + '" download="' + id + '.wav" title="' + esc(t("moss_export")) + '">⤓</a>' +
-      '<button class="mini" data-moss-del="' + id + '" title="' + esc(t("delete")) + '">×</button>' +
-      '</div>';
-  }).join("");
-}
-function pollMoss(){
-  clearTimeout(state.moss.timer);
-  state.moss.timer = setTimeout(async () => {
-    if (state.tab !== "moss") return;
-    await loadMoss();
-  }, 1200);
-}
-async function loadMoss(){
-  try {
-    const data = await api("/api/moss/status", {cache: "no-store"});
-    if (!data || data.error) return;
-    state.moss.status = data;
-    paintMoss();
-    const prog = data.progress || {};
-    if (data.loading || prog.running) pollMoss();
-  } catch (err) {}
-}
-async function loadMossHistory(){
-  try {
-    const data = await api("/api/moss/history", {cache: "no-store"});
-    if (data && Array.isArray(data.history)) { state.moss.history = data.history; paintMossHistory(); }
-  } catch (err) {}
-}
-async function enterMoss(){
-  state.moss.busy = false;
-  state.moss.status = state.moss.status || {};
-  paintMoss();
-  try {
-    const data = await api("/api/moss/enter", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-    if (state.tab === "moss") { state.moss.status = data; paintMoss(); }
-  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  loadStatus(); loadTts();
-  await loadMossHistory();
-  if (state.tab === "moss") { await loadMoss(); await loadSe(); }
-}
-async function leaveMoss(){
-  if (state.rec && state.recBtn === el("mossMic")) state.rec.stop();
-  if (state.se.mic){ state.se.drop = true; try { state.se.mic.stop(); } catch (e) {} }
-  clearTimeout(state.moss.timer);
-  clearTimeout(state.se.timer);
-  state.moss.busy = false;
-  state.se.busy = false;
-  try {
-    await api("/api/moss/leave", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-  } catch (err) {}
-  loadStatus(); loadTts();
-}
-function mossPost(path){
-  return api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-}
-async function mossAction(path){
-  try {
-    const data = await mossPost(path);
-    if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
-    if (data.status) { state.moss.status = data.status; paintMoss(); }
-    const prog = (state.moss.status || {}).progress || {};
-    if ((state.moss.status || {}).loading || prog.running) pollMoss();
-  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-}
-el("mossInstRt").onclick = () => mossAction("/api/moss/install");
-el("mossDlModel").onclick = () => mossAction("/api/moss/download");
-el("mossLoad").onclick = () => mossAction("/api/moss/load");
-el("mossUnload").onclick = async () => {
-  try { const data = await mossPost("/api/moss/unload"); if (data.status) { state.moss.status = data.status; paintMoss(); } }
-  catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-};
-el("mossRefPick").onclick = () => el("mossRefFile").click();
-el("mossRefClear").onclick = () => { state.moss.ref = null; paintMoss(); };
-el("mossRefFile").onchange = (event) => {
-  const file = (event.target.files || [])[0];
-  event.target.value = "";
-  if (!file) return;
-  if (file.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({name: file.name, data: String(reader.result || "")})});
-      if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
-      state.moss.ref = {id: data.ref, name: data.name || file.name};
-      paintMoss();
-      toast(t("moss_ref_ok", {name: state.moss.ref.name}));
-    } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  };
-  reader.onerror = () => toast(t("moss_ref_error"), true);
-  reader.readAsDataURL(file);
-};
-el("mossSpeak").onclick = async () => {
-  const text = (el("mossText").value || "").trim();
-  if (!text) { toast(t("moss_no_text"), true); return; }
-  if (state.moss.busy) return;
-  state.moss.busy = true;
-  paintMoss();
-  try {
-    const data = await api("/api/moss/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text, language: el("mossLang").value, n_vq: 12,
-        tokens: el("mossTok").value ? Math.round(Number(el("mossTok").value) * 12.5) : null,
-        ref: state.moss.ref ? state.moss.ref.id : null})});
-    if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
-    if (data.entry) {
-      const url = "/api/moss/audio/" + encodeURIComponent(data.entry.id) + "?t=" + Date.now();
-      el("mossPlayer").src = url;
-      el("mossDownload").href = url;
-      el("mossDownload").download = data.entry.id + ".wav";
-      el("mossPlayerWrap").hidden = false;
-      try { el("mossPlayer").play(); } catch (e) {}
-      state.moss.history.unshift(data.entry);
-      paintMossHistory();
-      toast(t("moss_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
-    }
-  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  finally { state.moss.busy = false; paintMoss(); loadMoss(); if (state.tab === "moss") loadSe(); }
-};
-el("dlgRefAPick").onclick = () => el("dlgRefAFile").click();
-el("dlgRefBPick").onclick = () => el("dlgRefBFile").click();
-el("dlgRefAClear").onclick = () => { state.moss.dlgA = null; paintDlg(); };
-el("dlgRefBClear").onclick = () => { state.moss.dlgB = null; paintDlg(); };
-el("dlgRefAFile").onchange = (event) => dlgUpload(event, "A");
-el("dlgRefBFile").onchange = (event) => dlgUpload(event, "B");
-el("dlgGo").onclick = async () => {
-  const script = (el("dlgText").value || "").trim();
-  if (!script) { toast(t("moss_no_text"), true); return; }
-  if (state.moss.dlgBusy) return;
-  state.moss.dlgBusy = true;
-  paintDlg();
-  try {
-    const data = await api("/api/moss/dialogue", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({script, language: el("mossLang").value,
-        refA: state.moss.dlgA ? state.moss.dlgA.id : null,
-        refB: state.moss.dlgB ? state.moss.dlgB.id : null})});
-    if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
-    if (data.entry) {
-      const url = "/api/moss/audio/" + encodeURIComponent(data.entry.id) + "?t=" + Date.now();
-      el("dlgPlayer").src = url;
-      el("dlgDownload").href = url;
-      el("dlgDownload").download = data.entry.id + ".wav";
-      el("dlgPlayerWrap").hidden = false;
-      try { el("dlgPlayer").play(); } catch (e) {}
-      state.moss.history.unshift(data.entry);
-      paintMossHistory();
-      toast(t("moss_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
-    }
-  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  finally { state.moss.dlgBusy = false; paintDlg(); loadMoss(); }
-};
-el("mossHistory").addEventListener("click", async (event) => {
-  const play = event.target.closest("[data-moss-play]");
-  if (play) {
-    const id = play.dataset.mossPlay;
-    const url = "/api/moss/audio/" + encodeURIComponent(id) + "?t=" + Date.now();
-    el("mossPlayer").src = url;
-    el("mossDownload").href = url;
-    el("mossDownload").download = id + ".wav";
-    el("mossPlayerWrap").hidden = false;
-    try { el("mossPlayer").play(); } catch (e) {}
-    return;
-  }
-  const del = event.target.closest("[data-moss-del]");
-  if (del) {
-    const id = del.dataset.mossDel;
-    try {
-      await api("/api/moss/history/" + encodeURIComponent(id), {method: "DELETE"});
-      state.moss.history = state.moss.history.filter((item) => item.id !== id);
-      paintMossHistory();
-    } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  }
-});
-el("mossHistClear").onclick = async () => {
-  if (!(state.moss.history || []).length) return;
-  try {
-    await mossPost("/api/moss/history/clear");
-    state.moss.history = [];
-    paintMossHistory();
-  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-};
-/* --------------------------- MOSS-SoundEffect v2.0 ------------------------ */
-function paintSe(){
-  const st = state.se.status || {};
-  const prog = st.progress || {};
-  const loaded = !!st.loaded, loading = !!st.loading;
-  const pill = el("sePill");
-  if (pill) pill.className = "pill " + (loaded ? "ready" : (loading || prog.running) ? "loading" : st.error ? "error" : "");
-  el("sePillText").textContent = loaded ? t("moss_loaded") : loading ? t("moss_loading")
-    : st.error ? t("moss_error_pill") : t("moss_stopped");
-  el("seRtState").textContent = st.runtime ? t("moss_installed") : t("moss_missing");
-  el("seMdState").textContent = st.model ? t("moss_installed") : t("moss_missing");
-  el("seRtBar").style.width = st.runtime ? "100%" : "0%";
-  el("seMdBar").style.width = st.model ? "100%"
-    : (prog.scope === "model" && prog.running ? mossPct(prog) + "%" : "0%");
-  const busyProg = !!prog.running;
-  el("seInstRt").disabled = !!st.runtime || busyProg || loading;
-  el("seDlModel").disabled = (!!st.model && !!st.translate) || busyProg || loading;
-  const ready = !!(st.runtime && st.model);
-  el("seLoad").disabled = !ready || loaded || loading || busyProg;
-  el("seUnload").disabled = (!loaded && !loading) || busyProg;
-  el("seGen").disabled = !ready || state.se.busy || busyProg || loading;
-  el("seHint").textContent = state.se.busy ? t("se_generating") : (state.se.micHint || "");
-  paintSeMic();
-  let ptext = "";
-  if (busyProg) {
-    if (prog.scope === "runtime") ptext = t("moss_progress_runtime", {detail: prog.detail || "…"});
-    else ptext = t("moss_progress_model", {pct: mossPct(prog), file: prog.file || ""});
-  } else if (prog.stage === "error" && prog.error) ptext = t("se_error", {msg: prog.error});
-  else if (prog.stage === "done" && prog.scope) ptext = t("moss_done");
-  else if (st.error) ptext = t("se_error", {msg: st.error});
-  el("seProgressText").textContent = ptext;
-}
-function pollSe(){
-  clearTimeout(state.se.timer);
-  state.se.timer = setTimeout(async () => {
-    if (state.tab !== "moss") return;
-    await loadSe();
-  }, 1200);
-}
-async function loadSe(){
-  try {
-    const data = await api("/api/se/status", {cache: "no-store"});
-    if (!data || data.error) return;
-    state.se.status = data;
-    paintSe();
-    const prog = data.progress || {};
-    if (data.loading || prog.running) pollSe();
-  } catch (err) {}
-}
-async function seAction(path){
-  try {
-    const data = await mossPost(path);
-    if (data.error) { toast(t("se_error", {msg: data.error}), true); return; }
-    if (data.status) { state.se.status = data.status; paintSe(); }
-    const prog = (state.se.status || {}).progress || {};
-    if ((state.se.status || {}).loading || prog.running) pollSe();
-  } catch (err) { toast(t("se_error", {msg: err.message}), true); }
-}
-el("seInstRt").onclick = () => seAction("/api/se/install");
-el("seDlModel").onclick = () => seAction("/api/se/download");
-el("seLoad").onclick = () => seAction("/api/se/load");
-el("seUnload").onclick = async () => {
-  try { const data = await mossPost("/api/se/unload"); if (data.status) { state.se.status = data.status; paintSe(); } }
-  catch (err) { toast(t("se_error", {msg: err.message}), true); }
-};
-el("seGen").onclick = async () => {
-  const prompt = (el("seText").value || "").trim();
-  if (!prompt) { toast(t("moss_no_text"), true); return; }
-  if (state.se.busy) return;
-  state.se.busy = true;
-  paintSe();
-  try {
-    const data = await api("/api/se/generate", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({prompt, seconds: Number(el("seSeconds").value || 10),
-        steps: Number(el("seSteps").value || 100), cfg: 4.0})});
-    if (data.error) { toast(t("se_error", {msg: data.error}), true); return; }
-    if (data.entry) {
-      const url = "/api/moss/audio/" + encodeURIComponent(data.entry.id) + "?t=" + Date.now();
-      el("sePlayer").src = url;
-      el("seDownload").href = url;
-      el("seDownload").download = data.entry.id + ".wav";
-      el("sePlayerWrap").hidden = false;
-      try { el("sePlayer").play(); } catch (e) {}
-      state.moss.history.unshift(data.entry);
-      paintMossHistory();
-      toast(t("moss_done_toast", {s: Number(data.entry.seconds || 0).toFixed(1)}));
-    }
-  } catch (err) { toast(t("se_error", {msg: err.message}), true); }
-  finally { state.se.busy = false; paintSe(); loadSe(); loadMoss(); }
-};
-/* Dictee et traduction francais -> anglais pour la description des effets sonores. */
-function seMicHint(text){
-  state.se.micHint = text || "";
-  if (!state.se.busy) el("seHint").textContent = state.se.micHint;
-}
-function paintSeMic(){
-  const btn = el("seMic");
-  if (!btn) return;
-  const st = state.se;
-  if (st.mic){
-    btn.innerHTML = "■ <span>" + esc(t("se_mic_stop")) + "</span>";
-  } else if (st.micBusy){
-    btn.textContent = "…";
-  } else {
-    btn.innerHTML = "🎙 <span>" + esc(t("se_mic")) + "</span>";
-  }
-  btn.classList.toggle("rec", !!st.mic);
-  btn.disabled = !!st.micBusy;
-  const tr = el("seTr");
-  if (tr){
-    tr.setAttribute("aria-pressed", st.translate ? "true" : "false");
-    tr.title = t(st.translate ? "se_tr_on_tip" : "se_tr_tip");
-  }
-}
-async function seMicToggle(){
-  const st = state.se;
-  if (st.mic){ st.mic.stop(); return; }
-  if (st.micBusy) return;
-  const stt = state.stt || {};
-  if (!stt.available || !stt.installed){ toast(t("voice_stt_missing"), true); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
-    const rec = new MediaRecorder(stream);
-    const chunks = [];
-    st.mic = rec;
-    st.drop = false;
-    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
-    rec.onstop = async () => {
-      stream.getTracks().forEach((tr) => tr.stop());
-      if (st.mic === rec) st.mic = null;
-      paintSeMic();
-      if (st.drop){ st.drop = false; seMicHint(""); return; }
-      const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
-      if (!blob.size) return;
-      st.micBusy = true;
-      seMicHint(t("se_mic_busy"));
-      paintSeMic();
-      try {
-        const res = await fetch("/api/transcribe", {method: "POST", headers: {"Content-Type": blob.type}, body: blob});
-        const data = await res.json();
-        if (data.error) throw new Error(data.error);
-        let text = String(data.text || "").trim();
-        if (!text){ seMicHint(""); return; }
-        if (st.translate){
-          seMicHint(t("se_translating"));
-          const tr = await api("/api/se/translate", {method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({text})});
-          if (tr.error) throw new Error(tr.error);
-          text = String(tr.text || "").trim();
-          if (!text) throw new Error(t("se_translate_empty"));
-        }
-        const box = el("seText");
-        const joined = (box.value.trim() ? box.value.trim() + " " : "") + text;
-        box.value = joined.slice(0, 500);
-        seMicHint("");
-        box.focus();
-      } catch (err){
-        toast(t("se_mic_error", {msg: (err && err.message) || "?"}), true);
-        seMicHint("");
-      } finally {
-        st.micBusy = false;
-        paintSeMic();
-      }
-    };
-    rec.start();
-    seMicHint("");
-    paintSeMic();
-  } catch (err){ toast(t("se_mic_error", {msg: err.message}), true); }
-}
-el("seMic").onclick = () => seMicToggle();
-el("seTr").onclick = () => {
-  state.se.translate = !state.se.translate;
-  paintSeMic();
-  toast(t(state.se.translate ? "se_tr_on" : "se_tr_off"));
-};
-paintSeMic();
 /* -------- conversation vocale : Parakeet (ecoute) -> Bonsai (cerveau) -> Magpie (voix) -------- */
-const VOICE_GAP_MS = 2000;      // 2 s de silence = fin du tour, le message part
+const VOICE_GAP_MS = 2000;      // 2 s de silence = fin du tour (phrase hesitante)
+const VOICE_GAP_FAST_MS = 1300; // phrase nette sans longue pause = fin du tour plus vite
+const VOICE_PAUSE_MS = 400;     // une silence plus long pendant la phrase = hesitation
+const VOICE_TICK_MS = 50;       // periode de voiceTick
 const VOICE_MAX_MS = 30000;     // securite : 30 s max par prise de parole
-const VOICE_BARGE_MS = 250;     // parole continue pendant la reponse = interruption
+const VOICE_BARGE_MS = 500;     // parole continue pendant la reponse = interruption
+const VOICE_BARGE_ECHO_GAIN = 1.6; // seuil plus haut quand le haut-parleur parle (echo)
+const VOICE_HUSH_MIN_MS = 250;  // apres une coupure, parole reelle minimale pour valider
+const VOICE_PREROLL = 0.7;      // secondes d'audio gardees avant la detection de parole
+// Zonos3 invente des mots sur une phrase tres courte : on ne lit jamais un morceau
+// plus court seul, on le colle a la phrase suivante.
+const VOICE_MIN_CHUNK = 26;
 const VOICE_COOLDOWN_MS = 350;  // laisse le haut-parleur se taire avant de reecouter
 const VOICE_THRESH = {low: 0.05, medium: 0.028, high: 0.012};
+const VOICE_BAND_GAIN = 1.25;   // compense l'energie retiree par le filtre de bande
+const VOICE_NOISE_LISTEN = 2.5; // le seuil d'ecoute reste au moins 8 dB au-dessus du bruit
+const VOICE_NOISE_BARGE = 2.5;  // idem pour la coupure de parole (+8 dB)
 function voiceThreshold(){
-  return VOICE_THRESH[el("voiceSens").value] || VOICE_THRESH.medium;
+  return (VOICE_THRESH[el("voiceSens").value] || VOICE_THRESH.medium) * VOICE_BAND_GAIN;
+}
+// Estimation du bruit de fond : descend vite, remonte lentement (constante ~25 s).
+function voiceFloorTrack(rms){
+  const v = state.voice;
+  if (v.noise == null){ v.noise = rms; return; }
+  v.noise += (rms - v.noise) * (rms < v.noise ? 0.25 : 0.002);
+}
+// Seuil d'ecoute : la sensibilite choisie, mais jamais sous le bruit de fond ambiant.
+function voiceListenThreshold(){
+  return Math.max(voiceThreshold(), (state.voice.noise || 0) * VOICE_NOISE_LISTEN);
+}
+// Seuil pour couper la parole : plus bas que celui de l'ecoute, pour que la voix passe
+// meme quand le haut-parleur parle fort (le texte transcrit valide ensuite la coupure).
+function voiceBargeThreshold(){
+  return Math.max(0.011, voiceThreshold() * 0.75, (state.voice.noise || 0) * VOICE_NOISE_BARGE);
+}
+// Duree de silence qui termine le tour : plus courte si la phrase a ete nette.
+function voiceGapMs(){
+  const v = state.voice;
+  return v.pauses === 0 && v.speechMs >= 500 ? VOICE_GAP_FAST_MS : VOICE_GAP_MS;
+}
+// Mots outils ignores quand on compare un texte entendu au texte deja lu.
+const VOICE_STOP = new Set(["les", "des", "une", "est", "que", "qui", "pas", "pour", "dans", "sur",
+  "avec", "vous", "nous", "elle", "ils", "elles", "mais", "donc", "cette", "ces", "aux", "ses",
+  "son", "mon", "ton", "leur", "leurs", "tout", "tous", "toute", "toutes", "plus", "moins", "tres",
+  "bien", "the", "and", "for", "that", "this", "with", "you", "are", "was", "were", "have", "has",
+  "had", "not", "but", "from", "they", "what", "which", "will", "would", "can", "could", "should",
+  "there", "their", "your", "our", "its", "los", "las", "por", "para", "que", "con", "como"]);
+// Compare un texte entendu au texte deja lu : vrai si c'est surtout l'echo du haut-parleur.
+function voiceEchoLike(text, spoken){
+  const low = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const clean = (s) => low(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const what = clean(text), said = clean(spoken);
+  if (!what) return true;
+  if (!said) return false;
+  if (/^[a-z0-9 ]+$/.test(what)){
+    const words = what.split(" ").filter((w) => w.length >= 3 && !VOICE_STOP.has(w));
+    if (!words.length) return false;
+    const have = new Set(said.split(" "));
+    const hits = words.filter((w) => have.has(w)).length;
+    return hits / words.length >= 0.75;
+  }
+  // Ecritures sans espaces (chinois, japonais) : le texte entendu est dans ce qui a ete lu.
+  return what.length >= 2 && said.includes(what);
+}
+function voiceClientLog(msg){
+  try {
+    fetch("/api/client-log", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message: "voix : " + msg})});
+  } catch (e) {}
+}
+function voiceButtons(){
+  const v = state.voice;
+  const turn = v.turn;
+  const micBtn = el("voiceMic");
+  if (micBtn){
+    micBtn.classList.toggle("rec", !!v.on && !!v.mic);
+    micBtn.title = t(v.on ? "voice_mic_on_tip" : "voice_mic_off_tip");
+    micBtn.setAttribute("aria-pressed", v.on ? "true" : "false");
+  }
+  const halt = el("voiceHalt");
+  if (halt) halt.disabled = !(turn && !turn.muted && !turn.stopped && (v.phase === "speaking" || v.phase === "thinking"));
+  const stopGen = el("voiceStopGen");
+  if (stopGen) stopGen.disabled = !(turn && !turn.done && !turn.stopped && (v.phase === "thinking" || v.phase === "speaking"));
+  const resume = el("voiceResumeGen");
+  if (resume) resume.disabled = !(turn && turn.stopped && v.on && String(turn.answer || "").trim());
 }
 function voicePhase(phase){
   const v = state.voice;
@@ -5250,20 +4796,216 @@ function voicePhase(phase){
   const item = map[phase] || map.idle;
   el("voicePill").className = "pill " + item[1];
   el("voicePillText").textContent = t(item[0]);
-  el("voiceOn").textContent = t(v.on ? "voice_stop" : "voice_start");
-  const halt = el("voiceHalt");
-  if (halt) halt.disabled = !(phase === "speaking" || phase === "thinking");
+  voiceButtons();
 }
-// Arrete la lecture en cours (et la generation) sans couper le micro.
+// Arrete la lecture en cours : le texte de la reponse continue de s'ecrire.
 function voiceStopSpeech(){
   const v = state.voice;
+  const turn = v.turn;
   if (v.phase !== "speaking" && v.phase !== "thinking") return;
+  if (turn && !turn.muted && !turn.stopped){
+    turn.muted = true;
+    if (turn.speaker){ try { turn.speaker.close(); } catch (e) {} turn.speaker = null; }
+    if (v.ttsCtrl){ const c = v.ttsCtrl; v.ttsCtrl = null; try { c.abort(); } catch (e) {} }
+    if (v.audio){
+      const a = v.audio; v.audio = null;
+      try { a.pause(); } catch (e) {}
+      try { if (a.onended) a.onended(); } catch (e) {}
+      try { URL.revokeObjectURL(v.url); } catch (e) {}
+    }
+    voiceLog("sys", t("voice_read_stopped"));
+    v.lastSound = performance.now();
+    v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
+    if (turn.done){
+      if (v.turn === turn) v.turn = null;
+      voiceAfterAnswer();
+    } else {
+      voicePhase("thinking");
+    }
+    voiceButtons();
+    return;
+  }
   voiceCancelAnswer();
   v.gen++;
+  v.turn = null;
   v.lastSound = performance.now();
   v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
-  if (v.on){ voiceLog("sys", t("voice_interrupted")); voicePhase("listening"); }
+  if (v.on){ voiceLog("sys", t("voice_interrupted")); voiceAfterAnswer(); }
   else voicePhase("idle");
+  voiceButtons();
+}
+// Arrete la generation du texte en cours (et la lecture). Le texte deja recu reste.
+function voiceStopGen(){
+  const v = state.voice;
+  const turn = v.turn;
+  if (!turn || turn.done || turn.stopped) return;
+  turn.stopped = true;
+  turn.muted = true;
+  if (turn.speaker){ try { turn.speaker.close(); } catch (e) {} turn.speaker = null; }
+  if (v.ttsCtrl){ const c = v.ttsCtrl; v.ttsCtrl = null; try { c.abort(); } catch (e) {} }
+  if (v.audio){
+    const a = v.audio; v.audio = null;
+    try { a.pause(); } catch (e) {}
+    try { if (a.onended) a.onended(); } catch (e) {}
+    try { URL.revokeObjectURL(v.url); } catch (e) {}
+  }
+  const ctrl = turn.ctrl;
+  turn.ctrl = null;
+  if (v.ctrl === ctrl) v.ctrl = null;
+  if (ctrl){ try { ctrl.abort(); } catch (e) {} }
+  if (v.chatId){
+    fetch("/api/stop", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({chat_id: v.chatId})}).catch(() => {});
+  }
+  v.gen++;
+  v.bargeAt = 0;
+  v.lastSound = performance.now();
+  v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
+  voiceLog("sys", t("voice_gen_stopped"));
+  if (v.auto && v.mic) voicePhase("listening");
+  else voicePhase("idle");
+  paintVoiceTab();
+  voiceButtons();
+}
+// Reprend la generation du texte la ou elle s'est arretee.
+async function voiceResumeGen(){
+  const v = state.voice;
+  const turn = v.turn;
+  if (!turn || !turn.stopped || !v.chatId) return;
+  turn.stopped = false;
+  turn.done = false;
+  turn.muted = false;
+  turn.parked = false;
+  turn.speakBuf = "";
+  turn.ctrl = new AbortController();
+  const gen = ++v.gen;
+  turn.gen = gen;
+  v.ctrl = turn.ctrl;
+  v.bargeAt = 0;
+  if (!v.on) v.on = true;
+  turn.speaker = voiceSpeaker(gen, () => {
+    if (turn.metrics.firstVoice != null) return;
+    turn.metrics.firstVoice = Math.round(performance.now() - turn.metrics.t0);
+    voiceTurnLog(turn);
+  });
+  voicePhase("thinking");
+  voiceButtons();
+  try {
+    await voiceChatStream(turn, gen, {chat_id: v.chatId, continue: true, mode: "chat", web: false});
+  } catch (err){
+    if (v.gen !== gen || !v.on) return;
+    if (err && err.name === "AbortError") return;
+    if (v.ctrl === turn.ctrl) v.ctrl = null;
+    turn.ctrl = null;
+    turn.stopped = true;
+    voiceLog("sys", t("voice_brain_error", {msg: (err && err.message) || "?"}));
+    if (v.auto && v.mic) voicePhase("listening");
+    else voicePhase("idle");
+    voiceButtons();
+  }
+}
+// Met la voix en pause sans toucher a la generation : la reponse attend la suite.
+function voiceHush(){
+  const v = state.voice;
+  if (v.turn && v.turn.speaker) v.turn.speaker.pause();
+  else if (v.audio){ try { v.audio.pause(); } catch (e) {} }
+}
+// Envoie a la voix les phrases en attente (apres une pause ou en fin de reponse).
+function voiceFlush(turn){
+  if (!turn || turn.parked || turn.muted || !turn.speaker) return;
+  const v = state.voice;
+  if (v.phase === "thinking" && /[\p{L}\p{N}]/u.test(turn.speakBuf)){
+    const first = voiceNextSentence(turn.speakBuf, true, !turn.spokenAny);
+    if (first){ turn.speakBuf = first[1]; voicePush(turn, first[0]); }
+  }
+  while (v.phase === "speaking"){
+    const piece = voiceNextSentence(turn.speakBuf, true, !turn.spokenAny);
+    if (!piece && turn.speakBuf.length > 220){
+      const cut = turn.speakBuf.lastIndexOf(" ", 200);
+      const take = cut > 80 ? cut : 200;
+      voicePush(turn, turn.speakBuf.slice(0, take));
+      turn.speakBuf = turn.speakBuf.slice(take);
+      continue;
+    }
+    if (!piece) break;
+    turn.speakBuf = piece[1];
+    voicePush(turn, piece[0]);
+  }
+  if (turn.done){
+    const rest = turn.speakBuf.trim();
+    if (rest) voicePush(turn, rest);
+    turn.speakBuf = "";
+    turn.speaker.end();
+  }
+}
+// Ajoute un morceau de reponse a la voix, sauf si la reponse est en pause.
+function voicePush(turn, piece){
+  if (!turn || turn.parked || !turn.speaker) return;
+  turn.spokenText = (turn.spokenText || "") + " " + piece;
+  turn.speaker.push(piece);
+  turn.spokenAny = true;
+}
+// Rien n'a ete dit apres une coupure : la reponse en attente reprend.
+function voiceAfterEmpty(){
+  const v = state.voice;
+  v.lastSound = performance.now();
+  if (!v.on) return;
+  if (v.turn && v.turn.parked && v.turn.gen === v.gen){
+    voiceClientLog("rien de transcris, la reponse reprend");
+    voiceResume();
+  } else voiceAfterAnswer();
+}
+// Fin de tour : en automatique le micro repart en ecoute, en manuel tout s'arrete.
+function voiceAfterAnswer(){
+  const v = state.voice;
+  if (!v.on) return;
+  if (!v.auto){ voiceStop(); return; }
+  if (v.mic) voicePhase("listening");
+  else voicePhase("idle");
+}
+// Reprend la reponse mise en pause par une coupure accidentelle, au meme endroit.
+function voiceResume(){
+  const v = state.voice;
+  const turn = v.turn;
+  if (!turn || !v.on){ voicePhase("listening"); return; }
+  turn.parked = false;
+  if (turn.muted){
+    if (turn.done){ if (v.turn === turn) v.turn = null; voiceAfterAnswer(); }
+    else voicePhase("thinking");
+    voiceButtons();
+    return;
+  }
+  const answer = String(turn.answer || "").trim();
+  if (turn.done && answer){
+    turn.answer = answer;
+    voiceBotShow(turn);
+    voiceBotDone(turn);
+  }
+  if (turn.done && !answer){
+    v.turn = null;
+    v.lastSound = performance.now();
+    voicePhase("listening");
+    return;
+  }
+  if (!turn.speaker) turn.speaker = voiceSpeaker(turn.gen);
+  voicePhase("thinking");
+  if (turn.speaker.resume()) voicePhase("speaking");
+  voiceFlush(turn);
+}
+// Une vraie nouvelle question remplace la reponse en pause : on arrete sa generation.
+function voiceDropTurn(turn){
+  const v = state.voice;
+  if (turn){
+    if (turn.speaker){ try { turn.speaker.close(); } catch (e) {} turn.speaker = null; }
+    if (turn.ctrl){ const c = turn.ctrl; turn.ctrl = null; try { c.abort(); } catch (e) {} }
+    if (v.chatId){
+      fetch("/api/stop", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({chat_id: v.chatId})}).catch(() => {});
+    }
+    if (turn.spokenAny || String(turn.answer || "").trim()) voiceLog("sys", t("voice_interrupted"));
+  }
+  if (v.turn === turn) v.turn = null;
+  v.ctrl = null;
 }
 function voiceLog(role, text){
   const box = el("voiceLog");
@@ -5277,6 +5019,27 @@ function voiceLog(role, text){
 }
 function voiceLogEmpty(){
   el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
+}
+// Affiche la reponse dans le fil des qu'elle commence a arriver, et la met a jour.
+function voiceBotShow(turn){
+  const box = el("voiceLog");
+  const hint = box.querySelector(".hint");
+  if (hint) hint.remove();
+  const text = voicePlain(turn.answer);
+  if (!turn.node || !box.contains(turn.node)){
+    const node = document.createElement("div");
+    node.className = "voice-msg bot";
+    box.appendChild(node);
+    turn.node = node;
+  }
+  turn.node.textContent = text;
+  box.scrollTop = box.scrollHeight;
+  turn.logged = true;
+}
+function voiceBotDone(turn){
+  if (!turn || turn.chats) return;
+  turn.chats = true;
+  loadChats();
 }
 // Texte lisible dans le fil de la conversation : sans les symboles Markdown.
 function voicePlain(text){
@@ -5305,6 +5068,11 @@ function fillVocabSelect(select, options, value){
   if (value && Array.from(select.options).some((o) => o.value === value)) select.value = value;
 }
 function paintVoiceTab(){
+  const vv = state.voice;
+  if (!vv.autoInit){
+    try { vv.auto = localStorage.getItem("debridai_voice_auto") !== "0"; } catch (e) {}
+    vv.autoInit = true;
+  }
   const stt = state.stt || {};
   const llm = state.llm || {};
   const magpie = state.tts.magpie || {};
@@ -5315,11 +5083,17 @@ function paintVoiceTab(){
   el("voiceBrain").textContent = brain ? t("voice_ready")
     : llm.state === "loading" ? t("voice_loading") : t("voice_not_loaded");
   el("voiceBrain").style.color = brain ? "#cfe6da" : llm.state === "loading" ? "#e8d9a8" : "#ffb4b4";
-  const nano = (state.tts || {}).nano || {};
   const pocket = (state.tts || {}).pocket || {};
   const zonos = (state.tts || {}).zonos3 || {};
+  // Le moteur de lecture de la conversation suit le moteur des reglages au demarrage (Pocket TTS par defaut).
+  const selEng = el("voiceTtsEngine");
+  if (selEng && !state.voice.engInit){
+    const want = state.tts.engine === "magpie" || state.tts.engine === "pocket" ? state.tts.engine : "zonos3";
+    if (Array.from(selEng.options).some((o) => o.value === want)) selEng.value = want;
+    state.voice.engInit = true;
+  }
   const engine = voiceEngine();
-  const ttsOk = engine === "nano" ? !!nano.installed : engine === "pocket" ? !!pocket.installed
+  const ttsOk = engine === "pocket" ? !!pocket.installed
     : engine === "zonos3" ? !!zonos.installed : !!magpie.installed;
   el("voiceTts").textContent = t(ttsOk ? "voice_ready" : "voice_missing");
   el("voiceTts").style.color = ttsOk ? "#cfe6da" : "#ffb4b4";
@@ -5331,28 +5105,9 @@ function paintVoiceTab(){
   const diar = (stt.models || {})["moss-transcribe-diarize"] || {};
   if (diar.installed) sttChoices.push(["moss-transcribe-diarize", "MOSS-Transcribe-Diarize 0.9B (GPU)"]);
   fillVocabSelect(el("voiceSttModel"), sttChoices, stt.model);
-  el("voiceNanoBox").hidden = engine !== "nano";
   el("voicePocketBox").hidden = engine !== "pocket";
   el("voiceZonosBox").hidden = engine !== "zonos3";
-  if (engine === "nano"){
-    const info = nano.voice_info || [];
-    const voices = info.length ? info.map((it) => [it.voice, it.voice + (it.group ? " · " + it.group : "")])
-                               : [["Ava", "Ava"]];
-    fillVocabSelect(el("voiceVoice"), voices, state.voice.nanoVoice || state.tts.nanoVoice || "Ava");
-    const prog = nano.progress || {};
-    el("voiceNanoState").textContent = t(nano.installed ? "voice_ready" : "voice_missing");
-    el("voiceNanoState").style.color = nano.installed ? "#cfe6da" : "#ffb4b4";
-    const pct = prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
-    el("voiceNanoBar").style.width = nano.installed ? "100%" : (prog.scope === "model" && prog.running ? pct + "%" : "0%");
-    const busyNano = !!prog.running;
-    el("voiceNanoInst").disabled = !!nano.runtime || busyNano;
-    el("voiceNanoDl").disabled = !!nano.model || busyNano;
-    el("voiceNanoHint").textContent = busyNano ? t("moss_progress_runtime", {detail: prog.detail || "…"})
-      : !nano.installed ? t("voice_nano_missing") : t("voice_nano_hint");
-    el("voiceNanoRefName").textContent = state.tts.nanoRefName || "";
-    el("voiceNanoRefClear").hidden = !state.tts.nanoRef;
-    el("voiceNanoRefPick").disabled = busyNano;
-  } else if (engine === "pocket" || engine === "zonos3"){
+  if (engine === "pocket" || engine === "zonos3"){
     const st = engine === "pocket" ? pocket : zonos;
     const pre = engine === "pocket" ? "voicePocket" : "voiceZonos";
     const key = engine === "pocket" ? "pocket" : "zonos";
@@ -5380,16 +5135,17 @@ function paintVoiceTab(){
     const voices = [["auto", t("tts_magpie_auto")]].concat((magpie.voices || []).map((v) => [String(v).toLowerCase(), String(v)]));
     fillVocabSelect(el("voiceVoice"), voices, state.tts.magpieVoice || "auto");
   }
-  el("voiceOn").textContent = t(state.voice.on ? "voice_stop" : "voice_start");
-  el("voiceOn").classList.toggle("rec", !!state.voice.on);
+  const autoBox = el("voiceAuto");
+  if (autoBox) autoBox.checked = !!state.voice.auto;
+  voiceButtons();
 }
-function voiceEngine(){ const s = el("voiceTtsEngine"); const v = s ? s.value : "magpie"; return v === "nano" || v === "pocket" || v === "zonos3" ? v : "magpie"; }
+function voiceEngine(){ const s = el("voiceTtsEngine"); const v = s ? s.value : "zonos3"; return v === "pocket" || v === "zonos3" ? v : "zonos3"; }
 // A l'entree dans l'onglet Voix : charge le modele de chat et Magpie s'ils ne le sont pas.
 function voiceAutoLoad(){
   const llm = state.llm || {};
   const ready = llm.ready || llm.state === "ready";
   if (!ready && llm.state !== "loading" && llm.state !== "error" && state.model) switchModel(state.model);
-  if (voiceEngine() !== "magpie") return; // Nano, Pocket TTS et ZONOS3 se chargent au premier usage.
+  if (voiceEngine() !== "magpie") return; // Pocket TTS et ZONOS3 se chargent au premier usage.
   const magpie = state.tts.magpie || {};
   if (magpie.installed && !magpie.loaded && !magpie.loading){
     api("/api/tts/magpie/load", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -5398,36 +5154,92 @@ function voiceAutoLoad(){
 }
 async function voiceStart(){
   const v = state.voice;
-  if (v.on) return;
+  if (v.on && v.mic && (v.auto || v.phase === "recording")) return;
   await loadStatus();
   if (!state.stt.available || !state.stt.installed){
     toast(t("voice_stt_missing"), true);
     return;
   }
-  ttsStopSpeak();
-  v.on = true;
-  v.chatId = null;
-  v.gen++;
-  voiceLogEmpty();
+  // Micro rallume pendant une reponse en automatique : la reponse continue.
+  const keepTurn = v.on && v.auto && !v.mic && v.turn &&
+    (v.phase === "thinking" || v.phase === "speaking");
+  if (!keepTurn){
+    ttsStopSpeak();
+    if (v.on){
+      // Reprise manuelle : la lecture en cours est coupee, la conversation continue.
+      voiceCancelAnswer();
+    } else {
+      v.on = true;
+      // La conversation reste : seul le bouton Effacer la nettoie.
+      // Precharge le moteur de voix pour que la premiere phrase sorte sans attente.
+      fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text: "Bonjour.", lang: LANG, voice: voicePick(), engine: voiceEngine()})})
+        .then((res) => { if (res.ok) return res.blob(); }).catch(() => {});
+    }
+    v.gen++;
+    v.turn = null;
+    v.ctrl = null;
+  }
+  if (v.loop){ clearInterval(v.loop); v.loop = 0; }
+  if (v.stream){ v.stream.getTracks().forEach((tr) => tr.stop()); v.stream = null; }
+  if (v.ctx){ try { v.ctx.close(); } catch (e) {} v.ctx = null; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
     if (!v.on){ stream.getTracks().forEach((tr) => tr.stop()); return; }
     v.stream = stream;
     v.ctx = new (window.AudioContext || window.webkitAudioContext)();
     const source = v.ctx.createMediaStreamSource(stream);
+    // Filtre de bande de la parole (250-3400 Hz) : ignore les graves et les aigus hors voix.
+    const high = v.ctx.createBiquadFilter();
+    high.type = "highpass";
+    high.frequency.value = 250;
+    const low = v.ctx.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 3400;
+    source.connect(high);
+    high.connect(low);
     v.analyser = v.ctx.createAnalyser();
     v.analyser.fftSize = 1024;
-    source.connect(v.analyser);
+    low.connect(v.analyser);
     v.samples = new Uint8Array(v.analyser.fftSize);
+    // Pre-roll : le micro est enregistre en continu, on garde les 0,7 s avant la parole.
+    v.pcm = [];
+    v.pcmLen = 0;
+    v.pcmRate = v.ctx.sampleRate;
+    v.rec = false;
+    v.afterMs = 0;
+    v.bargeParked = false;
+    v.proc = null;
+    try {
+      const proc = v.ctx.createScriptProcessor(2048, 1, 1);
+      proc.onaudioprocess = (ev) => voiceCapture(ev.inputBuffer.getChannelData(0));
+      // Un ScriptProcessor ne traite le son que s'il est relie a la sortie : gain a 0.
+      const mute = v.ctx.createGain();
+      mute.gain.value = 0;
+      low.connect(proc);
+      proc.connect(mute);
+      mute.connect(v.ctx.destination);
+      v.proc = proc;
+    } catch (e) {}
     v.speechAt = 0;
     v.bargeAt = 0;
+    v.noise = null;
+    v.pauses = 0;
+    v.speechMs = 0;
+    v.silentMs = 0;
+    v.lastMetrics = null;
     v.lastSound = performance.now();
     v.cooldownUntil = 0;
     v.loop = setInterval(voiceTick, 50);
+    v.mic = true;
     paintVoiceTab();
-    voicePhase("listening");
+    if (v.auto){
+      if (keepTurn) voiceButtons();
+      else voicePhase("listening");
+    } else voiceBeginRec();
   } catch (err){
     v.on = false;
+    v.mic = false;
     paintVoiceTab();
     voicePhase("idle");
     toast(t("voice_mic_error", {msg: err.message}), true);
@@ -5436,24 +5248,60 @@ async function voiceStart(){
 function voiceStop(){
   const v = state.voice;
   v.on = false;
+  v.mic = false;
   v.gen++;
   v.phase = "idle";
   if (v.loop){ clearInterval(v.loop); v.loop = 0; }
-  if (v.recorder && v.recorder.state === "recording"){
-    try { v.recorder.onstop = null; v.recorder.stop(); } catch (e) {}
-  }
-  v.recorder = null;
-  v.chunks = [];
+  if (v.proc){ try { v.proc.onaudioprocess = null; v.proc.disconnect(); } catch (e) {} }
+  v.proc = null;
+  v.rec = false;
+  v.pcm = null;
+  v.pcmLen = 0;
+  v.pcmRate = 0;
+  v.afterMs = 0;
+  v.bargeParked = false;
   voiceCancelAnswer();
   if (v.stream){ v.stream.getTracks().forEach((tr) => tr.stop()); v.stream = null; }
   if (v.ctx){ try { v.ctx.close(); } catch (e) {} v.ctx = null; }
   v.analyser = null;
   v.samples = null;
+  v.noise = null;
+  v.lastMetrics = null;
   const lvl = el("voiceLevel").firstElementChild;
   if (lvl) lvl.style.width = "0%";
   setSideMeter(-60);
   paintVoiceTab();
   voicePhase("idle");
+}
+// Coupe le microphone sans arreter la conversation : la reflexion et la lecture continuent.
+function voiceMicStop(){
+  const v = state.voice;
+  if (!v.mic) return;
+  if (v.rec) voiceEndRec(0);   // la phrase commencee part encore au modele
+  v.mic = false;
+  v.rec = false;
+  v.speechAt = 0;
+  v.bargeAt = 0;
+  v.afterMs = 0;
+  v.bargeParked = false;
+  if (v.loop){ clearInterval(v.loop); v.loop = 0; }
+  if (v.proc){ try { v.proc.onaudioprocess = null; v.proc.disconnect(); } catch (e) {} }
+  v.proc = null;
+  v.pcm = null;
+  v.pcmLen = 0;
+  v.pcmRate = 0;
+  if (v.stream){ v.stream.getTracks().forEach((tr) => tr.stop()); v.stream = null; }
+  if (v.ctx){ try { v.ctx.close(); } catch (e) {} v.ctx = null; }
+  v.analyser = null;
+  v.samples = null;
+  v.noise = null;
+  v.lastMetrics = null;
+  const lvl = el("voiceLevel").firstElementChild;
+  if (lvl) lvl.style.width = "0%";
+  setSideMeter(-60);
+  if (v.phase === "listening") voicePhase("idle");
+  else voiceButtons();
+  paintVoiceTab();
 }
 // Coupe la voix en cours (Magpie) et la generation du chat.
 function voiceCancelAnswer(){
@@ -5477,6 +5325,11 @@ function voiceCancelAnswer(){
     }
     stopped = true;
   }
+  if (v.turn){
+    if (v.turn.speaker){ try { v.turn.speaker.close(); } catch (e) {} v.turn.speaker = null; }
+    v.turn.parked = false;
+    v.turn = null;
+  }
   return stopped;
 }
 function voiceTick(){
@@ -5493,8 +5346,9 @@ function voiceTick(){
   if (level) level.style.width = Math.min(100, Math.round(rms * 700)) + "%";
   setSideMeter(20 * Math.log10(Math.max(rms, 1e-6)));
   const now = performance.now();
-  const loud = rms > voiceThreshold();
-  if (v.phase === "listening"){
+  const loud = rms > voiceListenThreshold();
+  if (v.phase === "listening" && v.mic){
+    if (!loud) voiceFloorTrack(rms);
     if (loud && now >= v.cooldownUntil){
       if (!v.speechAt) v.speechAt = now;
       if (now - v.speechAt >= 70) voiceBeginRec();
@@ -5502,77 +5356,155 @@ function voiceTick(){
       v.speechAt = 0;
     }
   } else if (v.phase === "recording"){
-    if (loud) v.lastSound = now;
-    if (now - v.lastSound >= VOICE_GAP_MS || now - v.recAt >= VOICE_MAX_MS) voiceEndRec();
-  } else if (v.phase === "thinking" || v.phase === "speaking"){
-    // L'utilisateur reprend la parole : la reponse est coupee.
     if (loud){
+      if (v.silentMs >= VOICE_PAUSE_MS) v.pauses++;
+      v.silentMs = 0;
+      v.speechMs += VOICE_TICK_MS;
+      v.afterMs += VOICE_TICK_MS;
+      v.lastSound = now;
+    } else {
+      v.silentMs += VOICE_TICK_MS;
+    }
+    const gap = voiceGapMs();
+    if (now - v.lastSound >= gap || now - v.recAt >= VOICE_MAX_MS) voiceEndRec(gap);
+  } else if (v.phase === "thinking" || v.phase === "speaking"){
+    // L'utilisateur reprend la parole : la reponse est coupee. Le seuil monte
+    // quand le haut-parleur parle, pour ne pas couper sur l'echo de la voix.
+    const bargeRms = voiceBargeThreshold() * (v.audio ? VOICE_BARGE_ECHO_GAIN : 1);
+    if (v.mic && rms > bargeRms){
       if (!v.bargeAt) v.bargeAt = now;
       if (now - v.bargeAt >= VOICE_BARGE_MS) voiceBargeIn();
     } else {
       v.bargeAt = 0;
+      voiceFloorTrack(rms);
     }
   }
 }
 function voiceBargeIn(){
   const v = state.voice;
-  const was = v.phase;
   v.bargeAt = 0;
-  voiceCancelAnswer();
-  if (was === "speaking") voiceLog("sys", t("voice_interrupted"));
-  v.gen++;
+  // Coupure : la voix se tait, mais la generation continue (reprise si rien n'est dit).
+  voiceHush();
+  if (v.turn) v.turn.parked = true;
   v.lastSound = performance.now();
+  // Echo possible seulement si la voix de l'assistant etait en train de parler.
+  v.bargeParked = v.phase === "speaking";
+  voiceClientLog("coupure detectee (seuil " + Math.round(20 * Math.log10(voiceBargeThreshold() * (v.audio ? VOICE_BARGE_ECHO_GAIN : 1)))
+    + " dB, bruit " + Math.round(20 * Math.log10(Math.max(v.noise || 0, 1e-6))) + " dB)");
   voiceBeginRec();
+}
+// Capture continue du micro (PCM en morceaux) : le pre-roll garde le debut des mots.
+function voiceCapture(buf){
+  const v = state.voice;
+  if (!v.on || !v.pcm) return;
+  v.pcm.push(new Float32Array(buf));
+  v.pcmLen = (v.pcmLen || 0) + buf.length;
+  const rate = v.pcmRate || 48000;
+  const keep = Math.round(rate * (v.rec ? 42 : 2.5));
+  while (v.pcm.length && v.pcmLen - v.pcm[0].length >= keep){
+    v.pcmLen -= v.pcm[0].length;
+    v.pcm.shift();
+  }
+}
+// Ne garde que les derniers `keep` echantillons (pre-roll avant la prise de parole).
+function voiceTrimPcm(keep){
+  const v = state.voice;
+  if (!v.pcm) return;
+  let drop = (v.pcmLen || 0) - keep;
+  while (drop > 0 && v.pcm.length){
+    const head = v.pcm[0];
+    if (head.length <= drop){ drop -= head.length; v.pcmLen -= head.length; v.pcm.shift(); }
+    else { v.pcm[0] = head.subarray(drop); v.pcmLen -= drop; drop = 0; }
+  }
+}
+// Encode le tampon PCM en WAV mono 16 bits (le serveur le ramene a 16 kHz).
+function voiceWavBlob(){
+  const v = state.voice;
+  const chunks = v.pcm || [];
+  const n = v.pcmLen || 0;
+  const rate = v.pcmRate || 0;
+  if (!n || !rate) return null;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const view = new DataView(buf);
+  const tag = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  tag(0, "RIFF"); view.setUint32(4, 36 + n * 2, true); tag(8, "WAVE");
+  tag(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  tag(36, "data"); view.setUint32(40, n * 2, true);
+  let off = 44;
+  for (const c of chunks){
+    for (let i = 0; i < c.length; i++){
+      const x = Math.max(-1, Math.min(1, c[i]));
+      view.setInt16(off, x < 0 ? x * 32768 : x * 32767, true);
+      off += 2;
+    }
+  }
+  return new Blob([buf], {type: "audio/wav"});
 }
 function voiceBeginRec(){
   const v = state.voice;
-  if (!v.stream || v.recorder) return;
-  let recorder;
-  try { recorder = new MediaRecorder(v.stream); } catch (err) {
-    voiceLog("sys", t("voice_mic_error", {msg: err.message}));
-    voicePhase("listening");
-    v.lastSound = performance.now();
-    return;
-  }
-  v.chunks = [];
+  if (!v.on || !v.pcm || !v.pcmRate || v.rec) return;
+  voiceTrimPcm(Math.round(v.pcmRate * VOICE_PREROLL));
+  v.rec = true;
   v.speechAt = 0;
-  v.recorder = recorder;
   v.recAt = performance.now();
   v.lastSound = v.recAt;
-  recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) v.chunks.push(ev.data); };
-  recorder.onstop = () => {
-    const chunks = v.chunks;
-    v.recorder = null;
-    v.chunks = [];
-    if (!v.on) return;
-    const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
-    if (!blob.size){ v.lastSound = performance.now(); voicePhase("listening"); return; }
-    voiceTranscribe(blob);
-  };
-  recorder.start();
+  v.pauses = 0;
+  v.speechMs = 0;
+  v.silentMs = 0;
+  v.afterMs = 0;
   voicePhase("recording");
 }
-function voiceEndRec(){
+function voiceEndRec(gap){
   const v = state.voice;
-  if (v.recorder && v.recorder.state === "recording") v.recorder.stop();
+  if (!v.rec) return;
+  v.rec = false;
+  const echoOnly = v.bargeParked && v.afterMs < VOICE_HUSH_MIN_MS;
+  v.bargeParked = false;
+  v.lastMetrics = {silence: Math.round(gap || 0), audio: Math.round(performance.now() - v.recAt), stt: 0,
+    speech: Math.round(v.speechMs || 0)};
+  if (!v.auto){ v.mic = false; paintVoiceTab(); }
+  const blob = echoOnly ? null : voiceWavBlob();
+  v.pcm = [];
+  v.pcmLen = 0;
+  if (!blob || !blob.size){
+    // Coupure par l'echo du haut-parleur (ou audio vide) : rien de dit, la reponse reprend.
+    voiceAfterEmpty();
+    return;
+  }
+  voiceTranscribe(blob);
 }
 async function voiceTranscribe(blob){
   const v = state.voice;
-  const gen = ++v.gen;
+  const guard = v.gen;
+  const parked = v.turn && v.turn.parked ? v.turn : null;
   voicePhase("transcribing");
+  const t0 = performance.now();
   try {
     const res = await fetch("/api/transcribe", {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob});
     const data = await res.json();
-    if (v.gen !== gen || !v.on) return;
+    if (v.gen !== guard || !v.on) return;
     if (data.error) throw new Error(data.error);
     const text = String(data.text || "").trim();
-    if (!text){ v.lastSound = performance.now(); voicePhase("listening"); return; }
-    voiceAsk(text, gen);
+    const m = Object.assign({silence: 0, audio: 0, stt: 0}, v.lastMetrics || {});
+    m.stt = Math.round(performance.now() - t0);
+    if (!text){ voiceAfterEmpty(); return; }
+    // Bruit trop court : le STT invente parfois un mot ("Thank you.") sur un souffle.
+    if (!parked && typeof m.speech === "number" && m.speech < 200){ voiceAfterEmpty(); return; }
+    if (parked && voiceEchoLike(text, (parked.spokenText || "") + " " + (parked.answer || ""))){
+      // C'est la voix de l'assistant entendue par le micro : la reponse continue.
+      voiceClientLog("echo de la voix ignore, la reponse reprend");
+      voiceAfterEmpty();
+      return;
+    }
+    if (parked) voiceDropTurn(parked);
+    const gen = ++v.gen;
+    voiceAsk(text, gen, m);
   } catch (err){
-    if (v.gen !== gen || !v.on) return;
+    if (v.gen !== guard || !v.on) return;
     voiceLog("sys", t("voice_stt_error", {msg: (err && err.message) || "?"}));
-    v.lastSound = performance.now();
-    voicePhase("listening");
+    voiceAfterEmpty();
   }
 }
 // Charge le modele de chat s'il ne l'est pas, puis attend qu'il soit pret.
@@ -5592,43 +5524,69 @@ function voiceWaitBrain(gen){
   });
 }
 // Decoupe la reponse en phrases : la voix commence a parler pendant que le modele ecrit.
-function voiceNextSentence(buf){
+// Si soft est vrai, une longue phrase sans ponctuation forte est coupee sur une virgule.
+// first : premier morceau de la reponse, coupe plus tot pour que la voix demarre vite.
+function voiceNextSentence(buf, soft, first){
   const m = /^(.*?[.!?…。！？])(\s+|$)/s.exec(buf);
   if (m && m[1].trim().length >= 2) return [m[1].trim(), buf.slice(m[0].length)];
   const nl = buf.indexOf("\n");
   if (nl > 0) return [buf.slice(0, nl).trim(), buf.slice(nl + 1)];
+  if (soft && buf.length >= (first ? 24 : 70)){
+    const re = /[,;:—–]\s/g;
+    const from = first ? 12 : 40, to = first ? 110 : 160;
+    let cut = -1, hit;
+    while ((hit = re.exec(buf))){
+      if (hit.index > to) break;
+      if (hit.index >= from) cut = hit.index;
+    }
+    if (cut >= from) return [buf.slice(0, cut + 1).trim(), buf.slice(cut + 1)];
+  }
   return null;
 }
 // File d'attente vocale : chaque phrase est preparee puis jouee dans l'ordre.
-function voiceSpeaker(gen){
+function voiceSpeaker(gen, onFirstPlay){
   const v = state.voice;
   const queue = [];
-  let ended = false, active = false, prefetched = null;
-  const live = () => v.gen === gen && v.on && (v.phase === "speaking" || v.phase === "thinking");
+  let ended = false, active = false, prefetched = null, closed = false, paused = false, ctrl = null;
+  let played = false, pending = "";
+  const live = () => !closed && v.gen === gen && v.on &&
+    (paused || v.phase === "speaking" || v.phase === "thinking");
   const fetchChunk = async (text) => {
-    const ctrl = new AbortController();
-    v.ttsCtrl = ctrl;
-    const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text, lang: LANG, voice: voicePick(), engine: voiceEngine()}), signal: ctrl.signal});
-    if (!res.ok){
-      let msg = String(res.status);
-      try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
-      throw new Error(msg);
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++){
+      ctrl = new AbortController();
+      v.ttsCtrl = ctrl;
+      try {
+        const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({text, lang: LANG, voice: voicePick(), engine: voiceEngine()}), signal: ctrl.signal});
+        if (!res.ok){
+          let msg = String(res.status);
+          try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
+          throw new Error(msg);
+        }
+        const url = URL.createObjectURL(await res.blob());
+        if (v.ttsCtrl === ctrl) v.ttsCtrl = null;
+        return url;
+      } catch (err){
+        if (v.ttsCtrl === ctrl) v.ttsCtrl = null;
+        if (err && err.name === "AbortError") throw err;
+        lastErr = err;
+      }
     }
-    if (v.ttsCtrl === ctrl) v.ttsCtrl = null;
-    return URL.createObjectURL(await res.blob());
+    throw lastErr || new Error("?");
   };
   const finish = () => {
     if (v.gen !== gen || !v.on) return;
     if (v.phase !== "speaking" && v.phase !== "thinking") return;
     v.lastSound = performance.now();
     v.cooldownUntil = performance.now() + VOICE_COOLDOWN_MS;
-    voicePhase("listening");
+    voiceAfterAnswer();
   };
   const pump = async () => {
     if (active) return;
     active = true;
     while (live() && (queue.length || !ended)){
+      if (paused){ await new Promise((r) => setTimeout(r, 25)); continue; }
       if (!queue.length){ await new Promise((r) => setTimeout(r, 25)); continue; }
       const text = queue.shift();
       let url;
@@ -5643,7 +5601,9 @@ function voiceSpeaker(gen){
       } catch (err){
         prefetched = null;
         if (!live() || (err && err.name === "AbortError")){ active = false; return; }
-        voiceLog("sys", t("voice_tts_error", {msg: (err && err.message) || "?"}));
+        const errMsg = (err && err.message) || "?";
+        voiceClientLog("erreur voix : " + errMsg);
+        voiceLog("sys", t("voice_tts_error", {msg: errMsg}));
         active = false;
         finish();
         return;
@@ -5653,10 +5613,15 @@ function voiceSpeaker(gen){
         prefetched = {text: queue[0], promise: fetchChunk(queue[0])};
         prefetched.promise.catch(() => {});
       }
+      while (paused && !closed){ await new Promise((r) => setTimeout(r, 25)); }
       if (!live()){ try { URL.revokeObjectURL(url); } catch (e) {} active = false; return; }
       const audio = new Audio(url);
       v.audio = audio;
       v.url = url;
+      if (!played){
+        played = true;
+        if (onFirstPlay){ try { onFirstPlay(); } catch (e) {} }
+      }
       await new Promise((resolve) => {
         const doneOnce = () => { try { URL.revokeObjectURL(url); } catch (e) {} if (v.audio === audio) v.audio = null; resolve(); };
         audio.onended = doneOnce;
@@ -5669,24 +5634,159 @@ function voiceSpeaker(gen){
   };
   return {
     push(text){
+      if (closed) return;
       const clean = String(text || "").replace(/\s+/g, " ").trim();
       if (!clean) return;
-      for (const piece of ttsSplitText(clean)) queue.push(piece);
+      pending = (pending ? pending + " " : "") + clean;
+      const pieces = ttsSplitText(pending);
+      // Un morceau court reste en attente : il sera colle a la suite.
+      while (pieces.length && (pieces.length > 1 || pieces[0].length >= VOICE_MIN_CHUNK)){
+        queue.push(pieces.shift());
+      }
+      pending = pieces.join(" ");
       if (live() && v.phase !== "speaking") voicePhase("speaking");
       pump();
     },
-    end(){ ended = true; if (!active) pump(); else if (live() && !queue.length) finish(); },
+    end(){
+      if (closed) return;
+      ended = true;
+      const tail = pending.trim();
+      pending = "";
+      if (tail){
+        if (queue.length){
+          if (prefetched && prefetched.text === queue[queue.length - 1]) prefetched = null;
+          queue[queue.length - 1] += " " + tail;
+        } else queue.push(tail);
+      }
+      if (!active) pump();
+    },
+    // Met la lecture en pause sans perdre la suite (coupure peut-etre accidentelle).
+    pause(){
+      if (closed) return;
+      paused = true;
+      if (v.audio){ try { v.audio.pause(); } catch (e) {} }
+    },
+    // Reprend la lecture exactement ou elle s'etait arretee.
+    resume(){
+      if (closed) return false;
+      paused = false;
+      if (v.audio){ const a = v.audio; try { a.play().catch(() => {}); } catch (e) {} }
+      return !!(v.audio || queue.length);
+    },
+    // Ferme ce lecteur : la file est videe et la synthese en cours est coupee.
+    close(){
+      closed = true;
+      paused = false;
+      queue.length = 0;
+      prefetched = null;
+      if (v.audio){
+        const a = v.audio; v.audio = null;
+        try { a.pause(); } catch (e) {}
+        try { if (a.onended) a.onended(); } catch (e) {}
+      }
+      if (ctrl){
+        const c = ctrl; ctrl = null;
+        if (v.ttsCtrl === c) v.ttsCtrl = null;
+        try { c.abort(); } catch (e) {}
+      }
+    },
   };
 }
-async function voiceAsk(text, gen){
+// Mesure d'un tour : les durees partent dans le journal du client.
+function voiceTurnLog(turn){
+  const m = turn && turn.metrics;
+  if (!m || m.logged) return;
+  m.logged = true;
+  voiceClientLog("tour : silence " + m.silence + " ms, audio " + (m.audio / 1000).toFixed(1)
+    + " s, transcription " + m.stt + " ms, premier mot " + m.firstText
+    + " ms, premiere voix " + m.firstVoice + " ms");
+}
+// Envoie une demande au chat et lit la reponse en flux. Sert au tour normal et a la reprise.
+async function voiceChatStream(turn, gen, payload){
+  const v = state.voice;
+  const response = await fetch("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload), signal: turn.ctrl.signal});
+  if (!response.ok || !response.body){
+    let msg = String(response.status);
+    try { const d = await response.json(); msg = d.error || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  while (true){
+    const {value, done} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream: true});
+    let cut;
+    while ((cut = buffer.indexOf("\n\n")) !== -1){
+      const frame = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      let event = "message";
+      const lines = [];
+      for (const line of frame.split("\n")){
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) lines.push(line.slice(5).trim());
+      }
+      let data = {};
+      try { data = lines.length ? JSON.parse(lines.join("\n")) : {}; } catch (e) { continue; }
+      if (event === "chat" && data.id) v.chatId = data.id;
+      else if (event === "delta"){
+        turn.answer += data.text || "";
+        turn.speakBuf += data.text || "";
+        if (turn.metrics.firstText == null) turn.metrics.firstText = Math.round(performance.now() - turn.metrics.t0);
+        voiceBotShow(turn);
+        if (!turn.parked && !turn.muted) voiceFlush(turn);
+      }
+      else if (event === "done" && typeof data.answer === "string" && !turn.answer) turn.answer = data.answer;
+      else if (event === "error") throw new Error(data.message || t("unknown_error"));
+    }
+    if (v.gen !== gen || !v.on) return;
+  }
+  if (v.gen !== gen || !v.on) return;
+  if (v.ctrl === turn.ctrl) v.ctrl = null;
+  turn.ctrl = null;
+  const answer = turn.answer.trim();
+  turn.answer = answer;
+  turn.done = true;
+  if (!answer){
+    if (!turn.parked){ v.turn = null; v.lastSound = performance.now(); voiceAfterAnswer(); }
+    voiceButtons();
+    return;
+  }
+  if (turn.parked){ voiceButtons(); return; }   // la reponse attend la fin de l'ecoute
+  voiceBotShow(turn);
+  voiceBotDone(turn);
+  if (turn.muted || !turn.speaker){
+    // Lecture arretee par l'utilisateur : le texte est la, la voix ne reprend pas.
+    if (v.turn === turn) v.turn = null;
+    v.lastSound = performance.now();
+    voiceAfterAnswer();
+    setTimeout(loadVoiceMemory, 4000);
+    voiceButtons();
+    return;
+  }
+  if (!turn.speakBuf.trim() && !turn.spokenAny) turn.speakBuf = answer;
+  voiceFlush(turn);
+  setTimeout(loadVoiceMemory, 4000);
+  voiceButtons();
+}
+async function voiceAsk(text, gen, metrics){
   const v = state.voice;
   voiceLog("user", text);
   voicePhase("thinking");
-  v.ctrl = new AbortController();
-  let answer = "";
-  let speakBuf = "";
-  let spokenAny = false;
-  const speaker = voiceSpeaker(gen);
+  const turn = {gen, answer: "", speaker: null, speakBuf: "", spokenText: "", spokenAny: false,
+    parked: false, muted: false, stopped: false, done: false, logged: false, ctrl: new AbortController(),
+    metrics: {silence: (metrics && metrics.silence) || 0, audio: (metrics && metrics.audio) || 0,
+      stt: (metrics && metrics.stt) || 0, t0: performance.now(),
+      firstText: null, firstVoice: null, logged: false}};
+  turn.speaker = voiceSpeaker(gen, () => {
+    if (turn.metrics.firstVoice != null) return;
+    turn.metrics.firstVoice = Math.round(performance.now() - turn.metrics.t0);
+    voiceTurnLog(turn);
+  });
+  v.turn = turn;
+  v.ctrl = turn.ctrl;
   try {
     if (!(state.llm.ready || state.llm.state === "ready")){
       if (!state.model) throw new Error(t("voice_no_model"));
@@ -5698,93 +5798,63 @@ async function voiceAsk(text, gen){
       const ready = await voiceWaitBrain(gen);
       if (v.gen !== gen || !v.on) return;
       if (!ready) throw new Error(t("voice_brain_timeout"));
-      if (!v.ctrl) v.ctrl = new AbortController();
+      if (v.turn !== turn || !turn.ctrl) turn.ctrl = new AbortController();
+      v.ctrl = turn.ctrl;
     }
-    const response = await fetch("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({chat_id: v.chatId, text, mode: "chat", web: false}),
-      signal: v.ctrl.signal});
-    if (!response.ok || !response.body){
-      let msg = String(response.status);
-      try { const d = await response.json(); msg = d.error || msg; } catch (e) {}
-      throw new Error(msg);
-    }
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let buffer = "";
-    while (true){
-      const {value, done} = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, {stream: true});
-      let cut;
-      while ((cut = buffer.indexOf("\n\n")) !== -1){
-        const frame = buffer.slice(0, cut);
-        buffer = buffer.slice(cut + 2);
-        let event = "message";
-        const lines = [];
-        for (const line of frame.split("\n")){
-          if (line.startsWith("event:")) event = line.slice(6).trim();
-          else if (line.startsWith("data:")) lines.push(line.slice(5).trim());
-        }
-        let data = {};
-        try { data = lines.length ? JSON.parse(lines.join("\n")) : {}; } catch (e) { continue; }
-        if (event === "chat" && data.id) v.chatId = data.id;
-        else if (event === "delta"){
-          answer += data.text || "";
-          speakBuf += data.text || "";
-          if (v.phase === "thinking" && /[\p{L}\p{N}]/u.test(speakBuf)){
-            // On parle des la premiere phrase pour masquer la suite de la generation.
-            const first = voiceNextSentence(speakBuf);
-            if (first){ speakBuf = first[1]; speaker.push(first[0]); spokenAny = true; }
-          }
-          while (v.phase === "speaking"){
-            const piece = voiceNextSentence(speakBuf);
-            if (!piece && speakBuf.length > 220){
-              const cut = speakBuf.lastIndexOf(" ", 200);
-              const take = cut > 80 ? cut : 200;
-              speaker.push(speakBuf.slice(0, take));
-              speakBuf = speakBuf.slice(take);
-              spokenAny = true;
-              continue;
-            }
-            if (!piece) break;
-            speakBuf = piece[1];
-            speaker.push(piece[0]);
-            spokenAny = true;
-          }
-        }
-        else if (event === "done" && typeof data.answer === "string" && !answer) answer = data.answer;
-        else if (event === "error") throw new Error(data.message || t("unknown_error"));
-      }
-      if (v.gen !== gen || !v.on) return;
-    }
-    if (v.gen !== gen || !v.on) return;
-    v.ctrl = null;
-    answer = answer.trim();
-    if (!answer){ v.lastSound = performance.now(); voicePhase("listening"); return; }
-    voiceLog("bot", voicePlain(answer));
-    loadChats();
-    const rest = speakBuf.trim();
-    if (rest) speaker.push(rest);
-    else if (!spokenAny) speaker.push(answer);
-    speaker.end();
+    await voiceChatStream(turn, gen, {chat_id: v.chatId, text, mode: "chat", web: false, voice: true});
   } catch (err){
     if (v.gen !== gen || !v.on) return;
     if (err && err.name === "AbortError") return;
-    v.ctrl = null;
+    if (v.ctrl === turn.ctrl) v.ctrl = null;
+    turn.ctrl = null;
     voiceLog("sys", t("voice_brain_error", {msg: (err && err.message) || "?"}));
     v.lastSound = performance.now();
-    voicePhase("listening");
+    if (v.turn === turn) v.turn = null;
+    if (!turn.parked) voiceAfterAnswer();
+    voiceButtons();
   }
+}
+/* ------------------------- memoire de la discussion vocale ----------------- */
+async function loadVoiceMemory(){
+  try {
+    const data = await api("/api/voice/memory", {cache: "no-store"});
+    if (data && Array.isArray(data.facts)){
+      state.voiceMem.facts = data.facts;
+      state.voiceMem.summary = data.summary || "";
+      paintVoiceMem();
+    }
+  } catch (e) {}
+}
+function paintVoiceMem(){
+  const box = el("voiceMemFacts");
+  if (!box) return;
+  const facts = state.voiceMem.facts || [];
+  box.innerHTML = facts.length
+    ? facts.map((fact) => '<div class="voice-mem-item"><span>' + esc(fact.text) + '</span>'
+        + '<button class="mini" data-id="' + esc(fact.id) + '" title="' + esc(t("delete")) + '">×</button></div>').join("")
+    : '<div class="hint">' + esc(t("voice_mem_empty")) + "</div>";
+  el("voiceMemSummary").textContent = state.voiceMem.summary || t("voice_mem_sum_empty");
+}
+async function voiceMemoryAction(patch){
+  try {
+    const data = await api("/api/voice/memory", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(patch)});
+    if (data.error){ toast(data.error, true); return; }
+    state.voiceMem.facts = data.facts || [];
+    state.voiceMem.summary = data.summary || "";
+    paintVoiceMem();
+  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
 }
 function enterVoice(){
   ttsStopSpeak();
-  voiceLogEmpty();
+  paintVoiceMem();
+  loadVoiceMemory();
   paintVoiceTab();
-  loadStatus().then(() => { paintVoiceTab(); if (state.tab === "voice") voiceAutoLoad(); });
+  loadStatus().then(() => { paintVoiceTab(); if (voiceActive()) voiceAutoLoad(); });
   loadTts();
   clearInterval(state.voice.statusTimer);
   state.voice.statusTimer = setInterval(() => {
-    if (state.tab !== "voice") return;
+    if (!voiceActive()) return;
     loadStatus().then(paintVoiceTab);
     loadTts();
   }, 1500);
@@ -5972,28 +6042,22 @@ el("ttsstRefClear").onclick = async () => {
   state.tts[key + "Ref"] = ""; state.tts[key + "RefName"] = "";
   await loadTts(); paintTtsStudio();
 };
-el("ttsstRefFile").onchange = (event) => {
+el("ttsstRefFile").onchange = async (event) => {
   const f = (event.target.files || [])[0];
   event.target.value = "";
   if (!f) return;
   if (f.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
   const key = state.ttsst.engine === "pocket" ? "pocket" : "zonos";
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({name: f.name, data: String(reader.result || "")})});
-      if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); return; }
-      const name = data.name || f.name;
-      const patch = {}; patch[key + "_ref"] = data.ref; patch[key + "_ref_name"] = name;
-      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)});
-      state.tts[key + "Ref"] = data.ref; state.tts[key + "RefName"] = name;
-      paintTtsStudio();
-      toast(t("ttsst_ref_ok", {name}));
-    } catch (err) { toast(t("ttsst_error", {msg: err.message}), true); }
-  };
-  reader.onerror = () => toast(t("moss_ref_error"), true);
-  reader.readAsDataURL(f);
+  try {
+    const data = await uploadRefFile(f, refTrimOn());
+    if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); return; }
+    const name = data.name || f.name;
+    const patch = {}; patch[key + "_ref"] = data.ref; patch[key + "_ref_name"] = name;
+    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)});
+    state.tts[key + "Ref"] = data.ref; state.tts[key + "RefName"] = name;
+    paintTtsStudio();
+    toast(refSuccessText(data, "ttsst_ref_ok"));
+  } catch (err) { toast(t("moss_ref_error"), true); }
 };
 el("ttsstGo").onclick = async () => {
   const text = (el("ttsstText").value || "").trim();
@@ -6129,7 +6193,7 @@ el("sideThresh").addEventListener("change", async () => {
     if (data.error) toast(data.error, true);
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
 });
-async function stopEverything(){
+function stopClientActivity(){
   try { if (state.voice.on) voiceStop(); } catch (e) {}
   try { if (state.rec) state.rec.stop(); } catch (e) {}
   try { if (state.ttsst.ctrl) state.ttsst.ctrl.abort(); } catch (e) {}
@@ -6138,7 +6202,10 @@ async function stopEverything(){
   try { ttsStopSpeak(); } catch (e) {}
   try { if (state.ctrl) state.ctrl.abort(); } catch (e) {}
   try { stopRun(); } catch (e) {}
-  document.querySelectorAll("#mossStudio audio, #ttsStudio audio, #voiceStudio audio").forEach((a) => { try { a.pause(); } catch (e) {} });
+  document.querySelectorAll("#ttsStudio audio, #voiceStudio audio").forEach((a) => { try { a.pause(); } catch (e) {} });
+}
+async function stopEverything(){
+  stopClientActivity();
   try {
     await fetch("/api/stop-all", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   } catch (e) {}
@@ -6146,20 +6213,108 @@ async function stopEverything(){
   loadStatus();
   loadTts();
   if (state.tab === "ttsst") paintTtsStudio();
-  if (state.tab === "moss") loadMoss();
+}
+async function unloadEverything(){
+  const btn = el("unloadAllBtn");
+  if (btn) btn.disabled = true;
+  stopClientActivity();
+  try {
+    const data = await api("/api/unload-all", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.error) toast(data.error, true);
+    else toast(t("unload_all_done"));
+  } catch (err) {
+    toast(t("unload_all_error", {msg: err.message}), true);
+  }
+  if (btn) btn.disabled = false;
+  loadStatus();
+  loadTts();
+  if (state.tab === "ttsst") paintTtsStudio();
 }
 el("stopAllBtn").onclick = stopEverything;
+el("unloadAllBtn").onclick = unloadEverything;
+
+/* --------------------- role (system prompt) laterale --------------------- */
+function paintSidePromptHint(msg, cls){
+  const hint = el("sidePromptHint");
+  if (!hint) return;
+  hint.textContent = msg || "";
+  hint.className = "hint" + (cls ? " " + cls : "");
+}
+function syncSysPromptSide(value, mode){
+  el("sidePrompt").value = value || "";
+  el("sidePromptMode").value = mode === "replace" ? "replace" : "add";
+}
+async function saveSidePrompt(patch, note){
+  try {
+    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(patch)});
+    if (data.error){ paintSidePromptHint(data.error, "err"); toast(data.error, true); return; }
+    const box = el("setSysPrompt");
+    if (box && "system_prompt" in patch) box.value = patch.system_prompt;
+    if ("system_prompt_mode" in patch) state.spMode = patch.system_prompt_mode === "replace" ? "replace" : "add";
+    paintSysPrompt();
+    paintSidePromptHint(note, "ok");
+    toast(note);
+  } catch (err) {
+    const msg = t("save_settings_error", {msg: err.message});
+    paintSidePromptHint(msg, "err");
+    toast(msg, true);
+  }
+}
+el("sidePromptSave").onclick = () => saveSidePrompt({
+  system_prompt: el("sidePrompt").value.trim(),
+  system_prompt_mode: el("sidePromptMode").value === "replace" ? "replace" : "add",
+}, t("sideprompt_saved"));
+el("sidePromptClear").onclick = () => {
+  syncSysPromptSide("", "add");
+  saveSidePrompt({system_prompt: "", system_prompt_mode: "add"}, t("sideprompt_cleared"));
+};
+el("sidePrompt").addEventListener("input", () => paintSidePromptHint(""));
+el("sidePromptMode").addEventListener("change", () => paintSidePromptHint(""));
+async function loadSidePrompt(){
+  try {
+    const data = await api("/api/settings", {cache: "no-store"});
+    const v = data.values || {};
+    syncSysPromptSide(v.system_prompt || "", v.system_prompt_mode);
+  } catch (e) {}
+}
 
 /* --------------------------------- events -------------------------------- */
 el("newChat").onclick = newChat;
 el("exportPdf").onclick = exportPdf;
 el("modeChat").onclick = () => setMode("chat");
 el("modeCode").onclick = () => setMode("code");
-el("modeMoss").onclick = () => switchTab("moss");
-el("modeTts").onclick = () => switchTab("ttsst");
 el("modeVoice").onclick = () => switchTab("voice");
-el("voiceOn").onclick = () => { if (state.voice.on) voiceStop(); else voiceStart(); };
+el("modeTts").onclick = () => switchTab("ttsst");
+el("voiceMic").onclick = () => {
+  const v = state.voice;
+  if (!v.on){ voiceStart(); return; }
+  if (v.auto){
+    // Le bouton micro ne coupe que l'ecoute : la reflexion et la lecture continuent.
+    if (v.mic) voiceMicStop();
+    else voiceStart();
+    return;
+  }
+  if (v.phase === "recording"){ voiceEndRec(0); return; }
+  // Manuel : nouvelle prise de parole, la lecture en cours est coupee.
+  voiceStart();
+};
 el("voiceHalt").onclick = voiceStopSpeech;
+el("voiceStopGen").onclick = voiceStopGen;
+el("voiceResumeGen").onclick = voiceResumeGen;
+el("voiceAuto").onchange = () => {
+  const v = state.voice;
+  v.auto = !!el("voiceAuto").checked;
+  try { localStorage.setItem("debridai_voice_auto", v.auto ? "1" : "0"); } catch (e) {}
+  if (v.on){
+    if (v.auto){
+      v.mic = v.phase === "listening" || v.phase === "recording";
+    } else if (v.phase === "listening"){
+      voiceStop();
+    }
+  }
+  paintVoiceTab();
+};
 el("voiceModel").onchange = (event) => { if (event.target.value) { switchModel(event.target.value); setTimeout(paintVoiceTab, 1200); } };
 el("voiceSttModel").onchange = async (event) => {
   const value = event.target.value;
@@ -6173,13 +6328,19 @@ el("voiceSttModel").onchange = async (event) => {
 };
 el("voiceTtsEngine").onchange = () => {
   paintVoiceTab();
-  if (voiceEngine() === "magpie") voiceAutoLoad(); else loadTts().then(paintVoiceTab);
+  const eng = voiceEngine();
+  // Un seul moteur de voix en memoire : libere la carte graphique.
+  for (const other of ["magpie", "pocket", "zonos3"]){
+    if (other !== eng) api("/api/tts/unload", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({engine: other})}).catch(() => {});
+  }
+  if (eng === "magpie") voiceAutoLoad(); else loadTts().then(paintVoiceTab);
 };
 function pollTtsllama(){
-  clearTimeout(state.voice.nanoTimer);
-  state.voice.nanoTimer = setTimeout(async () => {
+  clearTimeout(state.voice.ttsTimer);
+  state.voice.ttsTimer = setTimeout(async () => {
     const eng = voiceEngine();
-    if (state.tab !== "voice" || (eng !== "pocket" && eng !== "zonos3")) return;
+    if (!voiceActive() || (eng !== "pocket" && eng !== "zonos3")) return;
     await loadTts();
     paintVoiceTab();
     const st = (state.tts[eng] || {});
@@ -6199,6 +6360,37 @@ async function ttsllamaAction(engine, kind){
   el("voice" + cap + "Dl").onclick = () => ttsllamaAction(engine, "download");
 });
 function repaintTtsAll(){ paintVoice(); paintVoiceTab(); paintTtsSettings(); }
+const REF_TRIM_KEY = "debridai_ref_trim";
+function refTrimOn(){
+  try { return localStorage.getItem(REF_TRIM_KEY) !== "0"; } catch (e) { return true; }
+}
+function initRefTrim(){
+  const on = refTrimOn();
+  document.querySelectorAll(".refTrim").forEach((box) => {
+    box.checked = on;
+    box.onchange = () => {
+      try { localStorage.setItem(REF_TRIM_KEY, box.checked ? "1" : "0"); } catch (e) {}
+      document.querySelectorAll(".refTrim").forEach((b) => { b.checked = box.checked; });
+    };
+  });
+}
+function readAudioDataUrl(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("read"));
+    reader.readAsDataURL(file);
+  });
+}
+async function uploadRefFile(file, trimSilence){
+  const data = await readAudioDataUrl(file);
+  return api("/api/voice/ref", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({name: file.name, data, trim_silence: !!trimSilence})});
+}
+function refSuccessText(data, key){
+  if (data && data.trimmed) return t("ref_trim_ok", {name: data.name, before: data.before, after: data.after});
+  return t(key, {name: (data && data.name) || ""});
+}
 function wireTtsRef(prefix, key){
   const pick = el(prefix + "RefPick"), file = el(prefix + "RefFile"), clr = el(prefix + "RefClear");
   if (!pick || !file || !clr) return;
@@ -6210,28 +6402,22 @@ function wireTtsRef(prefix, key){
     state.tts[key + "Ref"] = ""; state.tts[key + "RefName"] = "";
     loadTts().then(repaintTtsAll);
   };
-  file.onchange = (event) => {
+  file.onchange = async (event) => {
     const f = (event.target.files || [])[0];
     event.target.value = "";
     if (!f) return;
     if (f.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({name: f.name, data: String(reader.result || "")})});
-        if (data.error) { toast(t("voice_error", {msg: data.error}), true); return; }
-        const name = data.name || f.name;
-        const patch = {};
-        patch[key + "_ref"] = data.ref; patch[key + "_ref_name"] = name;
-        await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)});
-        state.tts[key + "Ref"] = data.ref; state.tts[key + "RefName"] = name;
-        repaintTtsAll();
-        toast(t("moss_ref_ok", {name}));
-      } catch (err) { toast(t("voice_error", {msg: err.message}), true); }
-    };
-    reader.onerror = () => toast(t("moss_ref_error"), true);
-    reader.readAsDataURL(f);
+    try {
+      const data = await uploadRefFile(f, refTrimOn());
+      if (data.error) { toast(t("voice_error", {msg: data.error}), true); return; }
+      const name = data.name || f.name;
+      const patch = {};
+      patch[key + "_ref"] = data.ref; patch[key + "_ref_name"] = name;
+      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)});
+      state.tts[key + "Ref"] = data.ref; state.tts[key + "RefName"] = name;
+      repaintTtsAll();
+      toast(refSuccessText(data, "moss_ref_ok"));
+    } catch (err) { toast(t("moss_ref_error"), true); }
   };
 }
 wireTtsRef("voicePocket", "pocket");
@@ -6240,66 +6426,9 @@ wireTtsRef("sideVoicePocket", "pocket");
 wireTtsRef("sideVoiceZonos", "zonos");
 wireTtsRef("ttsPocket", "pocket");
 wireTtsRef("ttsZonos", "zonos");
-function pollNano(){
-  clearTimeout(state.voice.nanoTimer);
-  state.voice.nanoTimer = setTimeout(async () => {
-    if (state.tab !== "voice") return;
-    await loadTts();
-    paintVoiceTab();
-    const p = ((state.tts.nano || {}).progress || {});
-    if (p.running || (state.tts.nano || {}).loading) pollNano();
-  }, 1200);
-}
-async function nanoAction(path){
-  try {
-    const data = await api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-    if (data.error){ toast(t("moss_error", {msg: data.error}), true); return; }
-    await loadTts(); paintVoiceTab(); pollNano();
-  } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-}
-el("voiceNanoInst").onclick = () => nanoAction("/api/nano/install");
-el("voiceNanoDl").onclick = () => nanoAction("/api/nano/download");
-el("voiceNanoRefPick").onclick = () => el("voiceNanoRefFile").click();
-el("voiceNanoRefClear").onclick = async () => {
-  try {
-    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({nano_ref: "", nano_ref_name: ""})});
-  } catch (e) {}
-  state.tts.nanoRef = ""; state.tts.nanoRefName = "";
-  loadTts().then(paintVoiceTab);
-};
-el("voiceNanoRefFile").onchange = (event) => {
-  const file = (event.target.files || [])[0];
-  event.target.value = "";
-  if (!file) return;
-  if (file.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const data = await api("/api/moss/ref", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({name: file.name, data: String(reader.result || "")})});
-      if (data.error) { toast(t("moss_error", {msg: data.error}), true); return; }
-      const name = data.name || file.name;
-      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({nano_ref: data.ref, nano_ref_name: name})});
-      state.tts.nanoRef = data.ref; state.tts.nanoRefName = name;
-      paintVoiceTab();
-      toast(t("moss_ref_ok", {name}));
-    } catch (err) { toast(t("moss_error", {msg: err.message}), true); }
-  };
-  reader.onerror = () => toast(t("moss_ref_error"), true);
-  reader.readAsDataURL(file);
-};
+initRefTrim();
 el("voiceVoice").onchange = async (event) => {
   const value = event.target.value || "auto";
-  if (voiceEngine() === "nano"){
-    state.voice.nanoVoice = value; state.tts.nanoVoice = value;
-    try {
-      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({nano_voice: value})});
-    } catch (e) {}
-    return;
-  }
   if (voiceEngine() === "pocket") return;
   if (voiceEngine() === "zonos3"){
     state.voice.zonosVoice = value; state.tts.zonosVoice = value;
@@ -6318,25 +6447,39 @@ el("voiceVoice").onchange = async (event) => {
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
 };
 function voicePick(){ const v = el("voiceVoice").value; return v && v !== "auto" ? v : ""; }
+el("voiceMemFacts").addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-id]");
+  if (btn) voiceMemoryAction({action: "delete", id: btn.dataset.id});
+});
+el("voiceMemAdd").onclick = () => {
+  const input = el("voiceMemInput");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  voiceMemoryAction({action: "add", text});
+};
+el("voiceMemInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter"){ event.preventDefault(); el("voiceMemAdd").click(); }
+});
+el("voiceMemClear").onclick = () => {
+  if (confirm(t("voice_mem_clear_q"))) voiceMemoryAction({action: "clear"});
+};
 el("voiceClear").onclick = () => {
-  el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
+  const v = state.voice;
+  if (v.turn){
+    voiceCancelAnswer();
+    v.gen++;
+    v.turn = null;
+    if (v.on && v.auto && v.mic) voicePhase("listening");
+    else if (v.on) voiceStop();
+  }
+  v.chatId = null;
+  voiceLogEmpty();
+  voiceButtons();
 };
 el("send").onclick = send;
 el("stopBtn").onclick = stopRun;
 el("mic").onclick = toggleMic;
-el("mossMic").onclick = () => toggleDictation(el("mossMic"), "mossText", {status: "mossDictHint"});
-document.querySelectorAll("[data-moss-ins]").forEach((btn) => {
-  btn.onclick = () => {
-    const ta = el("mossText");
-    const ins = btn.dataset.mossIns || "";
-    const start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-    const end = ta.selectionEnd != null ? ta.selectionEnd : start;
-    ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
-    const pos = start + ins.length;
-    ta.focus();
-    try { ta.setSelectionRange(pos, pos); } catch (e) {}
-  };
-});
 el("attach").onclick = () => el("file").click();
 el("file").onchange = async (event) => {
   const picked = Array.from(event.target.files || []);
@@ -7309,6 +7452,10 @@ function ttsSplitText(text){
     }
     if (cur) chunks.push(cur);
   }
+  // Un dernier morceau tres court est colle au precedent (evite les mots inventes).
+  if (chunks.length >= 2 && chunks[chunks.length - 1].length < VOICE_MIN_CHUNK){
+    chunks[chunks.length - 2] += " " + chunks.pop();
+  }
   return chunks;
 }
 async function ttsPlay(text, opts){
@@ -7431,10 +7578,6 @@ function applyTts(data){
   state.tts.zonosVoice = data.zonos_voice || "auto";
   state.tts.magpieVoice = data.magpie_voice || "auto";
   state.tts.magpie = data.magpie || state.tts.magpie || null;
-  state.tts.nano = data.nano || state.tts.nano || null;
-  state.tts.nanoVoice = data.nano_voice || state.tts.nanoVoice || "Ava";
-  state.tts.nanoRef = data.nano_ref || "";
-  state.tts.nanoRefName = data.nano_ref_name || "";
   state.tts.kokoroLoaded = !!data.loaded;
   const kp = data.progress || {};
   if (kp.running){ state.tts.progress = kp; if (!state.tts.timer) pollTts(); }
@@ -8089,9 +8232,12 @@ el("spClear").onclick = () => {
   el("setSysPrompt").focus();
 };
 el("spDefault").onclick = async () => {
-  el("setSysPrompt").value = "";
-  state.spMode = "add";
-  paintSysPrompt();
+      el("setSysPrompt").value = "";
+    state.spMode = "add";
+    el("sidePrompt").value = "";
+    el("sidePromptMode").value = "add";
+    paintSidePromptHint("");
+    paintSysPrompt();
   try {
     const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({system_prompt: "", system_prompt_mode: "add"})});
@@ -8151,6 +8297,13 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("firstModelSheet").hidden) closeFirstModel();
 });
 document.addEventListener("click", (event) => {
+  const replay = event.target.closest("[data-replay]");
+  if (replay) {
+    const turn = replay.closest(".turn");
+    const body = turn && turn.querySelector(".body");
+    const text = body ? body.textContent : "";
+    if (text && text.trim()) ttsPlay(text);
+  }
   const copy = event.target.closest("[data-copy]");
   if (copy) {
     const code = copy.closest(".code").querySelector("code").textContent;
@@ -8168,6 +8321,8 @@ document.addEventListener("click", (event) => {
   loadTts();
   await loadStatus();
   await loadChats();
+  loadBackups();
+  loadSidePrompt();
   renderEmpty();
   autoGrow(); syncSend();
   checkUpdate(false);

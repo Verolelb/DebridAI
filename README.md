@@ -12,15 +12,15 @@ If DebridAI is useful to you, you can buy me a coffee. Thank you!
 
 ## Screenshots
 
-Chat, with the model card, the stop-on-silence controls and the microphone level meter in the left panel:
+Chat, with the model card, Stop all / Unload all, the stop-on-silence controls and the backups in the left panel:
 
 ![Chat tab](docs/screens/chat.png)
 
-Code tab: open a folder, ask, approve each command:
+Code tab: open a folder in the left panel, ask for a change, approve each command:
 
 ![Code tab](docs/screens/code.png)
 
-Discussion tab: talk to the model and hear the answers:
+Discussion tab: talk to the model, hear the answers, and keep what it remembers in the Memory panel:
 
 ![Discussion tab](docs/screens/discussion.png)
 
@@ -28,27 +28,24 @@ TTS Studio tab: ZONOS3-Mini, MagpieTTS and Pocket TTS in one speech studio:
 
 ![TTS Studio tab](docs/screens/tts-studio.png)
 
-MOSS-TTS tab:
-
-![MOSS-TTS tab](docs/screens/moss.png)
-
 ## Features
 
 - **Chat** with any GGUF model loaded locally. Pick the model in the **Model** card of the left panel: the old one unloads and the new one loads automatically. The card stays visible whatever the tab.
-- **Five tabs**, in this order: **Chat**, **Code**, **Discussion** (voice conversation), **MOSS-TTS** and **TTS Studio**.
+- **Four tabs**, in this order: **Chat**, **Code**, **Discussion** (voice conversation) and **TTS Studio**.
 - **Coding agent**: open a working folder in the left panel. DebridAI can read and change files, and run commands in that folder (each command asks for your approval). The agent cannot repeat the same action twice in one turn (same command, file, page or search): it uses what it already has and ends with its answer as soon as the task is done.
 - **Web search** with cited sources: Google, Bing, DuckDuckGo, Yahoo, plus your own custom engines. The 🌐 **Web** button works in both Chat and Code: in Code, the agent can search the web and read pages by itself, with the same sources cited.
 - **Attachments**: text, code, PDF, DOCX, and images (with a vision model and its `mmproj` file).
 - **Left panel controls**:
   - **Model**: choose the LLM used by Chat, Code and Discussion.
   - **Stop all**: stops everything running at once (model loading, answer, reading, dictation, generation, TTS Studio).
+  - **Unload all**: unloads every model (chat, voice, dictation) and frees RAM and VRAM.
   - **Stop on silence**: the dropdown sets how many seconds without speech end the dictation by itself (Off, 1 to 10 s).
   - **Silence threshold**: a slider from -60 to -10 dB (default -34 dB). Below this level, sound counts as silence for the stop-on-silence rule. The value is saved in the settings.
   - **Microphone level meter**: a horizontal bar that stays green below -18 dB, turns orange from -18 to -8 dB and red above -8 dB. It shows the current level in dB and a white mark on the bar shows the silence threshold. It moves while you dictate and during a voice conversation.
   - **Working folder**, **Load / Reload / Unload model**, **Download a model**, and the voice controls.
 - **Local dictation** included in the app (Parakeet TDT 0.6B v3, int8, CPU, 25 languages). Settings also offer Canary-Qwen-2.5B (English, GPU) and MOSS-Transcribe-Diarize (50+ languages, GPU). Dictate with the 🎙 button; the `⏎ auto` button sends the message as soon as the dictation is ready.
-- **Spoken answers (optional)**: DebridAI reads its answers out loud. **ZONOS3-Mini is the default voice engine** (NVIDIA GPU, about 2.1 GB, 27 built-in voices and voice cloning, 8 languages). The other engines are **MagpieTTS 357M** (NVIDIA GPU, about 1.3 GB; 5 voices, 10 languages), **Pocket TTS** (CPU or GPU, about 1.6 GB for 6 language packs; cloning from a reference audio) and **Kokoro 82M** (CPU, about 354 MB, no graphics card needed). A mute button stops the reading, the speed is adjustable, and a pronunciation list fixes tech words (React, useEffect, Next.js, kubectl, Postgres…). Markdown and code blocks are not read.
-- **Discussion tab (voice conversation)**: talk to the model with your microphone; the turn ends after silence, the model answers, and you hear it with the chosen voice engine. The answer is read once. You can interrupt while it writes or reads: your new words are recorded. You pick the ears (dictation model), the brain (chat model), the voice engine, the voice and the microphone sensitivity. The level meter in the left panel shows your voice.
+- **Spoken answers (optional)**: DebridAI reads its answers out loud. **Pocket TTS is the default voice engine** (CPU or GPU, about 1.6 GB for 6 language packs; cloning from a reference audio). The other engines are **ZONOS3-Mini** (NVIDIA GPU, about 2.1 GB, 27 built-in voices and voice cloning, 8 languages), **MagpieTTS 357M** (NVIDIA GPU, about 1.3 GB; 5 voices, 10 languages) and **Kokoro 82M** (CPU, about 354 MB, no graphics card needed). A mute button stops the reading, the speed is adjustable, and a pronunciation list fixes tech words (React, useEffect, Next.js, kubectl, Postgres…). Markdown and code blocks are not read.
+- **Discussion tab (voice conversation)**: talk to the model with your microphone; the turn ends after silence, the model answers, and you hear it with the chosen voice engine. The answer is read once. You can interrupt while it writes or reads: your new words are recorded. If nothing is said for two seconds after an accidental cut, the answer resumes. The microphone threshold follows the background noise, and the sound analysis keeps only the speech band (250–3400 Hz) to ignore rumble and low noise. A clear phrase ends the turn after about 1.3 s of silence (2 s if you pause inside the phrase). You pick the ears (dictation model), the brain (chat model), the voice engine, the voice and the microphone sensitivity. The level meter in the left panel shows your voice. The **Memory** panel on the right keeps durable facts about you (name, work, tastes, projects…) and a short summary of recent voice talks, so the model remembers them from one conversation to the next. It updates by itself after each exchange, and you can add, remove or clear facts. Say « retiens que… » or « oublie que… » (in French) to change it by voice. Everything stays in `studio\data\voice_memory.json`.
 - **TTS Studio tab (optional)**: a dedicated speech studio, separate from the chat, with three engines:
   - **ZONOS3-Mini** (NVIDIA GPU, about 2.1 GB): 27 built-in voices, 8 languages (en, fr, es, de, it, pt, ja, zh), optional voice cloning from a reference audio, speed, target loudness (LUFS), temperature and seed.
   - **MagpieTTS 357M** (NVIDIA GPU, about 1.3 GB, downloaded on first use): 5 voices, 10 languages, sample rate option, no voice cloning.
@@ -119,9 +116,9 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 | Engine | Where | Size | Notes |
 | --- | --- | --- | --- |
-| ZONOS3-Mini | `models\tts\zonos3` + `models\tts\llama-tts` | about 2.1 GB | Default engine. NVIDIA GPU. 27 built-in voices, voice cloning, speed, loudness, temperature, seed |
+| ZONOS3-Mini | `models\tts\zonos3` + `models\tts\llama-tts` | about 2.1 GB | NVIDIA GPU. 27 built-in voices, voice cloning, speed, loudness, temperature, seed |
 | MagpieTTS 357M | `models\tts\magpie` | about 1.3 GB | NVIDIA GPU. 5 voices, 10 languages, sample rate option |
-| Pocket TTS | `models\tts\pocket` | about 1.6 GB | CPU or GPU. 6 language packs (en, fr, es, de, it, pt). Voice cloning from a reference audio |
+| Pocket TTS | `models\tts\pocket` | about 1.6 GB | Default engine. CPU or GPU. 6 language packs (en, fr, es, de, it, pt). Voice cloning from a reference audio |
 | Kokoro 82M | `models\tts\kokoro` | about 354 MB | CPU only, no graphics card needed. Fallback for spoken answers |
 
 Dictation models (Settings and Discussion tab): Parakeet TDT 0.6B v3 (int8, CPU, default), Canary-Qwen-2.5B (English, GPU) and MOSS-Transcribe-Diarize (50+ languages, GPU).
@@ -131,7 +128,7 @@ Dictation models (Settings and Discussion tab): Parakeet TDT 0.6B v3 (int8, CPU,
 - **New chat**: `Ctrl + K`.
 - **Settings**: the ⚙ button or `Ctrl + ,` (recommended profile, model, context size, GPU layers, search engines, dictation, voice reading: engine, voice, speed, downloads…).
 - **Change the LLM**: select it in the **Model** card at the top of the left panel. The old model unloads and the new one loads automatically.
-- **Change the tab**: Chat, Code, Discussion, MOSS-TTS or TTS Studio in the top bar.
+- **Change the tab**: Chat, Code, Discussion or TTS Studio in the top bar.
 - **Listen**: in the input bar, the 🔇 / 🔊 button turns voice reading on or off (🔊 = on, 🔇 = off), and the ⏹ button stops the current reading. If the voice model is not downloaded yet, turning it on starts the download. The engine is chosen in the left panel (**Voice model**) or in Settings.
 - **Dictate**: click 🎙 and speak. Click again to stop. Turn on **⏎ auto** to send the message as soon as the dictation is transcribed. The dictation stops by itself after the delay set in **Stop on silence**; the **Silence threshold** slider and the level meter sit just below it.
 - **Attach a document or an image**: click 📎 and pick your files.
@@ -140,6 +137,7 @@ Dictation models (Settings and Discussion tab): Parakeet TDT 0.6B v3 (int8, CPU,
 - **Discussion**: click **Start conversation**. Speak normally; the silence settings end your turn and send the message. The answer is written and read once. **Stop reading** stops the voice.
 - **TTS Studio**: pick an engine, type the text, choose the language and voice (or a reference audio for cloning), set the options and click **Generate**. Each engine shows its own setup buttons (install the engine, download the models) and a progress bar.
 - **Stop everything**: the **■ Stop all** button in the left panel stops model loading, answers, reading, dictation, generation and TTS Studio in one click.
+- **Unload everything**: the **⏏ Unload all** button right below unloads the chat model, the voice engines and the dictation engines in one click, to free RAM and VRAM.
 
 Chats, settings and logs stay in `studio\data\` on your computer. Nothing leaves your machine, except web search requests when you start them and the model or engine downloads you ask for.
 
@@ -163,9 +161,13 @@ Chats, settings and logs stay in `studio\data\` on your computer. Nothing leaves
 | `DEBRIDAI_STT_SILENCE` | `2` | Stop dictation after N seconds of silence (`0` = off) |
 | `DEBRIDAI_STT_SILENCE_DB` | `-34` | Silence threshold in decibels (-60 to -10) |
 | `DEBRIDAI_STT_AUTOSEND` | – | `1` to send the message when dictation ends |
-| `DEBRIDAI_TTS_ENGINE` | `zonos3` | Voice engine (`zonos3`, `magpie`, `pocket`, `kokoro`) |
+| `DEBRIDAI_TTS_ENGINE` | `pocket` | Voice engine (`pocket`, `zonos3`, `magpie`, `kokoro`) |
 
 Settings saved from the interface (model, silence delay and threshold, voice engine, language, role…) are stored in `studio\data\` and take precedence over these defaults.
+
+### Backups
+
+Conversations (Chat, Code and Discussion), voice memory, settings and the open folder go to a dated ZIP file in `Documents\DebridAI-Backups`. One automatic backup is made per day (checked at startup and every 30 minutes); the last 10 are kept. In the left sidebar, **Backups**: **Save now** makes one at once, **Folder** opens the backup folder, and **Restore** puts the chats and voice memory of a chosen backup back (settings do not change).
 
 ## Build from source
 
@@ -198,12 +200,8 @@ DebridAI\
     server.py                 Local HTTP server, LLM calls, search, agent, downloads, dictation, TTS
     desktop.py                Native Windows window (WebView2)
     ui.html                   Interface (plain HTML/CSS/JS, no framework)
-    moss_worker.py            MOSS-TTS worker (audio studio, GPU)
     canary_worker.py          Canary-Qwen dictation worker (GPU)
     diar_worker.py            MOSS-Transcribe-Diarize dictation worker (GPU)
-    nano_worker.py            MOSS-TTS-Nano worker (light voice, ONNX, CPU)
-    se_worker.py              MOSS-SoundEffect v2.0 worker (sound effects studio, GPU)
-    mt_worker.py              French to English translation worker for sound effect prompts
     DebridAI.spec             PyInstaller recipe
     assets\debridai.ico       Icon (debridai.png: 1024 px logo for the README)
     requirements.txt          Python dependencies

@@ -92,14 +92,17 @@ _PORTABLE_CFG = _read_portable_config()
 PORTABLE_CONFIGURED = bool(not PORTABLE or (_PORTABLE_CFG.get("prism_dir") and _PORTABLE_CFG.get("models_dir")))
 DATA = APP_DIR / "data"
 CHATS_DIR = DATA / "chats"
+VOICE_MEM_FILE = DATA / "voice_memory.json"
 EXPORTS_DIR = DATA / "exports"
+BACKUP_DIR = Path.home() / "Documents" / "DebridAI-Backups"
+BACKUP_KEEP = 10
 SETTINGS_FILE = DATA / "settings.json"
 UI_FILE = (BUNDLE_DIR / "ui.html") if FROZEN else (APP_DIR / "ui.html")
 LLAMA_LOG = DATA / "llama.log"
 STUDIO_LOG = DATA / "studio.log"
 
 VERSION = "2026-12-07.14"
-APP_VERSION = "1.0.72"
+APP_VERSION = "1.1.2"
 UPDATE_REPO = "Verolelb/DebridAI"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -279,19 +282,15 @@ STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
 TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
 TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
 TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
-# Moteur de lecture vocale : "zonos3" (ZONOS3-Mini, defaut), "magpie" (MagpieTTS via NeMo-Speech.cpp, GPU),
-# "pocket" (Pocket TTS) ou "kokoro" (CPU).
-TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "zonos3")
+# Moteur de lecture vocale : "pocket" (Pocket TTS, defaut), "zonos3" (ZONOS3-Mini),
+# "magpie" (MagpieTTS via NeMo-Speech.cpp, GPU) ou "kokoro" (CPU).
+TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "pocket")
 MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo", "sofia": "Sofia"}
 # Le GGUF v2607 publie contient l'ancienne table de noms v2602 (John=0, Sofia=1, Aria=2, ...)
 # alors que les voix sont dans l'ordre v2607. On envoie donc l'index numerique du checkpoint
 # (lu dans son speakers.json) et non le nom, sinon Aria et Sofia sortent avec des voix d'hommes.
 MAGPIE_SPEAKER_IDS = {"aria": 0, "jason": 1, "john": 2, "leo": 3, "sofia": 4}
 MAGPIE_VOICE = os.environ.get("DEBRIDAI_MAGPIE_VOICE", "auto")
-# MOSS-TTS-Nano (onglet Voix) : voix integree et audio de reference pour le clonage.
-NANO_VOICE = "Ava"
-NANO_REF = ""
-NANO_REF_NAME = ""
 # Pocket TTS et ZONOS3-Mini (llama.cpp, clonage de voix) : audio de reference et voix.
 POCKET_REF = ""
 POCKET_REF_NAME = ""
@@ -1214,7 +1213,8 @@ def write_settings(patch):
 SETTING_DEFAULTS = {
     "ctx": int(os.environ.get("DEBRIDAI_CTX", "32768")),
     "ngl": int(os.environ.get("DEBRIDAI_NGL", "99")),
-    "autoload": os.environ.get("DEBRIDAI_NO_AUTOLOAD") != "1",
+    # Par defaut, aucun modele n'est charge a l'ouverture.
+    "autoload": os.environ.get("DEBRIDAI_AUTOLOAD") == "1" and os.environ.get("DEBRIDAI_NO_AUTOLOAD") != "1",
     "engines": list(DEFAULT_ENGINES),
     "max_sources": 8,
     "page_chars": 6000,
@@ -1228,9 +1228,6 @@ SETTING_DEFAULTS = {
     "tts_enabled": TTS_ENABLED,
     "tts_engine": TTS_ENGINE,
     "magpie_voice": MAGPIE_VOICE,
-    "nano_voice": NANO_VOICE,
-    "nano_ref": NANO_REF,
-    "nano_ref_name": NANO_REF_NAME,
     "pocket_ref": POCKET_REF,
     "pocket_ref_name": POCKET_REF_NAME,
     "zonos_ref": ZONOS_REF,
@@ -1317,7 +1314,7 @@ def clean_settings(patch):
     if "tts_enabled" in patch:
         clean["tts_enabled"] = bool(patch["tts_enabled"])
     if "tts_engine" in patch:
-        engine = str(patch["tts_engine"] or "zonos3").strip().lower()
+        engine = str(patch["tts_engine"] or "pocket").strip().lower()
         if engine not in ("kokoro", "magpie", "pocket", "zonos3"):
             return None, "Moteur de voix inconnu."
         clean["tts_engine"] = engine
@@ -1331,12 +1328,6 @@ def clean_settings(patch):
         if mv != "auto" and mv not in MAGPIE_VOICES:
             return None, "Voix Magpie inconnue."
         clean["magpie_voice"] = mv
-    if "nano_voice" in patch:
-        clean["nano_voice"] = str(patch["nano_voice"] or "Ava").strip()[:40] or "Ava"
-    if "nano_ref" in patch:
-        clean["nano_ref"] = str(patch["nano_ref"] or "").strip()[:120]
-    if "nano_ref_name" in patch:
-        clean["nano_ref_name"] = str(patch["nano_ref_name"] or "").strip()[:120]
     for key in ("pocket_ref", "pocket_ref_name", "zonos_ref", "zonos_ref_name"):
         if key in patch:
             clean[key] = str(patch[key] or "").strip()[:120]
@@ -1435,7 +1426,6 @@ def apply_settings(values=None):
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_SILENCE_DB, STT_AUTOSEND, DEFAULT_ENGINES
     global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, MAGPIE_VOICE
-    global NANO_VOICE, NANO_REF, NANO_REF_NAME
     global POCKET_REF, POCKET_REF_NAME, ZONOS_REF, ZONOS_REF_NAME, ZONOS_VOICE
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
@@ -1471,8 +1461,8 @@ def apply_settings(values=None):
     TTS_VOICE = voice if voice == "auto" or voice in known_voices else "auto"
     TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
     prev_engine = TTS_ENGINE
-    engine = str(values.get("tts_engine") or "zonos3")
-    TTS_ENGINE = engine if engine in ("kokoro", "magpie", "pocket", "zonos3") else "zonos3"
+    engine = str(values.get("tts_engine") or "pocket")
+    TTS_ENGINE = engine if engine in ("kokoro", "magpie", "pocket", "zonos3") else "pocket"
     if prev_engine == "magpie" and TTS_ENGINE != "magpie" and globals().get("magpie_worker_stop"):
         # On quitte MagpieTTS : on libere sa memoire graphique.
         magpie_worker_stop()
@@ -1485,9 +1475,6 @@ def apply_settings(values=None):
         ttsllama_stop("pocket")
     mv = str(values.get("magpie_voice") or "auto").strip().lower()
     MAGPIE_VOICE = mv if mv == "auto" or mv in MAGPIE_VOICES else "auto"
-    NANO_VOICE = str(values.get("nano_voice") or "Ava").strip()[:40] or "Ava"
-    NANO_REF = str(values.get("nano_ref") or "").strip()[:120]
-    NANO_REF_NAME = str(values.get("nano_ref_name") or "").strip()[:120]
     POCKET_REF = str(values.get("pocket_ref") or "").strip()[:120]
     POCKET_REF_NAME = str(values.get("pocket_ref_name") or "").strip()[:120]
     ZONOS_REF = str(values.get("zonos_ref") or "").strip()[:120]
@@ -1687,7 +1674,7 @@ def profile_apply(apply=True):
 
 
 def should_autoload():
-    return not NO_AUTOLOAD and bool(current_settings().get("autoload", True))
+    return not NO_AUTOLOAD and bool(current_settings().get("autoload", False))
 
 
 apply_settings()
@@ -1735,6 +1722,127 @@ def list_chats():
                      "count": len(messages)})
     rows.sort(key=lambda r: r["updated"], reverse=True)
     return rows[:80]
+
+
+# --------------------------------------------------------------------------- #
+# Sauvegardes des discussions (ZIP dans Documents\DebridAI-Backups)
+# --------------------------------------------------------------------------- #
+
+_BACKUP_LOCK = threading.Lock()
+
+
+def backup_rows():
+    rows = []
+    if not BACKUP_DIR.exists():
+        return rows
+    for path in BACKUP_DIR.glob("DebridAI-Backup-*.zip"):
+        try:
+            stat = path.stat()
+            with zipfile.ZipFile(path) as archive:
+                chats = sum(1 for name in archive.namelist()
+                            if name.startswith("chats/") and name.endswith(".json"))
+        except Exception:
+            continue
+        rows.append({"name": path.name, "size": stat.st_size, "created": stat.st_mtime, "chats": chats})
+    rows.sort(key=lambda r: r["created"], reverse=True)
+    return rows
+
+
+def backup_status():
+    return {"dir": str(BACKUP_DIR), "keep": BACKUP_KEEP, "backups": backup_rows()}
+
+
+def backup_prune():
+    for path in backup_rows()[BACKUP_KEEP:]:
+        try:
+            (BACKUP_DIR / path["name"]).unlink()
+        except Exception:
+            pass
+
+
+def backup_create(reason="manuel"):
+    """Cree un ZIP date : conversations, memoire vocale, reglages et dossier ouvert."""
+    with _BACKUP_LOCK:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        target = BACKUP_DIR / f"DebridAI-Backup-{stamp}.zip"
+        if target.exists():
+            target = BACKUP_DIR / f"DebridAI-Backup-{stamp}-{os.urandom(2).hex()}.zip"
+        files = 0
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(CHATS_DIR.glob("*.json")):
+                archive.write(path, f"chats/{path.name}")
+                files += 1
+            for key, path in (("voice_memory.json", VOICE_MEM_FILE),
+                              ("settings.json", SETTINGS_FILE),
+                              ("workspace.json", DATA / "workspace.json"),
+                              ("profile.json", DATA / "profile.json")):
+                if path.exists():
+                    archive.write(path, key)
+                    files += 1
+        backup_prune()
+        stat = target.stat()
+    log(f"sauvegarde {reason} : {target.name} ({files} fichier(s))")
+    return {"name": target.name, "path": str(target), "files": files,
+            "size": stat.st_size, "created": stat.st_mtime}
+
+
+def backup_auto_if_needed():
+    """Une sauvegarde par jour au maximum."""
+    try:
+        rows = backup_rows()
+        today = time.strftime("%Y-%m-%d")
+        if rows and time.strftime("%Y-%m-%d", time.localtime(rows[0]["created"])) == today:
+            return None
+        return backup_create("automatique")
+    except Exception as exc:
+        log(f"sauvegarde automatique impossible : {exc}")
+        return None
+
+
+def backup_loop():
+    backup_auto_if_needed()
+    while not CLOSING:
+        time.sleep(1800)
+        backup_auto_if_needed()
+
+
+_BACKUP_START = {"done": False}
+
+
+def backup_start():
+    """Demarre la sauvegarde automatique (une seule fois par processus)."""
+    if _BACKUP_START["done"]:
+        return
+    _BACKUP_START["done"] = True
+    threading.Thread(target=backup_loop, daemon=True, name="studio-backup").start()
+
+
+def backup_restore(name):
+    """Remet les conversations et la memoire vocale d'une sauvegarde (les reglages ne changent pas)."""
+    safe = Path(str(name or "")).name
+    if not safe.startswith("DebridAI-Backup-") or not safe.endswith(".zip"):
+        return None, "sauvegarde inconnue"
+    source = BACKUP_DIR / safe
+    if not source.exists():
+        return None, "sauvegarde introuvable"
+    try:
+        with _BACKUP_LOCK, zipfile.ZipFile(source) as archive:
+            chats, memory = 0, False
+            for member in archive.namelist():
+                if member.startswith("chats/") and member.endswith(".json") \
+                        and "/" not in member[6:] and "\\" not in member[6:]:
+                    CHATS_DIR.mkdir(parents=True, exist_ok=True)
+                    (CHATS_DIR / Path(member).name).write_bytes(archive.read(member))
+                    chats += 1
+                elif member == "voice_memory.json":
+                    DATA.mkdir(parents=True, exist_ok=True)
+                    (DATA / "voice_memory.json").write_bytes(archive.read(member))
+                    memory = True
+    except Exception as exc:
+        return None, f"lecture impossible : {exc}"
+    log(f"sauvegarde restauree : {safe} ({chats} conversation(s), memoire : {'oui' if memory else 'non'})")
+    return {"chats": chats, "memory": memory}, ""
 
 
 # --------------------------------------------------------------------------- #
@@ -2332,6 +2440,39 @@ def stop_llm():
         time.sleep(0.25)
 
 
+def unload_all_models():
+    """Decharge tous les modeles (discussion, voix, dictee) pour liberer RAM et VRAM."""
+    freed = {}
+    if EXTERNAL_LLM:
+        freed["llm"] = False
+    else:
+        with LLM_LOCK:
+            was = LLM["proc"] is not None or LLM["state"] != "idle"
+        try:
+            stop_llm()
+        except Exception:
+            was = False
+        freed["llm"] = was
+    checks = (("magpie", magpie_worker_alive, magpie_worker_stop),
+              ("voice", lambda: any(_ttsllama_alive(e) for e in ("pocket", "zonos3")),
+               ttsllama_stop_all))
+    for key, alive, stop in checks:
+        try:
+            present = alive()
+        except Exception:
+            present = False
+        try:
+            stop()
+        except Exception:
+            pass
+        freed[key] = present
+    try:
+        freed["stt"] = stt_unload()
+    except Exception:
+        freed["stt"] = False
+    return freed
+
+
 def cleanup_orphans():
     """Arrete les processus restes d'une session precedente (application fermee
     en force, plantage) : un llama-server orphelin garde toute la memoire
@@ -2349,7 +2490,6 @@ def cleanup_orphans():
     binary = find_llama_bin()
     if binary:
         llama_roots.add(os.path.normcase(os.path.abspath(str(binary.parent))))
-    moss_rt = os.path.normcase(os.path.abspath(str(moss_runtime_dir())))
     ps = ("Get-Process -Name 'llama-server','python' -ErrorAction SilentlyContinue | "
           "ForEach-Object { try { \"$($_.Id)|$($_.Path)\" } catch {} }")
     powershell = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -2375,8 +2515,6 @@ def cleanup_orphans():
         orphan = False
         if name == "llama-server.exe":
             orphan = any(norm.startswith(root + os.sep) for root in llama_roots)
-        elif name.startswith("python"):
-            orphan = any(norm.startswith(root + os.sep) for root in (moss_rt,))
         if not orphan:
             continue
         try:
@@ -2467,11 +2605,6 @@ def start_model(name, reason="demande"):
 
 
 def _start_model(name, reason="demande"):
-    if _MOSS["active"]:
-        with LLM_LOCK:
-            LLM.update({"state": "idle", "detail": "", "error": None})
-        log("chargement du modele refuse : studio audio exclusif actif")
-        return False
     if EXTERNAL_LLM:
         ready = llm_ready()
         with LLM_LOCK:
@@ -2509,8 +2642,6 @@ def _start_model(name, reason="demande"):
         proc, alias = spawn_llm(binary, model, minimal=(attempt == "minimal"))
         deadline = time.time() + 300
         while time.time() < deadline:
-            if _MOSS["active"] or STOP_ALL.is_set():
-                break
             if proc.poll() is not None:
                 break
             if llm_ready():
@@ -2524,7 +2655,7 @@ def _start_model(name, reason="demande"):
             with LLM_LOCK:
                 if LLM["state"] == "loading":
                     LLM["detail"] = "chargement du modele (%ds)" % int(time.time() - LLM["started"])
-        if _MOSS["active"] or STOP_ALL.is_set():
+        if STOP_ALL.is_set():
             stop_llm()
             return False
         code = proc.poll()
@@ -2602,17 +2733,48 @@ def strip_think(text):
     return re.sub(r"^\s*</think>", "", text or "").strip()
 
 
-def llm_complete(messages, temperature=0.3, max_tokens=600):
+def llm_complete(messages, temperature=0.3, max_tokens=600, cancelled=None):
     payload = {"model": llm_name(), "messages": messages, "temperature": temperature,
                "top_p": 0.95, "top_k": 20, "min_p": 0.05, "repeat_penalty": 1.0,
-               "max_tokens": max_tokens, "stream": False}
-    resp = requests.post(f"{LLM_URL}/v1/chat/completions", json=payload, timeout=(10, 600))
-    if resp.status_code != 200:
-        raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
-    # llama-server n'annonce pas de charset : decodage UTF-8 explicite.
-    data = json.loads(resp.content.decode("utf-8", "replace"))
-    message = data["choices"][0]["message"]
-    return strip_think(message.get("content") or ""), (message.get("reasoning_content") or "")
+               "max_tokens": max_tokens, "stream": cancelled is not None}
+    if cancelled is None:
+        resp = requests.post(f"{LLM_URL}/v1/chat/completions", json=payload, timeout=(10, 600))
+        if resp.status_code != 200:
+            raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
+        # llama-server n'annonce pas de charset : decodage UTF-8 explicite.
+        data = json.loads(resp.content.decode("utf-8", "replace"))
+        message = data["choices"][0]["message"]
+        return strip_think(message.get("content") or ""), (message.get("reasoning_content") or "")
+    # Version annulable (arret global) : meme flux que llm_stream, sans rappel.
+    chunks, reasoning = [], []
+    with requests.post(f"{LLM_URL}/v1/chat/completions", json=payload,
+                       stream=True, timeout=(10, 600)) as resp:
+        if resp.status_code != 200:
+            raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
+        for raw in resp.iter_lines():
+            if cancelled.is_set():
+                break
+            if not raw:
+                continue
+            line = raw.decode("utf-8", "replace").strip()
+            if line.startswith("data:"):
+                line = line[5:].strip()
+            if line == "[DONE]":
+                break
+            try:
+                chunk = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(chunk, dict) and chunk.get("error"):
+                raise RuntimeError(str(chunk["error"])[:300])
+            for choice in chunk.get("choices") or []:
+                delta = choice.get("delta") or {}
+                if delta.get("reasoning_content"):
+                    reasoning.append(delta["reasoning_content"])
+                piece = delta.get("content") or ""
+                if piece:
+                    chunks.append(piece)
+    return strip_think("".join(chunks)), "".join(reasoning)
 
 
 def llm_stream(messages, on_delta, on_reasoning=None, temperature=0.6,
@@ -3494,8 +3656,6 @@ def tts_status():
             "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
             "engine": TTS_ENGINE,
             "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status(),
-            "nano_voice": NANO_VOICE, "nano_ref": NANO_REF, "nano_ref_name": NANO_REF_NAME,
-            "nano": nano_status(),
             "pocket_ref": POCKET_REF, "pocket_ref_name": POCKET_REF_NAME,
             "zonos_ref": ZONOS_REF, "zonos_ref_name": ZONOS_REF_NAME, "zonos_voice": ZONOS_VOICE,
             "pocket": pocket_status(), "zonos3": zonos_status()}
@@ -3765,6 +3925,9 @@ def magpie_worker_start():
                 log("magpie-tts : installation impossible : " + repr(exc))
                 return None, "MagpieTTS n'est pas installe : " + (str(exc) or exc.__class__.__name__)
             magpie_worker_stop()
+            if any(_ttsllama_alive(e) for e in ("pocket", "zonos3")):
+                ttsllama_stop_all()
+                log("voix pocket/zonos3 : moteur decharge (magpie)")
             exe = magpie_exe()
             paths = magpie_paths()
             env = external_python_env()
@@ -3866,216 +4029,82 @@ def magpie_synthesize(text, lang="en", voice=None, sample_rate=None):
         return None, "MagpieTTS : " + detail
 
 
-# --------------------------------------------------------------------------- #
-# MOSS-TTS : studio audio separe et exclusif (aucun autre modele charge)
-# --------------------------------------------------------------------------- #
-
-MOSS_MODEL_REPO = "OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"
-MOSS_CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer-v2"
-MOSS_MODEL_FILES = [
-    (".gitattributes", 1570), ("README.md", 16442), ("__init__.py", 254),
-    ("added_tokens.json", 790), ("chat_template.jinja", 4168), ("config.json", 10045),
-    ("configuration_moss_tts.py", 7160), ("gpt2_decoder.py", 30896), ("merges.txt", 1671853),
-    ("modeling_moss_tts.py", 26379), ("processing_moss_tts.py", 37496),
-    ("processor_config.json", 210), ("qwen3_decoder.py", 25473),
-    ("special_tokens_map.json", 394), ("tokenizer.json", 11423220),
-    ("tokenizer_config.json", 5727), ("vocab.json", 2776833),
-    ("model.safetensors", 9100859544),
-]
-MOSS_CODEC_FILES = [
-    (".gitattributes", 2159), ("LICENSE", 11324), ("README.md", 12976), ("__init__.py", 52),
-    ("config.json", 10166), ("configuration_moss_audio_tokenizer.py", 19772),
-    ("model.safetensors.index.json", 191718),
-    ("modeling_moss_audio_tokenizer.py", 105970),
-    ("model-00001-of-00003.safetensors", 3978639168),
-    ("model-00002-of-00003.safetensors", 3992738352),
-    ("model-00003-of-00003.safetensors", 523681336),
-]
-MOSS_LANGS = {"": "", "zh": "Chinese", "yue": "Cantonese", "en": "English", "ar": "Arabic",
-              "cs": "Czech", "da": "Danish", "nl": "Dutch", "fi": "Finnish", "fr": "French",
-              "de": "German", "el": "Greek", "he": "Hebrew", "hi": "Hindi", "hu": "Hungarian",
-              "it": "Italian", "ja": "Japanese", "ko": "Korean", "mk": "Macedonian",
-              "ms": "Malay", "fa": "Persian", "pl": "Polish", "pt": "Portuguese",
-              "ro": "Romanian", "ru": "Russian", "es": "Spanish", "sw": "Swahili",
-              "sv": "Swedish", "tl": "Tagalog", "th": "Thai", "tr": "Turkish", "vi": "Vietnamese"}
-MOSS_VQ = (12,)
-MOSS_MAX_TEXT = 5000
-MOSS_REF_MAX = 25 * 1024 * 1024
-MOSS_TIMEOUT = 600
+# Audios de reference pour le clonage de voix (Pocket TTS, ZONOS3-Mini).
+VOICE_REFS_DIR = DATA / "voice_refs"
 
 
-def moss_root():
-    return MODELS_DIR / "moss"
-
-
-def moss_runtime_dir():
-    return moss_root() / "runtime"
-
-
-def moss_model_dir():
-    return moss_root() / "models" / "tts-local-v1.5"
-
-
-def moss_codec_dir():
-    return moss_root() / "models" / "audio-tokenizer-v2"
-
-
-def moss_python():
-    py = moss_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    return py if py.is_file() else None
-
-
-def moss_data_dir():
-    folder = DATA / "moss"
+def voice_refs_dir():
+    folder = VOICE_REFS_DIR
     folder.mkdir(parents=True, exist_ok=True)
+    legacy = DATA / "moss" / "refs"
+    if legacy.is_dir():
+        for item in legacy.iterdir():
+            target = folder / item.name
+            if item.is_file() and not target.exists():
+                shutil.move(str(item), str(target))
     return folder
 
 
-def moss_outputs_dir():
-    folder = moss_data_dir() / "outputs"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
+def _trim_ref_silence(audio, sr=16000, thresh_ratio=0.06, floor_ratio=2.5, pad_s=0.06, max_gap_s=0.30):
+    """Coupe les silences d'un audio de reference et fusionne les pauses courtes."""
+    import numpy as np
+    win = max(1, int(0.02 * sr))
+    n = len(audio) // win
+    if n == 0:
+        return audio
+    frames = audio[:n * win].reshape(n, win)
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    loud = float(np.percentile(rms, 95))
+    quiet = float(np.percentile(rms, 10))
+    if loud < 1e-4:
+        return audio
+    thr = max(loud * thresh_ratio, quiet * floor_ratio, 0.002)
+    idx = np.flatnonzero(rms > thr)
+    if idx.size == 0:
+        return audio
+    pad = int(pad_s * sr)
+    gap = int(max_gap_s * sr)
+    keep = []
+    start = max(0, int(idx[0]) * win - pad)
+    end = min(len(audio), (int(idx[0]) + 1) * win + pad)
+    for i in idx[1:]:
+        s = max(0, int(i) * win - pad)
+        e = min(len(audio), (int(i) + 1) * win + pad)
+        if s - end <= gap:
+            end = max(end, e)
+        else:
+            keep.append((start, end))
+            start, end = s, e
+    keep.append((start, end))
+    return np.concatenate([audio[a:b] for a, b in keep])
 
 
-def moss_refs_dir():
-    folder = moss_data_dir() / "refs"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-def moss_total_bytes():
-    return sum(size for _, size in MOSS_MODEL_FILES) + sum(size for _, size in MOSS_CODEC_FILES)
-
-
-_MOSS = {"proc": None, "loaded": False, "starting": False, "active": False, "error": "",
-         "gen_lock": threading.Lock()}
-_MOSS_START_LOCK = threading.Lock()
-_MOSS_LOCK = threading.Lock()
-_MOSS_CANCEL = threading.Event()
-_MOSS_HIST_LOCK = threading.Lock()
-_MOSS_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
-               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
-
-
-class _MossCancelled(Exception):
-    pass
-
-
-def moss_snapshot():
-    with _MOSS_LOCK:
-        return dict(_MOSS_STATE)
-
-
-def moss_runtime_installed():
-    runtime = moss_runtime_dir()
-    return ((runtime / "venv" / "Scripts" / "python.exe").is_file()
-            and (runtime / "ready.txt").is_file())
-
-
-def moss_model_installed():
-    model = moss_model_dir()
-    codec = moss_codec_dir()
-    need_model = ("config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json",
-                  "merges.txt", "processing_moss_tts.py", "modeling_moss_tts.py",
-                  "configuration_moss_tts.py", "gpt2_decoder.py", "qwen3_decoder.py",
-                  "processor_config.json", "model.safetensors")
-    need_codec = ("config.json", "configuration_moss_audio_tokenizer.py",
-                  "modeling_moss_audio_tokenizer.py", "model.safetensors.index.json",
-                  "model-00001-of-00003.safetensors", "model-00002-of-00003.safetensors",
-                  "model-00003-of-00003.safetensors")
-    return (all((model / name).is_file() for name in need_model)
-            and all((codec / name).is_file() for name in need_codec))
-
-
-def moss_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "moss_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def moss_worker_alive():
-    proc = _MOSS["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-def moss_status():
-    return {"active": bool(_MOSS["active"]), "runtime": moss_runtime_installed(),
-            "model": moss_model_installed(), "loaded": bool(_MOSS["loaded"] and moss_worker_alive()),
-            "loading": bool(_MOSS["starting"]), "error": _MOSS["error"],
-            "progress": moss_snapshot(), "model_name": "MOSS-TTS Local Transformer v1.5 (4B, 48 kHz stereo)",
-            "mb": round(moss_total_bytes() / 1e6), "languages": list(MOSS_LANGS.keys()),
-            "vq": list(MOSS_VQ)}
-
-
-def moss_history_read():
-    path = moss_data_dir() / "history.json"
+def _clean_ref_audio(raw):
+    """Retourne (wav_bytes, duree_avant, duree_apres) ou (None, avant, apres)."""
+    import numpy as np
+    import wave
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
+        audio = _decode_audio_16k(raw)
     except Exception:
-        return []
+        return None, 0.0, 0.0
+    if audio.size == 0:
+        return None, 0.0, 0.0
+    before = len(audio) / 16000.0
+    clean = _trim_ref_silence(audio).astype("float32")
+    after = len(clean) / 16000.0
+    if after <= 0.05 or after >= before - 0.02:
+        return None, before, after
+    pcm = (np.clip(clean, -1.0, 1.0) * 32767.0).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(pcm.tobytes())
+    return buf.getvalue(), before, after
 
 
-def moss_history_write(items):
-    path = moss_data_dir() / "history.json"
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
-
-
-def moss_add_history(payload, meta, seconds):
-    hid = f"moss-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
-    (moss_outputs_dir() / (hid + ".wav")).write_bytes(payload)
-    entry = {"id": hid, "kind": str(meta.get("kind") or "tts"),
-             "text": str(meta.get("text") or "")[:400],
-             "language": str(meta.get("language") or ""), "clone": bool(meta.get("clone")),
-             "ref_name": str(meta.get("ref_name") or "")[:120],
-             "steps": int(meta.get("steps") or 0),
-             "lines": int(meta.get("lines") or 0),
-             "seconds": round(float(seconds or 0), 2), "created": time.time()}
-    with _MOSS_HIST_LOCK:
-        items = moss_history_read()
-        items.insert(0, entry)
-        keep = items[:120]
-        for old in items[120:]:
-            try:
-                (moss_outputs_dir() / (str(old.get("id") or "") + ".wav")).unlink()
-            except OSError:
-                pass
-        moss_history_write(keep)
-    return entry
-
-
-def moss_delete_history(hid):
-    hid = re.sub(r"[^0-9A-Za-z_-]", "", str(hid or ""))
-    if not hid:
-        return False
-    with _MOSS_HIST_LOCK:
-        items = moss_history_read()
-        keep = [item for item in items if item.get("id") != hid]
-        found = len(keep) != len(items)
-        moss_history_write(keep)
-    try:
-        (moss_outputs_dir() / (hid + ".wav")).unlink()
-    except OSError:
-        pass
-    return found
-
-
-def moss_clear_history():
-    with _MOSS_HIST_LOCK:
-        items = moss_history_read()
-        moss_history_write([])
-    for item in items:
-        try:
-            (moss_outputs_dir() / (str(item.get("id") or "") + ".wav")).unlink()
-        except OSError:
-            pass
-
-
-def moss_save_ref(name, data_b64):
+def voice_save_ref(name, data_b64, trim_silence=False):
     data_b64 = str(data_b64 or "")
     if data_b64.startswith("data:") and "," in data_b64:
         data_b64 = data_b64.split(",", 1)[1]
@@ -4085,25 +4114,36 @@ def moss_save_ref(name, data_b64):
         return None, "audio de reference invalide"
     if not raw:
         return None, "audio de reference vide"
-    if len(raw) > MOSS_REF_MAX:
+    if len(raw) > VOICE_REF_MAX:
         return None, "audio de reference trop lourd (25 Mo max)"
     clean_name = Path(str(name or "voix.wav")).name[:120]
     ext = Path(clean_name).suffix.lower()
     if ext not in (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".webm"):
         ext = ".wav"
         clean_name = clean_name + ".wav"
+    before = after = 0.0
+    trimmed = False
+    if trim_silence:
+        cleaned, before, after = _clean_ref_audio(raw)
+        if cleaned:
+            raw = cleaned
+            ext = ".wav"
+            clean_name = Path(clean_name).stem + ".wav"
+            trimmed = True
     rid = f"ref-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
-    (moss_refs_dir() / (rid + ext)).write_bytes(raw)
-    (moss_refs_dir() / (rid + ".json")).write_text(
-        json.dumps({"name": clean_name}, ensure_ascii=False), encoding="utf-8")
-    return {"ref": rid, "name": clean_name}, ""
+    (voice_refs_dir() / (rid + ext)).write_bytes(raw)
+    (voice_refs_dir() / (rid + ".json")).write_text(
+        json.dumps({"name": clean_name, "trimmed": trimmed, "before": round(before, 2),
+                    "after": round(after, 2)}, ensure_ascii=False), encoding="utf-8")
+    return {"ref": rid, "name": clean_name, "trimmed": trimmed,
+            "before": round(before, 1), "after": round(after, 1)}, ""
 
 
-def moss_ref_resolve(rid):
+def voice_ref_resolve(rid):
     rid = re.sub(r"[^0-9A-Za-z_-]", "", str(rid or ""))
     if not rid:
         return None, ""
-    folder = moss_refs_dir()
+    folder = voice_refs_dir()
     name = ""
     try:
         name = str(json.loads((folder / (rid + ".json")).read_text(encoding="utf-8")).get("name") or "")
@@ -4113,800 +4153,6 @@ def moss_ref_resolve(rid):
         if path.suffix.lower() != ".json" and path.is_file():
             return path, name
     return None, name
-
-
-def moss_enter():
-    """Mode exclusif : arrete le LLM, les moteurs de voix et la dictee."""
-    with _MOSS_LOCK:
-        already = _MOSS["active"]
-        _MOSS["active"] = True
-    if already:
-        return moss_status()
-    try:
-        stop_llm()
-    except Exception:
-        pass
-    try:
-        with _TTS["load_lock"]:
-            _TTS["engine"] = None
-    except Exception:
-        pass
-    try:
-        with _stt["lock"]:
-            _stt["recognizer"] = None
-    except Exception:
-        pass
-    try:
-        canary_worker_stop()
-    except Exception:
-        pass
-    try:
-        diar_worker_stop()
-    except Exception:
-        pass
-    try:
-        magpie_worker_stop()
-    except Exception:
-        pass
-    gc.collect()
-    log("moss-tts : mode exclusif active (modeles DebridAI decharges)")
-    return moss_status()
-
-
-def moss_leave():
-    """Quitte le studio : arrete MOSS-TTS. Le LLM reste decharge."""
-    moss_worker_stop()
-    _MOSS["starting"] = False
-    se_worker_stop()
-    _SE["starting"] = False
-    mt_worker_stop()
-    with _MOSS_LOCK:
-        was = _MOSS["active"]
-        _MOSS["active"] = False
-        _MOSS["error"] = ""
-    if was:
-        log("moss-tts : mode exclusif quitte (moteur MOSS decharge)")
-    return moss_status()
-
-
-def moss_worker_stop():
-    proc = _MOSS["proc"]
-    _MOSS["proc"] = None
-    _MOSS["loaded"] = False
-    if not proc:
-        return
-    try:
-        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
-        proc.stdin.flush()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def moss_worker_start():
-    with _MOSS_START_LOCK:
-        return _moss_worker_start()
-
-
-def _moss_worker_start():
-    py = moss_python()
-    script = moss_worker_script()
-    if not script:
-        return None, "Fichier du moteur MOSS-TTS absent de cette version : reinstalle DebridAI."
-    if not py or not moss_runtime_installed():
-        return None, "Le moteur MOSS-TTS n'est pas installe."
-    if not moss_model_installed():
-        return None, "Le modele MOSS-TTS n'est pas telecharge."
-    if moss_worker_alive() and _MOSS["loaded"]:
-        return _MOSS["proc"], None
-    # Un seul modele MOSS sur le GPU : on libere le generateur d'effets sonores.
-    se_worker_stop()
-    _SE["starting"] = False
-    moss_worker_stop()
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_OFFLINE"] = "1"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    log_path = DATA / "moss_tts.log"
-    try:
-        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    try:
-        proc = subprocess.Popen([str(py), "-P", str(script), str(moss_model_dir()),
-                                 str(moss_codec_dir())],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(moss_root()))
-    except Exception as exc:
-        return None, "Lancement du moteur MOSS-TTS impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 600)
-    if not first or not first.get("ready"):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        try:
-            lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                     if line.strip()]
-            if lines:
-                log("moss-tts : echec du moteur : " + " | ".join(lines[-5:])[:1400])
-        except OSError:
-            pass
-        return None, "MOSS-TTS n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
-    if not _MOSS["active"]:
-        # L'utilisateur a quitte l'onglet pendant le chargement.
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        return None, "Chargement annule (onglet MOSS-TTS quitte)."
-    _MOSS["proc"] = proc
-    _MOSS["loaded"] = True
-    return proc, None
-
-
-def moss_load_async():
-    if _MOSS["starting"]:
-        return False, "Chargement deja en cours."
-    if moss_worker_alive() and _MOSS["loaded"]:
-        return True, ""
-    _MOSS["starting"] = True
-    _MOSS["error"] = ""
-
-    def run():
-        started = time.time()
-        try:
-            proc, error = moss_worker_start()
-            if error:
-                _MOSS["error"] = error
-                log("moss-tts : chargement impossible : " + str(error)[:300])
-            else:
-                log("moss-tts : moteur charge en " + str(round(time.time() - started, 1)) + " s")
-        except Exception as exc:
-            _MOSS["error"] = f"{type(exc).__name__}: {exc}"
-            log("moss-tts : chargement impossible : " + repr(exc))
-        finally:
-            _MOSS["starting"] = False
-
-    threading.Thread(target=run, daemon=True, name="moss-load").start()
-    return True, ""
-
-
-def moss_synthesize(text, language="", ref_path=None, tokens=None, n_vq=12,
-                    lines=None, refs=None, timeout=None):
-    proc, error = moss_worker_start()
-    if error:
-        return None, error
-    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-moss-")
-    os.close(fd)
-    try:
-        reply = None
-        wait_s = float(timeout) if timeout else float(MOSS_TIMEOUT)
-        with _MOSS["gen_lock"]:
-            if not moss_worker_alive() or _MOSS["proc"] is not proc:
-                return None, "MOSS-TTS : le moteur s'est arrete."
-            try:
-                if lines:
-                    payload = {"op": "dialogue", "lines": lines, "refs": refs or {}, "out": path,
-                               "language": MOSS_LANGS.get(language, "") or None}
-                else:
-                    payload = {"op": "speak", "text": text, "out": path,
-                               "language": MOSS_LANGS.get(language, "") or None,
-                               "ref": str(ref_path) if ref_path else None,
-                               "tokens": tokens, "n_vq": n_vq}
-                proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
-                proc.stdin.flush()
-                reply = _qwen_read(proc, wait_s)
-            except (OSError, ValueError):
-                reply = None
-        if reply is None:
-            moss_worker_stop()
-            return None, "MOSS-TTS n'a pas repondu a temps : le moteur a ete decharge, reessaie."
-        if not reply.get("ok"):
-            return None, "MOSS-TTS : " + (reply.get("error") or "pas de reponse")
-        payload = Path(path).read_bytes()
-        return {"wav": payload, "seconds": float(reply.get("seconds") or 0),
-                "sr": int(reply.get("sr") or 24000),
-                "lines": int(reply.get("lines") or 0)}, ""
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-def start_moss_install():
-    with _MOSS_LOCK:
-        if _MOSS_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if moss_runtime_installed():
-            return dict(_MOSS_STATE), ""
-        _MOSS_CANCEL.clear()
-        _MOSS_STATE.update({"running": True, "stage": "runtime", "error": "",
-                            "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
-                            "file": "", "scope": "runtime", "started": time.time()})
-    threading.Thread(target=_moss_install_worker, daemon=True, name="moss-install").start()
-    return moss_snapshot(), ""
-
-
-def _moss_install_worker():
-    runtime = moss_runtime_dir()
-    try:
-        runtime.mkdir(parents=True, exist_ok=True)
-        uv = runtime / "uv.exe"
-        if not uv.is_file():
-            with _MOSS_LOCK:
-                _MOSS_STATE.update({"stage": "runtime", "detail": "telechargement de l'outil d'installation"})
-            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-            archive = runtime / "uv.zip"
-            with requests.get(url, stream=True, timeout=(10, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(archive, "wb") as handle:
-                    for chunk in resp.iter_content(262144):
-                        if _MOSS_CANCEL.is_set():
-                            raise _MossCancelled()
-                        if chunk:
-                            handle.write(chunk)
-            with zipfile.ZipFile(archive) as zf:
-                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
-                if not member:
-                    raise RuntimeError("uv.exe absent de l'archive")
-                uv.write_bytes(zf.read(member))
-            try:
-                archive.unlink()
-            except OSError:
-                pass
-        env = external_python_env()
-        env["PYTHONUTF8"] = "1"
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
-        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
-        _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
-        py = runtime / "venv" / "Scripts" / "python.exe"
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"stage": "runtime", "detail": "PyTorch CUDA (plusieurs Go)"})
-        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
-                   "https://download.pytorch.org/whl/cu128", "torch==2.9.1", "torchaudio==2.9.1"],
-                  env, 5400)
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"stage": "runtime", "detail": "dependances MOSS-TTS"})
-        _qwen_run([uv, "pip", "install", "--python", py, "torchcodec==0.8.1",
-                   "transformers==5.0.0", "accelerate>=1.10.1", "safetensors==0.6.2",
-                   "numpy==2.1.0", "orjson==3.11.4", "tqdm==4.67.1", "PyYAML==6.0.3",
-                   "einops==0.8.1", "scipy==1.16.2", "librosa==0.11.0", "tiktoken==0.12.0",
-                   "psutil", "ninja", "soundfile"], env, 3600)
-        if not py.is_file():
-            raise RuntimeError("python du runtime MOSS-TTS introuvable apres installation")
-        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"running": False, "stage": "done", "detail": ""})
-        log("moss-tts : moteur installe dans " + str(runtime))
-    except _MossCancelled:
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
-        log("moss-tts : installation du moteur annulee")
-    except Exception as exc:
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"running": False, "stage": "error", "detail": "",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("moss-tts : echec de l'installation du moteur " + repr(exc))
-
-
-def start_moss_download():
-    with _MOSS_LOCK:
-        if _MOSS_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if moss_model_installed():
-            return dict(_MOSS_STATE), ""
-        total = moss_total_bytes()
-        _MOSS_CANCEL.clear()
-        _MOSS_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
-                            "done_bytes": 0, "total_bytes": total, "file": "",
-                            "scope": "model", "started": time.time()})
-    threading.Thread(target=_moss_download_worker, daemon=True, name="moss-download").start()
-    return moss_snapshot(), ""
-
-
-def _moss_download_worker():
-    jobs = ([(MOSS_MODEL_REPO, moss_model_dir(), name, size) for name, size in MOSS_MODEL_FILES]
-            + [(MOSS_CODEC_REPO, moss_codec_dir(), name, size) for name, size in MOSS_CODEC_FILES])
-    try:
-        for repo, folder, name, size in jobs:
-            folder.mkdir(parents=True, exist_ok=True)
-            target = folder / name
-            if target.is_file() and (not size or target.stat().st_size == size):
-                with _MOSS_LOCK:
-                    _MOSS_STATE["done_bytes"] += target.stat().st_size
-                continue
-            with _MOSS_LOCK:
-                _MOSS_STATE["file"] = name
-                _MOSS_STATE["detail"] = name
-            part = target.with_name(target.name + ".part")
-            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
-            if size > 50_000_000:
-                log("moss-tts : telechargement de " + name)
-            with requests.get(url, stream=True, timeout=(15, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(part, "wb") as handle:
-                    for chunk in resp.iter_content(1024 * 1024):
-                        if _MOSS_CANCEL.is_set():
-                            raise _MossCancelled()
-                        if not chunk:
-                            continue
-                        handle.write(chunk)
-                        with _MOSS_LOCK:
-                            _MOSS_STATE["done_bytes"] += len(chunk)
-            part.replace(target)
-        if not moss_model_installed():
-            raise RuntimeError("fichiers MOSS-TTS absents apres telechargement")
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
-        log("moss-tts : modele telecharge dans " + str(moss_root() / "models"))
-    except _MossCancelled:
-        for _repo, folder, name, _size in jobs:
-            try:
-                (folder / (name + ".part")).unlink()
-            except OSError:
-                pass
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
-        log("moss-tts : telechargement du modele annule")
-    except Exception as exc:
-        with _MOSS_LOCK:
-            _MOSS_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("moss-tts : echec du telechargement " + repr(exc))
-
-
-# MOSS-TTS-Nano (ONNX, CPU) : voix legere pour l'onglet Voix
-# --------------------------------------------------------------------------- #
-
-NANO_SHA = "dc75ef90620157bc73cd2950614c79b4eba3ee01"
-NANO_SRC_URL = "https://codeload.github.com/OpenMOSS/MOSS-TTS-Nano/tar.gz/" + NANO_SHA
-NANO_TTS_REPO = "OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX"
-NANO_CODEC_REPO = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
-NANO_TTS_FILES = [
-    ("README.md", 6277), ("browser_poc_manifest.json", 503354),
-    ("moss_tts_decode_step.onnx", 291483), ("moss_tts_global_shared.data", 440813568),
-    ("moss_tts_local_cached_step.onnx", 53685), ("moss_tts_local_decoder.onnx", 49231),
-    ("moss_tts_local_fixed_sampled_frame.onnx", 471262),
-    ("moss_tts_local_shared.data", 229678080), ("moss_tts_prefill.onnx", 283305),
-    ("tokenizer.model", 470897), ("tts_browser_onnx_meta.json", 4487),
-]
-NANO_CODEC_FILES = [
-    ("README.md", 4892), ("codec_browser_onnx_meta.json", 17036),
-    ("moss_audio_tokenizer_decode_full.onnx", 681902),
-    ("moss_audio_tokenizer_decode_shared.data", 44198912),
-    ("moss_audio_tokenizer_decode_step.onnx", 351400),
-    ("moss_audio_tokenizer_encode.data", 44507136),
-    ("moss_audio_tokenizer_encode.onnx", 815775),
-]
-NANO_TIMEOUT = 300
-
-
-def nano_root():
-    return MODELS_DIR / "moss" / "nano"
-
-
-def nano_runtime_dir():
-    return nano_root() / "runtime"
-
-
-def nano_code_dir():
-    return nano_root() / "code"
-
-
-def nano_tts_dir():
-    return MODELS_DIR / "moss" / "models" / "nano" / "MOSS-TTS-Nano-100M-ONNX"
-
-
-def nano_codec_dir():
-    return MODELS_DIR / "moss" / "models" / "nano" / "MOSS-Audio-Tokenizer-Nano-ONNX"
-
-
-def nano_python():
-    py = nano_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    return py if py.is_file() else None
-
-
-def nano_total_bytes():
-    return sum(size for _, size in NANO_TTS_FILES) + sum(size for _, size in NANO_CODEC_FILES)
-
-
-def nano_runtime_installed():
-    return ((nano_runtime_dir() / "venv" / "Scripts" / "python.exe").is_file()
-            and (nano_runtime_dir() / "ready.txt").is_file()
-            and (nano_code_dir() / "ort_cpu_runtime.py").is_file())
-
-
-def nano_model_installed():
-    return (all((nano_tts_dir() / name).is_file() for name, _ in NANO_TTS_FILES)
-            and all((nano_codec_dir() / name).is_file() for name, _ in NANO_CODEC_FILES))
-
-
-_NANO = {"proc": None, "loaded": False, "starting": False, "error": "", "voices": [],
-         "gen_lock": threading.Lock()}
-_NANO_LOCK = threading.Lock()
-_NANO_START_LOCK = threading.Lock()
-_NANO_CANCEL = threading.Event()
-_NANO_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
-               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
-
-
-class _NanoCancelled(Exception):
-    pass
-
-
-def nano_snapshot():
-    with _NANO_LOCK:
-        return dict(_NANO_STATE)
-
-
-def nano_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "nano_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def nano_worker_alive():
-    proc = _NANO["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-_NANO_VOICES = []
-
-
-def nano_manifest_voices():
-    """Voix integrees lues dans le manifeste du modele (sans charger le worker)."""
-    if _NANO_VOICES:
-        return list(_NANO_VOICES)
-    try:
-        manifest = json.loads((nano_tts_dir() / "browser_poc_manifest.json").read_text(encoding="utf-8"))
-        for item in manifest.get("builtin_voices") or []:
-            name = str(item.get("voice") or "").strip()
-            if name:
-                _NANO_VOICES.append({"voice": name, "group": str(item.get("group") or ""),
-                                     "display": str(item.get("display_name") or name)})
-    except Exception:
-        pass
-    return list(_NANO_VOICES)
-
-
-def nano_status():
-    voices = list(_NANO["voices"]) or nano_manifest_voices()
-    return {"runtime": nano_runtime_installed(), "model": nano_model_installed(),
-            "installed": nano_runtime_installed() and nano_model_installed(),
-            "loaded": bool(_NANO["loaded"] and nano_worker_alive()),
-            "loading": bool(_NANO["starting"]), "error": _NANO["error"],
-            "voices": [v["voice"] for v in voices],
-            "voice_info": voices,
-            "mb": round(nano_total_bytes() / 1e6), "progress": nano_snapshot()}
-
-
-def nano_worker_stop():
-    proc = _NANO["proc"]
-    _NANO["proc"] = None
-    _NANO["loaded"] = False
-    if not proc:
-        return
-    try:
-        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
-        proc.stdin.flush()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def _nano_worker_start():
-    py = nano_python()
-    script = nano_worker_script()
-    if not script:
-        return None, "Fichier du moteur MOSS-TTS-Nano absent de cette version : reinstalle DebridAI."
-    if not nano_runtime_installed() or not nano_model_installed():
-        return None, "Le moteur MOSS-TTS-Nano n'est pas installe."
-    if nano_worker_alive() and _NANO["loaded"]:
-        return _NANO["proc"], None
-    nano_worker_stop()
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_OFFLINE"] = "1"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    log_path = DATA / "nano_tts.log"
-    try:
-        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    threads = max(2, min(8, (os.cpu_count() or 4) - 2))
-    try:
-        proc = subprocess.Popen([str(py), "-P", str(script), str(nano_code_dir()), str(nano_tts_dir()), str(threads)],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(nano_root()))
-    except Exception as exc:
-        return None, "Lancement du moteur MOSS-TTS-Nano impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 240)
-    if not first or not first.get("ready"):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        return None, "MOSS-TTS-Nano n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
-    _NANO["proc"] = proc
-    _NANO["loaded"] = True
-    _NANO["voices"] = list(first.get("voices") or [])
-    _NANO["error"] = ""
-    return proc, None
-
-
-def nano_worker_start():
-    with _NANO_START_LOCK:
-        return _nano_worker_start()
-
-
-def nano_load_async():
-    if _NANO["starting"] or nano_worker_alive():
-        return False, ""
-    _NANO["starting"] = True
-
-    def run():
-        try:
-            proc, error = nano_worker_start()
-            if error:
-                _NANO["error"] = error
-                log("moss-tts-nano : chargement impossible : " + str(error)[:300])
-            else:
-                log("moss-tts-nano : moteur charge (CPU)")
-        except Exception as exc:
-            _NANO["error"] = f"{type(exc).__name__}: {exc}"
-        finally:
-            _NANO["starting"] = False
-
-    threading.Thread(target=run, daemon=True, name="nano-load").start()
-    return True, ""
-
-
-def nano_synthesize(text, voice=None, ref_path=None):
-    proc, error = nano_worker_start()
-    if error:
-        return None, error
-    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-nano-")
-    os.close(fd)
-    try:
-        reply = None
-        with _NANO["gen_lock"]:
-            if not nano_worker_alive() or _NANO["proc"] is not proc:
-                return None, "MOSS-TTS-Nano : le moteur s'est arrete."
-            try:
-                proc.stdin.write(json.dumps({
-                    "op": "speak", "text": text, "out": path,
-                    "voice": voice or "Ava",
-                    "ref": str(ref_path) if ref_path else None}, ensure_ascii=False) + "\n")
-                proc.stdin.flush()
-                reply = _qwen_read(proc, NANO_TIMEOUT)
-            except (OSError, ValueError):
-                reply = None
-        if reply is None:
-            nano_worker_stop()
-            return None, "MOSS-TTS-Nano n'a pas repondu a temps : le moteur a ete decharge, reessaie."
-        if not reply.get("ok"):
-            return None, "MOSS-TTS-Nano : " + (reply.get("error") or "pas de reponse")
-        return {"wav": Path(path).read_bytes(), "seconds": float(reply.get("seconds") or 0),
-                "sr": int(reply.get("sr") or 48000)}, ""
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-def start_nano_install():
-    with _NANO_LOCK:
-        if _NANO_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if nano_runtime_installed():
-            return dict(_NANO_STATE), ""
-        _NANO_CANCEL.clear()
-        _NANO_STATE.update({"running": True, "stage": "runtime", "error": "",
-                            "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
-                            "file": "", "scope": "runtime", "started": time.time()})
-    threading.Thread(target=_nano_install_worker, daemon=True, name="nano-install").start()
-    return nano_snapshot(), ""
-
-
-def _nano_install_worker():
-    runtime = nano_runtime_dir()
-    code = nano_code_dir()
-    try:
-        runtime.mkdir(parents=True, exist_ok=True)
-        code.mkdir(parents=True, exist_ok=True)
-        uv = runtime / "uv.exe"
-        moss_uv = moss_runtime_dir() / "uv.exe"
-        if not uv.is_file() and moss_uv.is_file():
-            shutil.copyfile(moss_uv, uv)
-        if not uv.is_file():
-            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-            archive = runtime / "uv.zip"
-            with requests.get(url, stream=True, timeout=(10, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(archive, "wb") as handle:
-                    for chunk in resp.iter_content(262144):
-                        if _NANO_CANCEL.is_set():
-                            raise _NanoCancelled()
-                        if chunk:
-                            handle.write(chunk)
-            with zipfile.ZipFile(archive) as zf:
-                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
-                if not member:
-                    raise RuntimeError("uv.exe absent de l'archive")
-                uv.write_bytes(zf.read(member))
-            try:
-                archive.unlink()
-            except OSError:
-                pass
-        env = external_python_env()
-        env["PYTHONUTF8"] = "1"
-        env["PYTHONIOENCODING"] = "utf-8"
-        moss_py_dir = moss_runtime_dir() / "python"
-        env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
-        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
-        py = runtime / "venv" / "Scripts" / "python.exe"
-        if not py.is_file():
-            with _NANO_LOCK:
-                _NANO_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
-            _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
-        with _NANO_LOCK:
-            _NANO_STATE.update({"stage": "runtime", "detail": "PyTorch CPU et onnxruntime"})
-        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
-                   "https://download.pytorch.org/whl/cpu", "torch==2.9.0", "torchaudio==2.9.0"], env, 3600)
-        _qwen_run([uv, "pip", "install", "--python", py, "onnxruntime>=1.20.0", "numpy>=1.24,<2.3",
-                   "sentencepiece==0.2.3", "soundfile==0.13.1"], env, 1800)
-        with _NANO_LOCK:
-            _NANO_STATE.update({"stage": "runtime", "detail": "code du modele MOSS-TTS-Nano"})
-        archive = runtime / "moss-tts-nano.tar.gz"
-        with requests.get(NANO_SRC_URL, stream=True, timeout=(15, 120),
-                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            with open(archive, "wb") as handle:
-                for chunk in resp.iter_content(262144):
-                    if _NANO_CANCEL.is_set():
-                        raise _NanoCancelled()
-                    if chunk:
-                        handle.write(chunk)
-        prefix = "MOSS-TTS-Nano-" + NANO_SHA + "/"
-        extracted = False
-        with tarfile.open(archive, "r:gz") as tf:
-            for member in tf.getmembers():
-                if not member.isfile() or not member.name.startswith(prefix):
-                    continue
-                rel = member.name[len(prefix):]
-                target = code / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                data = tf.extractfile(member)
-                if data is not None:
-                    target.write_bytes(data.read())
-                    extracted = True
-        try:
-            archive.unlink()
-        except OSError:
-            pass
-        if not extracted or not (code / "ort_cpu_runtime.py").is_file():
-            raise RuntimeError("code MOSS-TTS-Nano absent de l'archive")
-        if not py.is_file():
-            raise RuntimeError("python du runtime MOSS-TTS-Nano introuvable apres installation")
-        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "done", "detail": ""})
-        log("moss-tts-nano : moteur installe dans " + str(runtime))
-    except _NanoCancelled:
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
-        log("moss-tts-nano : installation du moteur annulee")
-    except Exception as exc:
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "error", "detail": "",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("moss-tts-nano : echec de l'installation du moteur " + repr(exc))
-
-
-def start_nano_download():
-    with _NANO_LOCK:
-        if _NANO_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if nano_model_installed():
-            return dict(_NANO_STATE), ""
-        _NANO_CANCEL.clear()
-        _NANO_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
-                            "done_bytes": 0, "total_bytes": nano_total_bytes(), "file": "",
-                            "scope": "model", "started": time.time()})
-    threading.Thread(target=_nano_download_worker, daemon=True, name="nano-download").start()
-    return nano_snapshot(), ""
-
-
-def _nano_download_worker():
-    jobs = ([(NANO_TTS_REPO, nano_tts_dir(), name, size) for name, size in NANO_TTS_FILES]
-            + [(NANO_CODEC_REPO, nano_codec_dir(), name, size) for name, size in NANO_CODEC_FILES])
-    try:
-        for repo, folder, name, size in jobs:
-            folder.mkdir(parents=True, exist_ok=True)
-            target = folder / name
-            if target.is_file() and (not size or target.stat().st_size == size):
-                with _NANO_LOCK:
-                    _NANO_STATE["done_bytes"] += target.stat().st_size
-                continue
-            with _NANO_LOCK:
-                _NANO_STATE["file"] = name
-                _NANO_STATE["detail"] = name
-            part = target.with_name(target.name + ".part")
-            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
-            with requests.get(url, stream=True, timeout=(15, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(part, "wb") as handle:
-                    for chunk in resp.iter_content(1024 * 1024):
-                        if _NANO_CANCEL.is_set():
-                            raise _NanoCancelled()
-                        if not chunk:
-                            continue
-                        handle.write(chunk)
-                        with _NANO_LOCK:
-                            _NANO_STATE["done_bytes"] += len(chunk)
-            part.replace(target)
-        if not nano_model_installed():
-            raise RuntimeError("fichiers MOSS-TTS-Nano absents apres telechargement")
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
-        log("moss-tts-nano : modele telecharge (0,76 Go)")
-    except _NanoCancelled:
-        for _repo, folder, name, _size in jobs:
-            try:
-                (folder / (name + ".part")).unlink()
-            except OSError:
-                pass
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
-    except Exception as exc:
-        with _NANO_LOCK:
-            _NANO_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
-                                "error": str(exc) or exc.__class__.__name__})
-        log("moss-tts-nano : echec du telechargement " + repr(exc))
 
 
 # --------------------------------------------------------------------------- #
@@ -4931,6 +4177,15 @@ ZONOS_REPO = "ggml-org/ZONOS3-Mini-GGUF"
 ZONOS_FILES = [("ZONOS3-Mini-Q8_0.gguf", 854726208),
                ("mmproj-ZONOS3-Mini-F32.gguf", 1142502880)]
 ZONOS_PORT = 9976
+# Zonos3 : temperature basse + graine fixe = pas de mots inventes ni de fin qui bavarde.
+ZONOS_TEMPERATURE = 0.55
+ZONOS_SEED = 42
+# Filtrage et penalite douce : moins de mots inventes et de phrases repetees.
+ZONOS_TOP_K = 20
+ZONOS_TOP_P = 0.9
+ZONOS_MIN_P = 0.08
+ZONOS_REP_PENALTY = 1.15
+ZONOS_REPEAT_LAST_N = 64
 ZONOS_VOICES = ["Savannah_en-American_F_1", "Ananya_hi_F_1", "Arjun_hi_M_1", "Chaitanya_te_M_1",
                 "Cillian_en-Irish_M_1", "Gaspard_fr_M_1", "Ginevra_it_F_1", "Haoran_zh-energetic_M_1",
                 "Imogen_en-British_F_1", "Jett_en-energetic_M_1", "Leonor_pt_F_1", "Liesel_de_F_1",
@@ -5135,6 +4390,10 @@ def _ttsllama_start(engine, lang="en"):
             model, mmproj = zonos_dir() / ZONOS_FILES[0][0], zonos_dir() / ZONOS_FILES[1][0]
             port = ZONOS_PORT
         _ttsllama_kill(engine)
+        # Un seul moteur de voix en memoire : MagpieTTS libere la carte graphique.
+        if magpie_worker_alive():
+            magpie_worker_stop()
+            log("magpie-tts : moteur decharge (voix %s)" % engine)
         exe = ttsllama_exe()
         hw = detect_hardware()
         gpu = (hw.get("vendor") or "") == "nvidia"
@@ -5289,8 +4548,8 @@ def _tts_lufs(samples, rate):
 
 def _tts_normalize_wav(payload, target_lufs=-19.0, peak_db=-1.0):
     """Uniformise le volume d'une phrase : coupe les silences et bruits de debut/fin,
-    lisse les ecarts de niveau entre mots (gain doux +-9/+12 dB), puis cale le volume
-    percu (LUFS) sur la cible avec un limiteur doux. Evite les phrases trop fortes ou trop faibles."""
+    puis cale le volume percu (LUFS) sur la cible avec un limiteur doux. Un seul gain
+    fixe par phrase : pas de gain qui bouge en cours de phrase (enveloppe stable)."""
     try:
         with wave.open(io.BytesIO(payload), "rb") as w:
             if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
@@ -5318,19 +4577,6 @@ def _tts_normalize_wav(payload, target_lufs=-19.0, peak_db=-1.0):
         speech = [(20 * math.log10(max(r, 1) / 32768.0)) > gate_db for r in rms]
         if not any(speech):
             return payload
-        sp_pow = [r * r for r, ok in zip(rms, speech) if ok]
-        mean_db = 10 * math.log10(sum(sp_pow) / len(sp_pow) / (32768.0 ** 2))
-        gain = []
-        for r, ok in zip(rms, speech):
-            if not ok:
-                gain.append(0.0)
-            else:
-                gain.append(max(-9.0, min(12.0, mean_db - 20 * math.log10(max(r, 1) / 32768.0))))
-        sm = []
-        for i in range(nfr):
-            lo = max(0, i - 3)
-            hi = min(nfr, i + 4)
-            sm.append(sum(gain[lo:hi]) / (hi - lo))
         first = next(i for i, ok in enumerate(speech) if ok)
         last = max(i for i, ok in enumerate(speech) if ok)
         a = max(0, (first - 3) * win)
@@ -5338,20 +4584,14 @@ def _tts_normalize_wav(payload, target_lufs=-19.0, peak_db=-1.0):
         total = (b - a) // ch
         out = array.array("h", [0] * total)
         ramp = max(1, int(rate * 0.01)) * ch
-        for i in range(nfr):
-            s0 = max(a, i * win)
-            s1 = min(b, (i + 1) * win)
-            if s0 >= s1:
-                continue
-            g = 10 ** (sm[i] / 20.0)
-            for j in range(s0, s1):
-                v = samples[j] * g
-                k = j - a
-                if k < ramp:
-                    v *= k / ramp
-                elif k >= (b - a) - ramp:
-                    v *= ((b - a) - k) / ramp
-                out[k] = max(-32768, min(32767, int(round(v))))
+        # Volume fixe sur toute la phrase : le gain unique est calcule plus bas (LUFS).
+        for k in range(total):
+            v = samples[a + k]
+            if k < ramp:
+                v *= k / ramp
+            elif k >= total - ramp:
+                v *= (total - k) / ramp
+            out[k] = max(-32768, min(32767, int(v)))
         cur = _tts_lufs(out, rate)
         if cur < -60.0:
             # Resultat anormal (silence seul) : on garde l'audio d'origine.
@@ -5450,10 +4690,19 @@ def zonos_synthesize(text, lang="en", voice=None, ref_path=None, speed=None,
         body["speed"] = round(speed, 2)
     if loudness is not None and loudness < 0:
         body["loudness"] = round(loudness, 1)
-    if temperature is not None and temperature > 0:
-        body["temperature"] = round(temperature, 2)
-    if seed is not None and seed >= 0:
-        body["seed"] = int(seed)
+    # Zonos3 bavarde (mots inventes en fin de phrase) avec une temperature haute ou
+    # une graine aleatoire : par defaut, lecture stable et reproductible.
+    if temperature is None or temperature <= 0:
+        temperature = ZONOS_TEMPERATURE
+    if seed is None or seed < 0:
+        seed = ZONOS_SEED
+    body["temperature"] = round(temperature, 2)
+    body["seed"] = int(seed)
+    body["top_k"] = ZONOS_TOP_K
+    body["top_p"] = ZONOS_TOP_P
+    body["min_p"] = ZONOS_MIN_P
+    body["repetition_penalty"] = ZONOS_REP_PENALTY
+    body["repeat_last_n"] = ZONOS_REPEAT_LAST_N
     ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
     if ref_b64:
         body["speaker_ref_b64"] = ref_b64
@@ -5591,610 +4840,6 @@ def start_ttsllama_download(engine):
     return _ttsllama_snapshot(engine), ""
 
 
-# MOSS-SoundEffect v2.0 : generateur d'effets sonores (prompt -> audio 48 kHz)
-# --------------------------------------------------------------------------- #
-
-SE_REPO = "OpenMOSS-Team/MOSS-SoundEffect-v2.0"
-SE_SRC_SHA = "6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0"
-SE_SRC_URL = "https://codeload.github.com/OpenMOSS/MOSS-TTS/tar.gz/" + SE_SRC_SHA
-SE_FILES = [
-    (".gitattributes", 1580), ("README.md", 4098), ("model_index.json", 504),
-    ("scheduler/scheduler_config.json", 134),
-    ("text_encoder/config.json", 726), ("text_encoder/generation_config.json", 239),
-    ("text_encoder/model-00001-of-00002.safetensors", 3441185608),
-    ("text_encoder/model-00002-of-00002.safetensors", 622329984),
-    ("text_encoder/model.safetensors.index.json", 25605),
-    ("tokenizer/merges.txt", 1671853), ("tokenizer/tokenizer.json", 11422654),
-    ("tokenizer/tokenizer_config.json", 9732), ("tokenizer/vocab.json", 2776833),
-    ("transformer/config.json", 311),
-    ("transformer/diffusion_pytorch_model.safetensors", 5664274560),
-    ("vae/config.json", 169), ("vae/vae_128d_48k.pth", 1486465965),
-]
-SE_MT_REPO = "Helsinki-NLP/opus-mt-fr-en"
-SE_MT_FILES = [
-    ("config.json", 1416), ("generation_config.json", 293),
-    ("model.safetensors", 300803608), ("source.spm", 802397),
-    ("target.spm", 778395), ("tokenizer_config.json", 42), ("vocab.json", 1339166),
-]
-MT_TIMEOUT = 60
-SE_MAX_PROMPT = 500
-SE_MAX_SECONDS = 30.0
-SE_DEFAULT_SECONDS = 10.0
-SE_DEFAULT_STEPS = 50
-SE_DEFAULT_CFG = 4.0
-SE_TIMEOUT = 1800
-
-
-def se_root():
-    return MODELS_DIR / "moss" / "se"
-
-
-def se_runtime_dir():
-    return se_root() / "runtime"
-
-
-def se_src_dir():
-    return se_runtime_dir() / "src"
-
-
-def se_model_dir():
-    return MODELS_DIR / "moss" / "models" / "soundeffect-v2.0"
-
-
-def se_python():
-    py = se_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    return py if py.is_file() else None
-
-
-def se_mt_dir():
-    return MODELS_DIR / "moss" / "models" / "opus-mt-fr-en"
-
-
-def se_mt_installed():
-    model = se_mt_dir()
-    for name, size in SE_MT_FILES:
-        path = model / name
-        try:
-            if not path.is_file() or (size and path.stat().st_size != size):
-                return False
-        except OSError:
-            return False
-    return True
-
-
-def se_mt_bytes():
-    return sum(size for _name, size in SE_MT_FILES)
-
-
-def se_total_bytes():
-    return sum(size for _name, size in SE_FILES) + se_mt_bytes()
-
-
-_SE = {"proc": None, "loaded": False, "starting": False, "error": "",
-       "gen_lock": threading.Lock()}
-_SE_START_LOCK = threading.Lock()
-_SE_LOCK = threading.Lock()
-_SE_CANCEL = threading.Event()
-_SE_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
-             "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
-
-
-class _SeCancelled(Exception):
-    pass
-
-
-def se_snapshot():
-    with _SE_LOCK:
-        return dict(_SE_STATE)
-
-
-def se_runtime_installed():
-    runtime = se_runtime_dir()
-    return ((runtime / "venv" / "Scripts" / "python.exe").is_file()
-            and (runtime / "ready.txt").is_file()
-            and (se_src_dir() / "moss_soundeffect_v2" / "__init__.py").is_file())
-
-
-def se_model_installed():
-    model = se_model_dir()
-    return all((model / name).is_file() for name, _size in SE_FILES
-               if name not in (".gitattributes", "README.md"))
-
-
-def se_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "se_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def se_worker_alive():
-    proc = _SE["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-def se_status():
-    return {"runtime": se_runtime_installed(), "model": se_model_installed(),
-            "loaded": bool(_SE["loaded"] and se_worker_alive()),
-            "loading": bool(_SE["starting"]), "error": _SE["error"],
-            "progress": se_snapshot(),
-            "model_name": "MOSS-SoundEffect v2.0 (DiT 1.3B, 48 kHz mono, 30 s max)",
-            "mb": round(se_total_bytes() / 1e6), "max_seconds": SE_MAX_SECONDS,
-            "translate": se_mt_installed(), "mt_mb": round(se_mt_bytes() / 1e6),
-            "default_seconds": SE_DEFAULT_SECONDS, "default_steps": SE_DEFAULT_STEPS,
-            "default_cfg": SE_DEFAULT_CFG}
-
-
-def se_worker_stop():
-    proc = _SE["proc"]
-    _SE["proc"] = None
-    _SE["loaded"] = False
-    if not proc:
-        return
-    try:
-        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
-        proc.stdin.flush()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def se_worker_start():
-    with _SE_START_LOCK:
-        return _se_worker_start()
-
-
-def _se_worker_start():
-    py = se_python()
-    script = se_worker_script()
-    if not script:
-        return None, "Fichier du moteur MOSS-SoundEffect absent de cette version : reinstalle DebridAI."
-    if not py or not se_runtime_installed():
-        return None, "Le moteur MOSS-SoundEffect n'est pas installe."
-    if not se_model_installed():
-        return None, "Le modele MOSS-SoundEffect n'est pas telecharge."
-    if se_worker_alive() and _SE["loaded"]:
-        return _SE["proc"], None
-    # Un seul modele MOSS sur le GPU : on libere la voix MOSS-TTS.
-    moss_worker_stop()
-    _MOSS["starting"] = False
-    se_worker_stop()
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_OFFLINE"] = "1"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    # Pas de torch.compile / Triton sur Windows : calcul eager classique.
-    env["TORCHDYNAMO_DISABLE"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    log_path = DATA / "se_worker.log"
-    try:
-        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    try:
-        proc = subprocess.Popen([str(py), "-P", str(script), str(se_model_dir()),
-                                 str(se_src_dir())],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(se_root()))
-    except Exception as exc:
-        return None, "Lancement du moteur MOSS-SoundEffect impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 900)
-    if not first or not first.get("ready"):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        try:
-            lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                     if line.strip()]
-            if lines:
-                log("moss-soundeffect : echec du moteur : " + " | ".join(lines[-5:])[:1400])
-        except OSError:
-            pass
-        return None, "MOSS-SoundEffect n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
-    if not _MOSS["active"]:
-        # L'utilisateur a quitte l'onglet pendant le chargement.
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        return None, "Chargement annule (onglet MOSS-TTS quitte)."
-    _SE["proc"] = proc
-    _SE["loaded"] = True
-    return proc, None
-
-
-def se_load_async():
-    if _SE["starting"]:
-        return False, "Chargement deja en cours."
-    if se_worker_alive() and _SE["loaded"]:
-        return True, ""
-    _SE["starting"] = True
-    _SE["error"] = ""
-
-    def run():
-        started = time.time()
-        try:
-            proc, error = se_worker_start()
-            if error:
-                _SE["error"] = error
-                log("moss-soundeffect : chargement impossible : " + str(error)[:300])
-            else:
-                log("moss-soundeffect : moteur charge en " + str(round(time.time() - started, 1)) + " s")
-        except Exception as exc:
-            _SE["error"] = f"{type(exc).__name__}: {exc}"
-            log("moss-soundeffect : chargement impossible : " + repr(exc))
-        finally:
-            _SE["starting"] = False
-
-    threading.Thread(target=run, daemon=True, name="se-load").start()
-    return True, ""
-
-
-def se_synthesize(prompt, seconds=SE_DEFAULT_SECONDS, steps=SE_DEFAULT_STEPS,
-                  cfg=SE_DEFAULT_CFG, seed=None):
-    proc, error = se_worker_start()
-    if error:
-        return None, error
-    if seed is None:
-        seed = secrets.randbelow(2_000_000_000)
-    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-se-")
-    os.close(fd)
-    try:
-        reply = None
-        with _SE["gen_lock"]:
-            if not se_worker_alive() or _SE["proc"] is not proc:
-                return None, "MOSS-SoundEffect : le moteur s'est arrete."
-            try:
-                proc.stdin.write(json.dumps({
-                    "op": "generate", "prompt": prompt, "out": path,
-                    "seconds": seconds, "steps": steps, "cfg": cfg, "seed": seed},
-                    ensure_ascii=False) + "\n")
-                proc.stdin.flush()
-                reply = _qwen_read(proc, SE_TIMEOUT)
-            except (OSError, ValueError):
-                reply = None
-        if reply is None:
-            se_worker_stop()
-            return None, "MOSS-SoundEffect n'a pas repondu a temps : le moteur a ete decharge, reessaie."
-        if not reply.get("ok"):
-            return None, "MOSS-SoundEffect : " + (reply.get("error") or "pas de reponse")
-        payload = Path(path).read_bytes()
-        return {"wav": payload, "seconds": float(reply.get("seconds") or 0),
-                "sr": int(reply.get("sr") or 48000)}, ""
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-# Traduction francais -> anglais des descriptions (MarianMT, CPU, runtime SE).
-_MT = {"proc": None, "lock": threading.Lock()}
-_MT_START_LOCK = threading.Lock()
-
-
-def mt_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "mt_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def mt_worker_alive():
-    proc = _MT["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-def mt_worker_stop():
-    proc = _MT["proc"]
-    _MT["proc"] = None
-    if not proc:
-        return
-    try:
-        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
-        proc.stdin.flush()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def mt_worker_start():
-    with _MT_START_LOCK:
-        return _mt_worker_start()
-
-
-def _mt_worker_start():
-    py = se_python()
-    script = mt_worker_script()
-    if not script:
-        return None, "Fichier du traducteur absent de cette version : reinstalle DebridAI."
-    if not py or not se_runtime_installed():
-        return None, "Le moteur MOSS-SoundEffect n'est pas installe."
-    if not se_mt_installed():
-        return None, "Le modele de traduction n'est pas telecharge : clique sur Telecharger le modele."
-    if mt_worker_alive():
-        return _MT["proc"], None
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_OFFLINE"] = "1"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    env["TORCHDYNAMO_DISABLE"] = "1"
-    # Traduction sur le processeur : le GPU reste au modele audio.
-    env["CUDA_VISIBLE_DEVICES"] = ""
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    log_path = DATA / "mt_worker.log"
-    try:
-        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    try:
-        proc = subprocess.Popen([str(py), "-P", str(script), str(se_mt_dir())],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(se_root()))
-    except Exception as exc:
-        return None, "Lancement du traducteur impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 180)
-    if not first or not first.get("ready"):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        return None, "Traducteur : " + ((first or {}).get("error") or "delai depasse")
-    _MT["proc"] = proc
-    return proc, None
-
-
-def se_translate(text):
-    """Traduit un texte du francais vers l'anglais. Renvoie (texte, erreur)."""
-    text = " ".join(str(text or "").split())
-    if not text:
-        return "", ""
-    proc, error = mt_worker_start()
-    if error:
-        return None, error
-    reply = None
-    with _MT["lock"]:
-        if not mt_worker_alive() or _MT["proc"] is not proc:
-            return None, "Traducteur : le moteur s'est arrete."
-        try:
-            proc.stdin.write(json.dumps({"op": "translate", "text": text},
-                                        ensure_ascii=False) + "\n")
-            proc.stdin.flush()
-            reply = _qwen_read(proc, MT_TIMEOUT)
-        except (OSError, ValueError):
-            reply = None
-    if reply is None:
-        mt_worker_stop()
-        return None, "Traducteur : pas de reponse, reessaie."
-    if not reply.get("ok"):
-        return None, "Traduction : " + (reply.get("error") or "pas de reponse")
-    return str(reply.get("text") or "").strip(), ""
-
-
-def start_se_install():
-    with _SE_LOCK:
-        if _SE_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if se_runtime_installed():
-            return dict(_SE_STATE), ""
-        _SE_CANCEL.clear()
-        _SE_STATE.update({"running": True, "stage": "runtime", "error": "",
-                          "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
-                          "file": "", "scope": "runtime", "started": time.time()})
-    threading.Thread(target=_se_install_worker, daemon=True, name="se-install").start()
-    return se_snapshot(), ""
-
-
-def _se_install_worker():
-    runtime = se_runtime_dir()
-    src = se_src_dir()
-    try:
-        runtime.mkdir(parents=True, exist_ok=True)
-        src.mkdir(parents=True, exist_ok=True)
-        uv = runtime / "uv.exe"
-        moss_uv = moss_runtime_dir() / "uv.exe"
-        if not uv.is_file() and moss_uv.is_file():
-            shutil.copyfile(moss_uv, uv)
-        if not uv.is_file():
-            with _SE_LOCK:
-                _SE_STATE.update({"stage": "runtime", "detail": "telechargement de l'outil d'installation"})
-            url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-            archive = runtime / "uv.zip"
-            with requests.get(url, stream=True, timeout=(10, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(archive, "wb") as handle:
-                    for chunk in resp.iter_content(262144):
-                        if _SE_CANCEL.is_set():
-                            raise _SeCancelled()
-                        if chunk:
-                            handle.write(chunk)
-            with zipfile.ZipFile(archive) as zf:
-                member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
-                if not member:
-                    raise RuntimeError("uv.exe absent de l'archive")
-                uv.write_bytes(zf.read(member))
-            try:
-                archive.unlink()
-            except OSError:
-                pass
-        env = external_python_env()
-        env["PYTHONUTF8"] = "1"
-        env["PYTHONIOENCODING"] = "utf-8"
-        moss_py_dir = moss_runtime_dir() / "python"
-        env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
-        env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
-        py = runtime / "venv" / "Scripts" / "python.exe"
-        if not py.is_file():
-            with _SE_LOCK:
-                _SE_STATE.update({"stage": "runtime", "detail": "Python 3.12"})
-            _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
-        with _SE_LOCK:
-            _SE_STATE.update({"stage": "runtime", "detail": "PyTorch CUDA (plusieurs Go)"})
-        _qwen_run([uv, "pip", "install", "--python", py, "--index-url",
-                   "https://download.pytorch.org/whl/cu128", "torch==2.9.0", "torchaudio==2.9.0",
-                   "torchvision==0.24.0"], env, 5400)
-        with _SE_LOCK:
-            _SE_STATE.update({"stage": "runtime", "detail": "dependances MOSS-SoundEffect"})
-        _qwen_run([uv, "pip", "install", "--python", py, "diffusers==0.37.1",
-                   "transformers==4.57.1", "sentencepiece==0.2.3", "sacremoses==0.2.0",
-                   "numpy==1.26.4", "descript-audiotools==0.7.2",
-                   "soundfile==0.13.1", "einops==0.8.2", "safetensors==0.7.0", "ftfy==6.3.1",
-                   "regex==2026.4.4", "imageio==2.37.3", "pillow==12.2.0", "tqdm==4.67.3",
-                   "psutil", "torchcodec==0.8.0", "typing-extensions"], env, 3600)
-        with _SE_LOCK:
-            _SE_STATE.update({"stage": "runtime", "detail": "code du modele MOSS-SoundEffect"})
-        archive = runtime / "moss-tts.tar.gz"
-        with requests.get(SE_SRC_URL, stream=True, timeout=(15, 120),
-                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            with open(archive, "wb") as handle:
-                for chunk in resp.iter_content(262144):
-                    if _SE_CANCEL.is_set():
-                        raise _SeCancelled()
-                    if chunk:
-                        handle.write(chunk)
-        prefix = "moss_soundeffect_v2/"
-        extracted = False
-        with tarfile.open(archive, "r:gz") as tf:
-            for member in tf.getmembers():
-                if not member.isfile():
-                    continue
-                parts = member.name.split("/", 1)
-                if len(parts) != 2:
-                    continue
-                rel = parts[1]
-                if not rel.startswith(prefix):
-                    continue
-                target = src / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                data = tf.extractfile(member)
-                if data is not None:
-                    target.write_bytes(data.read())
-                    extracted = True
-        try:
-            archive.unlink()
-        except OSError:
-            pass
-        if not extracted or not (src / "moss_soundeffect_v2" / "__init__.py").is_file():
-            raise RuntimeError("code moss_soundeffect_v2 absent de l'archive")
-        if not py.is_file():
-            raise RuntimeError("python du runtime MOSS-SoundEffect introuvable apres installation")
-        (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
-        with _SE_LOCK:
-            _SE_STATE.update({"running": False, "stage": "done", "detail": ""})
-        log("moss-soundeffect : moteur installe dans " + str(runtime))
-    except _SeCancelled:
-        with _SE_LOCK:
-            _SE_STATE.update({"running": False, "stage": "cancelled", "detail": ""})
-        log("moss-soundeffect : installation du moteur annulee")
-    except Exception as exc:
-        with _SE_LOCK:
-            _SE_STATE.update({"running": False, "stage": "error", "detail": "",
-                              "error": str(exc) or exc.__class__.__name__})
-        log("moss-soundeffect : echec de l'installation du moteur " + repr(exc))
-
-
-def start_se_download():
-    with _SE_LOCK:
-        if _SE_STATE["running"]:
-            return None, "Une installation ou un telechargement est deja en cours."
-        if se_model_installed() and se_mt_installed():
-            return dict(_SE_STATE), ""
-        _SE_CANCEL.clear()
-        _SE_STATE.update({"running": True, "stage": "model", "error": "", "detail": "",
-                          "done_bytes": 0, "total_bytes": se_total_bytes(), "file": "",
-                          "scope": "model", "started": time.time()})
-    threading.Thread(target=_se_download_worker, daemon=True, name="se-download").start()
-    return se_snapshot(), ""
-
-
-def _se_download_worker():
-    folder = se_model_dir()
-    jobs = [(SE_REPO, folder, name, size) for name, size in SE_FILES] + \
-           [(SE_MT_REPO, se_mt_dir(), name, size) for name, size in SE_MT_FILES]
-    try:
-        for repo, dest, name, size in jobs:
-            target = dest / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.is_file() and (not size or target.stat().st_size == size):
-                with _SE_LOCK:
-                    _SE_STATE["done_bytes"] += target.stat().st_size
-                continue
-            with _SE_LOCK:
-                _SE_STATE["file"] = name
-                _SE_STATE["detail"] = name
-            part = target.with_name(target.name + ".part")
-            url = HF_RESOLVE.format(repo=repo, path=up.quote(name))
-            if size > 50_000_000:
-                log("moss-soundeffect : telechargement de " + name)
-            with requests.get(url, stream=True, timeout=(15, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(part, "wb") as handle:
-                    for chunk in resp.iter_content(1024 * 1024):
-                        if _SE_CANCEL.is_set():
-                            raise _SeCancelled()
-                        if not chunk:
-                            continue
-                        handle.write(chunk)
-                        with _SE_LOCK:
-                            _SE_STATE["done_bytes"] += len(chunk)
-            part.replace(target)
-        if not se_model_installed() or not se_mt_installed():
-            raise RuntimeError("fichiers MOSS-SoundEffect absents apres telechargement")
-        with _SE_LOCK:
-            _SE_STATE.update({"running": False, "stage": "done", "file": "", "detail": ""})
-        log("moss-soundeffect : modele telecharge dans " + str(folder))
-    except _SeCancelled:
-        for _repo, dest, name, _size in jobs:
-            try:
-                (dest / (name + ".part")).unlink()
-            except OSError:
-                pass
-        with _SE_LOCK:
-            _SE_STATE.update({"running": False, "stage": "cancelled", "file": "", "detail": ""})
-        log("moss-soundeffect : telechargement du modele annule")
-    except Exception as exc:
-        with _SE_LOCK:
-            _SE_STATE.update({"running": False, "stage": "error", "file": "", "detail": "",
-                              "error": str(exc) or exc.__class__.__name__})
-        log("moss-soundeffect : echec du telechargement " + repr(exc))
-
-
 # --------------------------------------------------------------------------- #
 # Dictee vocale (faster-whisper, CPU)
 # --------------------------------------------------------------------------- #
@@ -6246,7 +4891,7 @@ def stt_status():
                 STT_ENGINE: {"label": "Parakeet TDT 0.6B v3 (int8, CPU)", "installed": stt_installed(),
                              "mb": 671, "languages": "25", "loaded": _stt["recognizer"] is not None},
                 CANARY_ENGINE: {"label": "Canary-Qwen-2.5B (English, GPU)", "installed": canary_installed(),
-                               "mb": 4377, "languages": "en", "runtime": canary_python().is_file(),
+                               "mb": 4377, "languages": "en", "runtime": canary_python() is not None,
                                "loaded": canary_worker_alive(), "progress": canary_snapshot()},
                 DIAR_ENGINE: {"label": "MOSS-Transcribe-Diarize 0.9B (50+ langues, GPU)",
                               "installed": diar_installed(), "mb": 1836, "languages": "50+",
@@ -6296,6 +4941,19 @@ def stt_download_model():
             except OSError:
                 pass
         raise
+
+
+def stt_unload():
+    """Libere la dictee : modele sherpa en memoire et moteurs GPU (Canary, MOSS)."""
+    with _stt["lock"]:
+        had = _stt["recognizer"] is not None
+        _stt["recognizer"] = None
+    for stop in (canary_worker_stop, diar_worker_stop):
+        try:
+            stop()
+        except Exception:
+            pass
+    return had
 
 
 def get_stt_model():
@@ -6759,9 +5417,6 @@ def diar_install_runtime():
     runtime = diar_runtime_dir()
     runtime.mkdir(parents=True, exist_ok=True)
     uv = runtime / "uv.exe"
-    moss_uv = moss_runtime_dir() / "uv.exe"
-    if not uv.is_file() and moss_uv.is_file():
-        shutil.copyfile(moss_uv, uv)
     if not uv.is_file():
         _diar_progress(stage="runtime", detail="telechargement de l'outil d'installation")
         url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
@@ -6785,9 +5440,8 @@ def diar_install_runtime():
     env = external_python_env()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
-    moss_py_dir = moss_runtime_dir() / "python"
-    env["UV_PYTHON_INSTALL_DIR"] = str(moss_py_dir if moss_py_dir.is_dir() else runtime / "python")
-    env["UV_CACHE_DIR"] = str(moss_data_dir() / "uvcache")
+    env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
+    env["UV_CACHE_DIR"] = str(DATA / "uvcache")
     py = runtime / "venv" / "Scripts" / "python.exe"
     _diar_progress(stage="runtime", detail="Python 3.12")
     if not py.is_file():
@@ -7292,6 +5946,145 @@ def parse_json_obj(text):
 
 
 # --------------------------------------------------------------------------- #
+# Memoire de la conversation vocale : faits sur l'utilisateur + resume recent
+# --------------------------------------------------------------------------- #
+
+VOICE_MEM_MAX_FACTS = 60
+VOICE_MEM_MAX_SUMMARY = 900
+VOICE_MEM_MAX_TEXT = 240
+_VOICE_MEM_LOCK = threading.Lock()
+
+
+def voice_memory_load():
+    with _VOICE_MEM_LOCK:
+        try:
+            data = json.loads(VOICE_MEM_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            data = {}
+    if not isinstance(data, dict):
+        data = {}
+    facts = []
+    for row in (data.get("facts") or []):
+        if isinstance(row, dict) and str(row.get("text") or "").strip():
+            facts.append({"id": str(row.get("id") or ""), "text": str(row["text"])[:VOICE_MEM_MAX_TEXT],
+                          "updated": row.get("updated") or 0})
+    return {"facts": facts, "summary": str(data.get("summary") or "")[:VOICE_MEM_MAX_SUMMARY],
+            "updated": data.get("updated") or 0}
+
+
+def voice_memory_write(facts, summary):
+    payload = {"facts": list(facts)[:VOICE_MEM_MAX_FACTS],
+               "summary": str(summary or "")[:VOICE_MEM_MAX_SUMMARY], "updated": time.time()}
+    with _VOICE_MEM_LOCK:
+        DATA.mkdir(parents=True, exist_ok=True)
+        tmp = VOICE_MEM_FILE.with_name(VOICE_MEM_FILE.name + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, VOICE_MEM_FILE)
+    return payload
+
+
+def voice_memory_edit(body):
+    """Ajoute, supprime ou efface des faits depuis l'interface."""
+    action = str(body.get("action") or "").strip().lower()
+    mem = voice_memory_load()
+    facts, summary = mem["facts"], mem["summary"]
+    if action == "add":
+        text = clean_text(body.get("text") or "", VOICE_MEM_MAX_TEXT)
+        if not text:
+            return mem, "fait vide"
+        if not any(fact["text"].lower() == text.lower() for fact in facts):
+            if len(facts) >= VOICE_MEM_MAX_FACTS:
+                return mem, "memoire pleine"
+            facts.append({"id": "f" + os.urandom(3).hex(), "text": text, "updated": time.time()})
+            mem = voice_memory_write(facts, summary)
+        return mem, ""
+    if action == "delete":
+        target = str(body.get("id") or "")
+        kept = [fact for fact in facts if fact["id"] != target]
+        if len(kept) != len(facts):
+            mem = voice_memory_write(kept, summary)
+        return mem, ""
+    if action == "clear":
+        return voice_memory_write([], ""), ""
+    return mem, ""
+
+
+def voice_memory_block():
+    """Bloc ajoute au message systeme lors d'un tour de conversation vocale."""
+    mem = voice_memory_load()
+    if not mem["facts"] and not mem["summary"]:
+        return ""
+    lines = ["MEMOIRE (gardee entre les discussions vocales : utilise-la avec naturel, sans reciter la liste) :"]
+    if mem["summary"]:
+        lines.append("Contexte recent : " + mem["summary"])
+    if mem["facts"]:
+        lines.append("Ce que tu sais de l'utilisateur :")
+        lines += ["- " + fact["text"] for fact in mem["facts"]]
+    lines.append("Si l'utilisateur dit « retiens que... » ou « oublie que... », tiens-en compte "
+                 "simplement dans ta reponse : la memoire se met a jour toute seule.")
+    return "\n".join(lines)
+
+
+VOICE_MEM_SYSTEM = """Tu geres la memoire d'un assistant vocal. Tu ne parles pas a l'utilisateur : tu produis uniquement un objet JSON.
+La memoire contient :
+- "facts" : des faits durables sur l'utilisateur (identite, travail, famille, gouts, projets, sante, habitudes, preferences).
+- "summary" : le contexte recent des discussions vocales (2 phrases maximum).
+
+A partir du dernier echange (utilisateur puis assistant), reponds exactement par :
+{"add": ["fait court a retenir", ...], "remove": ["id d'un fait a supprimer", ...], "summary": "resume mis a jour"}
+
+Regles :
+- "add" : seulement les informations durables et utiles pour les prochaines discussions (pas de banalites, pas de sujets passagers). Phrases courtes a la 3e personne, en francais (exemple : « S'appelle Marc », « Travaille dans la menuiserie »).
+- Reprends un fait existant avec le meme sens : ne l'ajoute pas deux fois.
+- "remove" : uniquement quand l'utilisateur demande d'oublier un fait ou le contredit.
+- "summary" : garde l'ancien resume, efface ce qui est perime, ajoute le sujet du jour, 2 phrases maximum.
+- Listes vides et resume inchange si rien d'utile. Aucun texte hors du JSON."""
+
+
+def voice_memory_learn(user_text, answer):
+    """Met a jour la memoire apres un tour de conversation vocale (en tache de fond)."""
+    user_text = str(user_text or "").strip()
+    answer = str(answer or "").strip()
+    if not user_text or not answer:
+        return
+    try:
+        if not (LLM.get("state") == "ready" and llm_ready()):
+            return
+        mem = voice_memory_load()
+        facts_txt = "\n".join(f"{fact['id']} | {fact['text']}" for fact in mem["facts"]) or "(aucun)"
+        prompt = ("MEMOIRE ACTUELLE\nResume : " + (mem["summary"] or "(vide)")
+                  + "\nFaits :\n" + facts_txt
+                  + "\n\nDERNIER ECHANGE\nUtilisateur : " + user_text[:2000]
+                  + "\nAssistant : " + answer[:2000])
+        reply, _ = llm_complete(
+            [{"role": "system", "content": VOICE_MEM_SYSTEM}, {"role": "user", "content": prompt}],
+            temperature=0.1, max_tokens=300)
+        parsed = parse_json_obj(reply) or {}
+        facts, summary = mem["facts"], mem["summary"]
+        removed = {str(item) for item in (parsed.get("remove") or []) if isinstance(item, (str, int))}
+        if removed:
+            facts = [fact for fact in facts if fact["id"] not in removed]
+        known = {fact["text"].lower() for fact in facts}
+        for item in (parsed.get("add") or []):
+            if not isinstance(item, str):
+                continue
+            text = clean_text(item, VOICE_MEM_MAX_TEXT)
+            if not text or text.lower() in known:
+                continue
+            if len(facts) >= VOICE_MEM_MAX_FACTS:
+                break
+            facts.append({"id": "f" + os.urandom(3).hex(), "text": text, "updated": time.time()})
+            known.add(text.lower())
+        new_summary = parsed.get("summary")
+        if isinstance(new_summary, str) and new_summary.strip():
+            summary = clean_text(new_summary, VOICE_MEM_MAX_SUMMARY)
+        if facts != mem["facts"] or summary != mem["summary"]:
+            voice_memory_write(facts, summary)
+    except Exception as exc:
+        log(f"memoire vocale : mise a jour impossible ({type(exc).__name__} : {exc})")
+
+
+# --------------------------------------------------------------------------- #
 # Pieces jointes : documents (texte, PDF, DOCX) et images (vision du modele)
 # --------------------------------------------------------------------------- #
 
@@ -7481,7 +6274,7 @@ def trim_history(messages, limit=14, chars=60000):
     return list(reversed(kept))
 
 
-def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
+def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None, voice=False):
     """Chat : reponse directe, avec recherche web facultative."""
     load_step = None
     if not (LLM.get("state") == "ready" and llm_ready()):
@@ -7510,7 +6303,8 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
             reply, _ = llm_complete(
                 [{"role": "system", "content": QUERY_SYSTEM + "\nNous sommes le " + today_fr()
                   + " : vise l'actualite la plus recente, pas les annees passees."},
-                 {"role": "user", "content": text}], temperature=0.2, max_tokens=200)
+                 {"role": "user", "content": text}], temperature=0.2, max_tokens=200,
+                cancelled=cancelled)
             parsed = parse_json_obj(reply) or {}
             found = [clean_query(q)[:140] for q in (parsed.get("queries") or [])
                      if isinstance(q, str)]
@@ -7615,8 +6409,16 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
 
     if attached:
         user_content = (user_content + "\n\n" + attached).strip()
+    if cancelled.is_set():
+        emit("cancelled")
+        return
 
-    messages = [{"role": "system", "content": chat_system_prompt()}] + history + \
+    system = chat_system_prompt()
+    if voice:
+        memory = voice_memory_block()
+        if memory:
+            system += "\n\n" + memory
+    messages = [{"role": "system", "content": system}] + history + \
                [user_message(user_content, images or [])]
     step = emit_step(emit, "Redaction de la reponse", "write")
     emit("answer_start")
@@ -7627,10 +6429,15 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None):
                         temperature=0.6, max_tokens=MAX_ANSWER_TOKENS, cancelled=cancelled,
                         finish=finish)
     end_step(emit, step, f"{len(answer)} caracteres")
+    if cancelled.is_set():
+        emit("cancelled")
+        return
     if finish.get("reason") == "length":
         emit("notice", message="Reponse coupee par la limite de tokens : elle est incomplete.")
     emit("done", answer=answer, sources=take_sources(sources),
          reasoning=clean_text("".join(reasoning), 600) or None)
+    if voice and not cancelled.is_set():
+        threading.Thread(target=voice_memory_learn, args=(text, answer), daemon=True).start()
 
 
 def work_state(question, transcript, remaining, ws, web=False):
@@ -7690,10 +6497,14 @@ def code_turn(text, conv, emit, cancelled, docs=None, images=None, web=False):
                 [{"role": "system", "content": work_system(web)},
                  {"role": "user", "content": work_state(text, transcript,
                                                        MAX_STEPS - round_index, ws, web=web)}],
-                temperature=0.15, max_tokens=2400)
+                temperature=0.15, max_tokens=2400, cancelled=cancelled)
         except Exception as exc:
             end_step(emit, step, str(exc)[:140], "failed")
             raise
+        if cancelled.is_set():
+            end_step(emit, step, "arret demande", "failed")
+            emit("cancelled")
+            return
         parsed = parse_json_obj(decision) or {}
         action = str(parsed.get("action") or "").strip().lower()
         why = clean_text(parsed.get("why"), 200)
@@ -8153,25 +6964,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(tts_snapshot())
             return
 
-        if path == "/api/moss/status":
-            self.send_json(moss_status())
+        if path == "/api/voice/memory":
+            self.send_json(voice_memory_load())
             return
 
-        if path == "/api/se/status":
-            self.send_json(se_status())
-            return
-
-        if path == "/api/moss/history":
-            self.send_json({"history": moss_history_read()})
-            return
-
-        if path.startswith("/api/moss/audio/"):
-            hid = re.sub(r"[^0-9A-Za-z_-]", "", path.rsplit("/", 1)[-1])
-            target = moss_outputs_dir() / (hid + ".wav")
-            if hid and target.is_file():
-                self.send_audio(target.read_bytes())
-            else:
-                self.send_json({"error": "audio introuvable"}, 404)
+        if path == "/api/backup":
+            self.send_json(backup_status())
             return
 
         if path == "/api/llama":
@@ -8253,7 +7051,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/open-folder":
             body = self.read_json()
             target = str(body.get("target") or "")
-            folders = {"app": ROOT, "models": ROOT / "models"}
+            folders = {"app": ROOT, "models": ROOT / "models", "backups": BACKUP_DIR}
             folder = folders.get(target)
             if folder is None:
                 self.send_json({"error": "dossier inconnu"}, 400)
@@ -8352,9 +7150,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/model":
             body = self.read_json()
-            if _MOSS["active"]:
-                self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour charger un modele de chat."}, 409)
-                return
             name = body.get("model")
             if not name:
                 self.send_json({"error": "modele manquant"}, 400)
@@ -8403,6 +7198,19 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             log("arret global demande")
             self.send_json({"ok": True})
+            return
+        if path == "/api/unload-all":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            with CANCEL_LOCK:
+                for event in CANCEL.values():
+                    event.set()
+            STOP_ALL.set()
+            freed = unload_all_models()
+            log("tous les modeles decharges (memoire liberee)")
+            self.send_json({"ok": True, "freed": freed})
             return
         if path == "/api/benchmark":
             body = self.read_json()
@@ -8527,9 +7335,6 @@ class Handler(BaseHTTPRequestHandler):
                 body = {}
             # force : l'onglet Voix charge Magpie meme si la voix du chat est sur un autre moteur.
             force = bool(isinstance(body, dict) and body.get("force"))
-            if _MOSS["active"]:
-                self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
-                return
             if not force and (not TTS_ENABLED or TTS_ENGINE != "magpie"):
                 self.send_json({"error": "La lecture vocale MagpieTTS n'est pas activee."}, 409)
                 return
@@ -8582,13 +7387,12 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text") or "").strip()
             lang = str(body.get("lang") or "en").lower()[:2]
             voice = str(body.get("voice") or "") or None
-            # Conversation vocale : elle choisit MagpieTTS (GPU) ou MOSS-TTS-Nano (CPU).
+            # Conversation vocale : MagpieTTS (GPU), Pocket TTS, ZONOS3-Mini ou Kokoro.
             engine = str(body.get("engine") or "").strip().lower()
             force_magpie = engine == "magpie"
-            force_nano = engine == "nano"
             force_pocket = engine == "pocket"
             force_zonos = engine == "zonos3"
-            forced = force_magpie or force_nano or force_pocket or force_zonos
+            forced = force_magpie or force_pocket or force_zonos
             def _opt_num(key, cast):
                 value = body.get(key)
                 if value in (None, ""):
@@ -8605,20 +7409,6 @@ class Handler(BaseHTTPRequestHandler):
             if not text:
                 self.send_json({"error": "texte vide"}, 400)
                 return
-            if _MOSS["active"]:
-                self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour utiliser la voix du chat."}, 409)
-                return
-            if force_nano and not (nano_runtime_installed() and nano_model_installed()):
-                self.send_json({"error": "Le moteur MOSS-TTS-Nano n'est pas installe : onglet Voix, installe le moteur et le modele."}, 409)
-                return
-            nano_ref_path = None
-            if force_nano:
-                ref_id = str(body.get("ref") or "").strip() or NANO_REF
-                if ref_id:
-                    nano_ref_path, _ref_name = moss_ref_resolve(ref_id)
-                    if not nano_ref_path:
-                        self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
-                        return
             pocket_ref_path = zonos_ref_path = None
             if force_pocket or (not forced and TTS_ENGINE == "pocket"):
                 if not pocket_installed():
@@ -8626,7 +7416,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 ref_id = str(body.get("ref") or "").strip() or POCKET_REF
                 if ref_id:
-                    pocket_ref_path, _ref_name = moss_ref_resolve(ref_id)
+                    pocket_ref_path, _ref_name = voice_ref_resolve(ref_id)
                     if not pocket_ref_path:
                         self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
                         return
@@ -8636,7 +7426,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 ref_id = str(body.get("ref") or "").strip() or ZONOS_REF
                 if ref_id:
-                    zonos_ref_path, _ref_name = moss_ref_resolve(ref_id)
+                    zonos_ref_path, _ref_name = voice_ref_resolve(ref_id)
                     if not zonos_ref_path:
                         self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
                         return
@@ -8647,10 +7437,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
                 return
             try:
-                if force_nano:
-                    result, error = nano_synthesize(text, voice=voice or NANO_VOICE, ref_path=nano_ref_path)
-                    audio = result["wav"] if result else None
-                elif force_pocket or (not forced and TTS_ENGINE == "pocket"):
+                if force_pocket or (not forced and TTS_ENGINE == "pocket"):
                     audio, error = pocket_synthesize(text, lang=lang, ref_path=pocket_ref_path)
                 elif force_zonos or (not forced and TTS_ENGINE == "zonos3"):
                     audio, error = zonos_synthesize(text, lang=lang, voice=voice, ref_path=zonos_ref_path,
@@ -8668,137 +7455,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": error}, 400)
                 return
             self.send_audio(audio)
-            return
-        if path == "/api/se/install":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if se_runtime_installed():
-                self.send_json({"ok": True, "status": se_status()})
-                return
-            _snapshot, error = start_se_install()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": se_status()})
-            return
-        if path == "/api/se/download":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if se_model_installed():
-                self.send_json({"ok": True, "status": se_status()})
-                return
-            _snapshot, error = start_se_download()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": se_status()})
-            return
-        if path == "/api/se/load":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if not se_runtime_installed():
-                self.send_json({"error": "Le moteur MOSS-SoundEffect n'est pas installe."}, 409)
-                return
-            if not se_model_installed():
-                self.send_json({"error": "Le modele MOSS-SoundEffect n'est pas telecharge."}, 409)
-                return
-            _ok, error = se_load_async()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": se_status()})
-            return
-        if path == "/api/se/unload":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            already = _SE["proc"] is None and not _SE["starting"]
-            se_worker_stop()
-            _SE["starting"] = False
-            self.send_json({"ok": True, "already": already, "status": se_status()})
-            return
-        if path == "/api/se/translate":
-            body = self.read_json()
-            text = str(body.get("text") or "").strip()
-            if not text:
-                self.send_json({"error": "Texte vide."}, 400)
-                return
-            if not _MOSS["active"]:
-                self.send_json({"error": "Onglet MOSS-TTS inactif."}, 409)
-                return
-            translated, error = se_translate(text[:1000])
-            if error:
-                self.send_json({"error": error}, 409 if "telecharge" in error or "installe" in error else 500)
-                return
-            self.send_json({"ok": True, "text": translated})
-            return
-        if path == "/api/se/generate":
-            body = self.read_json()
-            prompt = str(body.get("prompt") or "").strip()
-            if not prompt:
-                self.send_json({"error": "Description vide."}, 400)
-                return
-            if len(prompt) > SE_MAX_PROMPT:
-                self.send_json({"error": f"Description trop longue ({SE_MAX_PROMPT} caracteres max)."}, 400)
-                return
-            if not se_runtime_installed():
-                self.send_json({"error": "Le moteur MOSS-SoundEffect n'est pas installe."}, 409)
-                return
-            if not se_model_installed():
-                self.send_json({"error": "Le modele MOSS-SoundEffect n'est pas telecharge."}, 409)
-                return
-            try:
-                seconds = float(body.get("seconds") or SE_DEFAULT_SECONDS)
-            except (TypeError, ValueError):
-                seconds = SE_DEFAULT_SECONDS
-            seconds = min(SE_MAX_SECONDS, max(0.5, round(seconds, 1)))
-            try:
-                steps = int(body.get("steps") or SE_DEFAULT_STEPS)
-            except (TypeError, ValueError):
-                steps = SE_DEFAULT_STEPS
-            steps = min(200, max(5, steps))
-            try:
-                cfg = float(body.get("cfg") if body.get("cfg") is not None else SE_DEFAULT_CFG)
-            except (TypeError, ValueError):
-                cfg = SE_DEFAULT_CFG
-            cfg = min(10.0, max(1.0, cfg))
-            result, error = se_synthesize(prompt, seconds=seconds, steps=steps, cfg=cfg)
-            if error:
-                self.send_json({"error": error}, 400)
-                return
-            entry = moss_add_history(result["wav"], {
-                "text": prompt, "kind": "se", "steps": steps}, result["seconds"])
-            log(f"moss-soundeffect : {len(prompt)} caracteres, {seconds} s -> {entry['seconds']} s")
-            self.send_json({"ok": True, "entry": entry})
-            return
-        if path == "/api/nano/install":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            snapshot, error = start_nano_install()
-            if error:
-                self.send_json({"error": error}, 409 if "cours" in error else 400)
-                return
-            self.send_json({"ok": True, "nano": nano_status()})
-            return
-        if path == "/api/nano/download":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            snapshot, error = start_nano_download()
-            if error:
-                self.send_json({"error": error}, 409 if "cours" in error else 400)
-                return
-            self.send_json({"ok": True, "nano": nano_status()})
             return
         if path in ("/api/tts/pocket/install", "/api/tts/zonos3/install"):
             engine = "pocket" if path.startswith("/api/tts/pocket") else "zonos3"
@@ -8824,189 +7480,38 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json({"ok": True, "status": pocket_status() if engine == "pocket" else zonos_status()})
             return
-        if path == "/api/moss/enter":
+        if path == "/api/backup":
             try:
                 self.read_json()
             except Exception:
                 pass
-            self.send_json({"ok": True, **moss_enter()})
+            backup = backup_create("manuelle")
+            self.send_json({"ok": True, "backup": backup, **backup_status()})
             return
-        if path == "/api/moss/leave":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            self.send_json({"ok": True, **moss_leave()})
-            return
-        if path == "/api/moss/install":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if moss_runtime_installed():
-                self.send_json({"ok": True, "status": moss_status()})
-                return
-            _snapshot, error = start_moss_install()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": moss_status()})
-            return
-        if path == "/api/moss/download":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if moss_model_installed():
-                self.send_json({"ok": True, "status": moss_status()})
-                return
-            _snapshot, error = start_moss_download()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": moss_status()})
-            return
-        if path == "/api/moss/load":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            if not moss_runtime_installed():
-                self.send_json({"error": "Le moteur MOSS-TTS n'est pas installe."}, 409)
-                return
-            if not moss_model_installed():
-                self.send_json({"error": "Le modele MOSS-TTS n'est pas telecharge."}, 409)
-                return
-            _ok, error = moss_load_async()
-            if error:
-                self.send_json({"error": error}, 409)
-                return
-            self.send_json({"ok": True, "status": moss_status()})
-            return
-        if path == "/api/moss/unload":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            already = _MOSS["proc"] is None and not _MOSS["starting"]
-            moss_worker_stop()
-            _MOSS["starting"] = False
-            self.send_json({"ok": True, "already": already, "status": moss_status()})
-            return
-        if path == "/api/moss/ref":
+        if path == "/api/backup/restore":
             body = self.read_json()
-            result, error = moss_save_ref(body.get("name") or "voix.wav", body.get("data") or "")
+            restored, error = backup_restore(body.get("name") if isinstance(body, dict) else "")
+            if error:
+                self.send_json({"error": error}, 400)
+                return
+            self.send_json({"ok": True, "restored": restored})
+            return
+        if path == "/api/voice/memory":
+            body = self.read_json()
+            mem, error = voice_memory_edit(body if isinstance(body, dict) else {})
+            if error:
+                self.send_json({"error": error, **mem}, 400)
+                return
+            self.send_json({"ok": True, **mem})
+            return
+        if path == "/api/voice/ref":
+            body = self.read_json()
+            result, error = voice_save_ref(body.get("name") or "voix.wav", body.get("data") or "",
+                                         bool(body.get("trim_silence")))
             if error:
                 self.send_json({"error": error}, 400)
                 return
             self.send_json({"ok": True, **(result or {})})
-            return
-        if path == "/api/moss/speak":
-            body = self.read_json()
-            text = str(body.get("text") or "").strip()
-            if not text:
-                self.send_json({"error": "Texte vide."}, 400)
-                return
-            if len(text) > MOSS_MAX_TEXT:
-                self.send_json({"error": "Texte trop long (5000 caracteres max)."}, 400)
-                return
-            if not moss_runtime_installed():
-                self.send_json({"error": "Le moteur MOSS-TTS n'est pas installe."}, 409)
-                return
-            if not moss_model_installed():
-                self.send_json({"error": "Le modele MOSS-TTS n'est pas telecharge."}, 409)
-                return
-            language = str(body.get("language") or "").strip().lower()
-            if language not in MOSS_LANGS:
-                language = ""
-            ref_path, ref_name = None, ""
-            rid = str(body.get("ref") or "").strip()
-            if rid:
-                ref_path, ref_name = moss_ref_resolve(rid)
-                if not ref_path:
-                    self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau."}, 400)
-                    return
-            n_vq = 12
-            tokens = body.get("tokens")
-            try:
-                tokens = int(tokens) if tokens not in (None, "", 0, "0") else None
-            except (TypeError, ValueError):
-                tokens = None
-            result, error = moss_synthesize(text, language, ref_path=ref_path,
-                                            tokens=tokens, n_vq=n_vq)
-            if error:
-                self.send_json({"error": error}, 400)
-                return
-            entry = moss_add_history(result["wav"], {
-                "text": text, "language": language, "clone": bool(ref_path),
-                "ref_name": ref_name}, result["seconds"])
-            log(f"moss-tts : {len(text)} caracteres -> {entry['seconds']} s")
-            self.send_json({"ok": True, "entry": entry})
-            return
-        if path == "/api/moss/dialogue":
-            body = self.read_json()
-            script = str(body.get("script") or "").strip()
-            if not script:
-                self.send_json({"error": "Dialogue vide."}, 400)
-                return
-            if len(script) > MOSS_MAX_TEXT:
-                self.send_json({"error": "Dialogue trop long (5000 caracteres max)."}, 400)
-                return
-            if not moss_runtime_installed():
-                self.send_json({"error": "Le moteur MOSS-TTS n'est pas installe."}, 409)
-                return
-            if not moss_model_installed():
-                self.send_json({"error": "Le modele MOSS-TTS n'est pas telecharge."}, 409)
-                return
-            lines = []
-            for raw_line in script.splitlines():
-                line = raw_line.strip()
-                if not line:
-                    continue
-                match = re.match(r"^([A-Za-z])\s*[:：]\s*(.+)$", line)
-                if match:
-                    lines.append({"speaker": match.group(1).upper(), "text": match.group(2).strip()})
-                elif lines:
-                    lines[-1]["text"] = (lines[-1]["text"] + " " + line).strip()
-                else:
-                    lines.append({"speaker": "A", "text": line})
-            lines = [item for item in lines if item["text"]]
-            if not lines:
-                self.send_json({"error": "Aucune replique dans le dialogue."}, 400)
-                return
-            if len(lines) > 80:
-                self.send_json({"error": "Trop de repliques (80 maximum)."}, 400)
-                return
-            refs = {}
-            for who in ("A", "B"):
-                rid = str(body.get("ref" + who) or "").strip()
-                if rid:
-                    ref_path, _ref_name = moss_ref_resolve(rid)
-                    if not ref_path:
-                        self.send_json({"error": f"Voix {who} : audio de reference introuvable, choisis-le a nouveau."}, 400)
-                        return
-                    refs[who] = str(ref_path)
-            language = str(body.get("language") or "").strip().lower()
-            if language not in MOSS_LANGS:
-                language = ""
-            result, error = moss_synthesize(script, language, lines=lines, refs=refs,
-                                            timeout=min(3600, 180 + int(len(script) * 0.6)))
-            if error:
-                self.send_json({"error": error}, 400)
-                return
-            entry = moss_add_history(result["wav"], {
-                "text": script, "language": language, "kind": "dialogue",
-                "lines": len(lines), "clone": bool(refs)}, result["seconds"])
-            log(f"moss-tts : dialogue {len(lines)} repliques -> {entry['seconds']} s")
-            self.send_json({"ok": True, "entry": entry})
-            return
-        if path == "/api/moss/history/clear":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            moss_clear_history()
-            self.send_json({"ok": True})
             return
         self.send_json({"error": "not found"}, 404)
 
@@ -9023,10 +7528,6 @@ class Handler(BaseHTTPRequestHandler):
             if target.exists():
                 target.unlink()
             self.send_json({"ok": True})
-            return
-        if path.startswith("/api/moss/history/"):
-            hid = path.rsplit("/", 1)[-1]
-            self.send_json({"ok": True, "deleted": moss_delete_history(hid)})
             return
 
     # -- modele ----------------------------------------------------------- #
@@ -9052,15 +7553,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- dictee ----------------------------------------------------------- #
     def handle_transcribe(self):
-        # Parakeet tourne sur CPU : la dictee reste disponible meme quand
-        # MOSS-TTS occupe le GPU. Canary-Qwen, lui, a besoin du GPU.
+        # Parakeet tourne sur CPU. Canary-Qwen et MOSS-Transcribe-Diarize ont besoin du GPU.
         gpu_stt = STT_MODEL in (CANARY_ENGINE, DIAR_ENGINE)
-        if _MOSS["active"] and gpu_stt:
-            # Dans l'onglet MOSS-TTS, on libere le GPU le temps de la dictee GPU ;
-                # MOSS-TTS se recharge tout seul au prochain clic sur Generer.
-            if _MOSS["proc"] is not None or _MOSS["loaded"]:
-                log("dictee : moteur MOSS-TTS decharge pour laisser le GPU a la dictee")
-                moss_worker_stop()
         if not gpu_stt and not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)
@@ -9086,9 +7580,6 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- chat ------------------------------------------------------------- #
     def handle_chat(self):
-        if _MOSS["active"]:
-            self.send_json({"error": "Le studio audio MOSS-TTS est actif : quittez l'onglet MOSS-TTS pour discuter."}, 409)
-            return
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -9098,18 +7589,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = self.read_json()
         text = (body.get("text") or "").strip()
+        resume = bool(body.get("continue"))
         raw_attachments = body.get("attachments")
         docs, images, errors = prepare_attachments(
             raw_attachments if isinstance(raw_attachments, list) else [])
-        if not text and not docs and not images:
+        if not resume and not text and not docs and not images:
             self.send_json({"error": "; ".join(errors) or "message vide"}, 400)
             return
+        if resume:
+            # Reprise : le debut de la reponse est deja connu, le modele le continue.
+            text = ("Continue ta reponse exactement la ou elle s'est arretee. "
+                    "Ne repete pas ce qui precede et ne recommence pas : enchainement direct.")
         if not text:
             text = "Analyse la piece jointe." if docs else "Decris cette image."
-        mode = "code" if body.get("mode") == "code" else "chat"
-        web = bool(body.get("web"))
+        mode = "chat" if resume else ("code" if body.get("mode") == "code" else "chat")
+        voice = bool(body.get("voice")) and mode == "chat" and not resume
+        web = False if resume else bool(body.get("web"))
         auto_web = False
-        if not web and mode == "chat" and auto_web_wanted(text):
+        if not resume and not web and mode == "chat" and auto_web_wanted(text):
             web, auto_web = True, True
         log(f"message [{mode}{' + web' if web else ''}] {len(text)} caracteres"
             + (f", {len(docs)} document(s)" if docs else "")
@@ -9122,26 +7619,42 @@ class Handler(BaseHTTPRequestHandler):
             "id": new_chat_id(), "title": clean_text(text, 70), "mode": mode,
             "created": time.time(), "messages": [],
         }
-        if body.get("regenerate") and conv["messages"]:
-            # Relance la derniere demande : la reponse precedente est remplacee.
+        resume_prefix = ""
+        if resume:
             msgs = conv["messages"]
-            if msgs and msgs[-1].get("role") == "assistant":
-                msgs.pop()
-            if msgs and msgs[-1].get("role") == "user":
-                prev = msgs.pop()
-                if not text:
-                    text = str(prev.get("content") or "")
-                if not stored:
-                    stored = prev.get("attachments") or []
-                    docs = [{"name": a.get("name") or "document", "kind": "document",
-                             "chars": a.get("chars") or len(a.get("text") or ""),
-                             "text": a.get("text") or ""}
-                            for a in stored if a.get("kind") == "document" and a.get("text")]
-        conv["messages"].append({"role": "user", "content": text, "attachments": stored})
-        conv["mode"] = mode
-        if len(conv["messages"]) == 1:
-            conv["title"] = clean_text(text, 70)
-        save_chat(conv)
+            if not msgs or msgs[-1].get("role") != "assistant":
+                self.send_json({"error": "Rien a reprendre."}, 400)
+                return
+            resume_prefix = str(msgs[-1].get("content") or "")
+            msgs.pop()
+            if not resume_prefix.strip():
+                self.send_json({"error": "Rien a reprendre."}, 400)
+                return
+            conv["mode"] = "chat"
+            msgs.append({"role": "assistant", "content": resume_prefix, "_resume": True})
+            msgs.append({"role": "user", "content": text, "attachments": [], "_resume": True})
+            save_chat(conv)
+        else:
+            if body.get("regenerate") and conv["messages"]:
+                # Relance la derniere demande : la reponse precedente est remplacee.
+                msgs = conv["messages"]
+                if msgs and msgs[-1].get("role") == "assistant":
+                    msgs.pop()
+                if msgs and msgs[-1].get("role") == "user":
+                    prev = msgs.pop()
+                    if not text:
+                        text = str(prev.get("content") or "")
+                    if not stored:
+                        stored = prev.get("attachments") or []
+                        docs = [{"name": a.get("name") or "document", "kind": "document",
+                                 "chars": a.get("chars") or len(a.get("text") or ""),
+                                 "text": a.get("text") or ""}
+                                for a in stored if a.get("kind") == "document" and a.get("text")]
+            conv["messages"].append({"role": "user", "content": text, "attachments": stored})
+            conv["mode"] = mode
+            if len(conv["messages"]) == 1:
+                conv["title"] = clean_text(text, 70)
+            save_chat(conv)
 
         chat_id = conv["id"]
         cancelled = threading.Event()
@@ -9181,7 +7694,8 @@ class Handler(BaseHTTPRequestHandler):
             if mode == "code":
                 code_turn(text, conv, emit, cancelled, docs=docs, images=images, web=web)
             else:
-                chat_turn(text, conv, mode, web, emit, cancelled, docs=docs, images=images)
+                chat_turn(text, conv, mode, web, emit, cancelled, docs=docs, images=images,
+                          voice=voice)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             cancelled.set()
         except requests.exceptions.ConnectionError:
@@ -9198,6 +7712,16 @@ class Handler(BaseHTTPRequestHandler):
             with CANCEL_LOCK:
                 CANCEL.pop(chat_id, None)
             answer = "".join(answer_parts).strip()
+            if resume:
+                conv["messages"] = [m for m in conv["messages"] if not m.get("_resume")]
+                if answer:
+                    sep = ""
+                    if resume_prefix and not resume_prefix[-1:].isspace() \
+                            and not answer[:1].isspace() and answer[:1] not in ".,;:!?…)":
+                        sep = " "
+                    answer = resume_prefix + sep + answer
+                else:
+                    answer = resume_prefix
             if answer:
                 conv["messages"].append({
                     "role": "assistant", "content": answer, "steps": steps,
@@ -9270,6 +7794,8 @@ def main():
         threading.Thread(target=start_model, args=(model["name"], "demarrage"),
                          daemon=True).start()
 
+    backup_start()
+
     if OPEN_BROWSER:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
 
@@ -9281,10 +7807,6 @@ def main():
         CLOSING = True
         try:
             httpd.server_close()
-        except Exception:
-            pass
-        try:
-            moss_worker_stop()
         except Exception:
             pass
         stop_llm()

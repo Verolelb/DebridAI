@@ -93,6 +93,7 @@ def start_server():
             continue
         threading.Thread(target=httpd.serve_forever, daemon=True, name="studio-http").start()
         server.log("serveur pret : " + url)
+        server.backup_start()
         return httpd, url
 
 
@@ -122,6 +123,7 @@ def watch_existing(window, url, state):
                              name="studio-http").start()
             state["httpd"] = httpd
             server.log("instance existante fermee : serveur local demarre")
+            server.backup_start()
             try:
                 window.load_url(url)
             except Exception as exc:
@@ -327,18 +329,6 @@ def main():
             except Exception:
                 pass
             server.log("fermeture : dechargement du modele")
-            try:
-                server.moss_worker_stop()
-            except Exception:
-                pass
-            try:
-                server.se_worker_stop()
-            except Exception:
-                pass
-            try:
-                server.mt_worker_stop()
-            except Exception:
-                pass
             try:
                 server.canary_worker_stop()
             except Exception:
