@@ -107,7 +107,7 @@ UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
 UPDATE_TTL_OK = 300
 UPDATE_TTL_ERR = 60
-DONATE_URL = "https://paypal.me/NicolasDEROUSSEAUX"
+DONATE_URL = "https://ko-fi.com/Y1S32DARR7"
 # llama-server (fork PrismML de llama.cpp) : paquets Windows telechargeables
 # depuis l'interface pour installer llama-prism\ sans manipulation manuelle.
 LLAMA_REPO = "PrismML-Eng/llama.cpp"

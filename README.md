@@ -6,9 +6,9 @@
 
 **A local chat, coding and voice studio for Windows. Free, open, and unfiltered.** DebridAI runs GGUF large language models (LLMs) directly on your machine with [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`). No account, no cloud, no filter: you pick the model and it answers.
 
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-PayPal-FFC439?logo=paypal&logoColor=white)](https://paypal.me/NicolasDEROUSSEAUX)
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Y1S32DARR7)
 
-If DebridAI is useful to you, you can buy me a coffee. Thank you!
+If DebridAI is useful to you, you can support me on Ko-fi. Thank you!
 
 ## Screenshots
 

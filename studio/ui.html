@@ -300,8 +300,8 @@
   .send:hover{filter:brightness(1.08)}
   .send:disabled{opacity:.35;cursor:default}
   .footnote{max-width:800px;margin:8px auto 0;text-align:center;font-size:10.5px;color:#4d5356}
-  .footnote .donate{display:inline-block;margin-top:5px;padding:3px 9px;border-radius:6px;background:transparent;color:#e0b93a;font-weight:400;font-size:11px;text-decoration:none;border:1px solid transparent;cursor:pointer}
-  .footnote .donate:hover{background:#ffdd0014;border-color:#e0b93a55;color:#f0cd5a}
+  .footnote .donate{display:inline-block;margin-top:5px;padding:7px 14px;border-radius:10px;background:#72a4f2;color:#fff;font-weight:700;font-size:12px;text-decoration:none;border:0;cursor:pointer}
+  .footnote .donate:hover{background:#5b93e8;color:#fff}
   .toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50}
   .toast{
     background:#1a1d1e;border:1px solid var(--line2);border-left:3px solid var(--accent);
@@ -816,7 +816,7 @@
         </div>
       </div>
       <div class="footnote"><span data-i18n="footnote">Models and data stay on this computer. The agent only reads and writes inside the open folder.</span>
-        · <a href="https://paypal.me/NicolasDEROUSSEAUX" target="_blank" rel="noopener" id="donateLink" class="donate" data-i18n="buy_coffee">☕ Buy me a coffee</a></div>
+        · <a href="https://ko-fi.com/Y1S32DARR7" target="_blank" rel="noopener" id="donateLink" class="donate" data-i18n="buy_coffee">Support me on Ko-fi</a></div>
     </div>
     <section class="moss" id="ttsStudio" hidden>
       <div class="moss-wrap">
@@ -1592,7 +1592,7 @@ const I18N = {
     lan_on_toast: "Phone access enabled on the local Wi-Fi.", lan_off_toast: "Phone access disabled.",
     lan_gate_t: "Access code", lan_gate_ph: "000000", lan_gate_btn: "Open",
     lan_gate_d: "Type the 6-digit code shown in Settings on the computer.", lan_gate_bad: "Wrong code. Try again.",
-    language: "Interface language", buy_coffee: "☕ Buy me a coffee",
+    language: "Interface language", buy_coffee: "Support me on Ko-fi",
     folders: "Folders", app_folder: "App", models_folder: "Models",
     open_app_tip: "Open the installation folder", open_models_tip: "Open the models folder",
     open_app: "Open app folder", open_models: "Open models folder",
@@ -2001,7 +2001,7 @@ moss_ref_pick: "Choose an audio file",
     lan_on_toast: "Accès téléphone activé sur le Wi-Fi local.", lan_off_toast: "Accès téléphone désactivé.",
     lan_gate_t: "Code d'accès", lan_gate_ph: "000000", lan_gate_btn: "Ouvrir",
     lan_gate_d: "Saisis le code à 6 chiffres affiché dans les Réglages de l'ordinateur.", lan_gate_bad: "Code incorrect. Réessaie.",
-    language: "Langue de l'interface", buy_coffee: "☕ Offrir un café",
+    language: "Langue de l'interface", buy_coffee: "Soutenir sur Ko-fi",
     folders: "Dossiers", app_folder: "Appli", models_folder: "Modèles",
     open_app_tip: "Ouvrir le dossier d'installation", open_models_tip: "Ouvrir le dossier des modèles",
     open_app: "Ouvrir le dossier d'installation", open_models: "Ouvrir le dossier des modèles",
@@ -2410,7 +2410,7 @@ moss_ref_pick: "Choisir un audio",
     lan_on_toast: "Acceso desde el teléfono activado en la Wi-Fi local.", lan_off_toast: "Acceso desde el teléfono desactivado.",
     lan_gate_t: "Código de acceso", lan_gate_ph: "000000", lan_gate_btn: "Abrir",
     lan_gate_d: "Escribe el código de 6 cifras que aparece en Ajustes en el ordenador.", lan_gate_bad: "Código incorrecto. Inténtalo de nuevo.",
-    language: "Idioma de la interfaz", buy_coffee: "☕ Invítame a un café",
+    language: "Idioma de la interfaz", buy_coffee: "Apóyame en Ko-fi",
     folders: "Carpetas", app_folder: "App", models_folder: "Modelos",
     open_app_tip: "Abrir la carpeta de instalación", open_models_tip: "Abrir la carpeta de modelos",
     open_app: "Abrir carpeta de instalación", open_models: "Abrir carpeta de modelos",
@@ -2819,7 +2819,7 @@ moss_ref_pick: "Elegir un audio",
     lan_on_toast: "已在本机 Wi-Fi 上启用手机访问。", lan_off_toast: "已关闭手机访问。",
     lan_gate_t: "访问代码", lan_gate_ph: "000000", lan_gate_btn: "打开",
     lan_gate_d: "输入电脑设置中显示的 6 位数字代码。", lan_gate_bad: "代码错误，请重试。",
-    language: "界面语言", buy_coffee: "☕ 请我喝杯咖啡",
+    language: "界面语言", buy_coffee: "在 Ko-fi 上支持我",
     folders: "文件夹", app_folder: "应用", models_folder: "模型",
     open_app_tip: "打开安装文件夹", open_models_tip: "打开模型文件夹",
     open_app: "打开安装文件夹", open_models: "打开模型文件夹",
@@ -7541,7 +7541,7 @@ el("donateLink").onclick = async (event) => {
   try {
     await api("/api/donate", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   } catch (err) {
-    window.open("https://paypal.me/NicolasDEROUSSEAUX", "_blank", "noopener");
+    window.open("https://ko-fi.com/Y1S32DARR7", "_blank", "noopener");
   }
 };
 el("addEngine").onclick = () => el("customEngines").append(engineRow({}));
