@@ -454,6 +454,12 @@
   .dl-urlrow input{flex:1;min-width:0;background:#0e1011;border:1px solid var(--line2);border-radius:8px;
     color:var(--text);font-family:var(--mono);font-size:12px;padding:7px 9px}
   .dl-urlrow input:focus{outline:0;border-color:var(--accent-dim)}
+  .extra-dirs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .extra-dirs:empty{margin-top:0}
+  .ed-row{display:flex;align-items:center;gap:8px;background:#0e1011;border:1px solid var(--line);
+    border-radius:8px;padding:5px 6px 5px 10px}
+  .ed-path{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:#cfe6dc;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .dl-repo{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);
     background:#0e1011;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
   .dl-repo b{color:#cfe6dc;font-weight:500;font-family:var(--mono);font-size:11.5px;word-break:break-all}
@@ -1064,6 +1070,12 @@
             <small data-i18n="autoload_desc">Uncheck to open the app without using the GPU.</small></div>
           <input type="checkbox" id="setAutoload">
         </div>
+        <div class="srow">
+          <div><b data-i18n="extra_dirs">Other model folders</b>
+            <small data-i18n="extra_dirs_desc">Add a folder that already contains .gguf models: LM Studio, Jan, another DebridAI or a shared folder. Its models appear in the model list. New downloads still go to the main models folder.</small></div>
+          <button class="mini" type="button" id="extraDirAdd" data-i18n="extra_dirs_add">+ Add a folder…</button>
+        </div>
+        <div id="extraDirsList" class="extra-dirs"></div>
         <div class="sp-stack">
           <div class="sp-head">
             <div><b data-i18n="sysprompt_label">AI role (system prompt)</b>
@@ -1609,6 +1621,12 @@ const I18N = {
     bench_desc: "Sends a fixed request to the loaded model (64 tokens) and shows tokens/s for reading and generation.",
     test: "Test", startup_model: "Model at startup",
     startup_model_desc: "The one that loads when the app opens.",
+    extra_dirs: "Other model folders",
+    extra_dirs_desc: "Add a folder that already contains .gguf models: LM Studio, Jan, another DebridAI or a shared folder. Its models appear in the model list. New downloads still go to the main models folder.",
+    extra_dirs_add: "+ Add a folder…",
+    extra_dirs_empty: "No extra folder yet.",
+    extra_dirs_pick: "Choose a folder that contains models",
+    extra_dirs_remove: "Remove this folder",
     autoload: "Load the model at startup", autoload_desc: "Uncheck to open the app without using the GPU.",
     sec_web: "Web search", engines: "Search engines",
     engines_desc: "The 🌐 Web button searches these engines and combines the results.",
@@ -2036,6 +2054,12 @@ moss_ref_pick: "Choose an audio file",
     bench_desc: "Envoie une requête fixe au modèle chargé (64 tokens) et affiche les tokens/s en lecture et en génération.",
     test: "Tester", startup_model: "Modèle au démarrage",
     startup_model_desc: "Celui qui se charge quand l'application s'ouvre.",
+    extra_dirs: "Autres dossiers de modèles",
+    extra_dirs_desc: "Ajoute un dossier qui contient déjà des modèles .gguf : LM Studio, Jan, un autre DebridAI ou un dossier partagé. Ses modèles apparaissent dans la liste. Les nouveaux téléchargements vont toujours dans le dossier de modèles principal.",
+    extra_dirs_add: "+ Ajouter un dossier…",
+    extra_dirs_empty: "Aucun dossier en plus pour l'instant.",
+    extra_dirs_pick: "Choisis un dossier qui contient des modèles",
+    extra_dirs_remove: "Retirer ce dossier",
     autoload: "Charger le modèle au démarrage", autoload_desc: "Décoche pour ouvrir l'application sans occuper la carte graphique.",
     sec_web: "Recherche web", engines: "Moteurs interrogés",
     engines_desc: "Le bouton 🌐 Web lance la recherche sur ces moteurs et croise les résultats.",
@@ -2463,6 +2487,12 @@ moss_ref_pick: "Choisir un audio",
     bench_desc: "Envía una petición fija al modelo cargado (64 tokens) y muestra los tokens/s de lectura y generación.",
     test: "Probar", startup_model: "Modelo al iniciar",
     startup_model_desc: "El que se carga al abrir la aplicación.",
+    extra_dirs: "Otras carpetas de modelos",
+    extra_dirs_desc: "Añade una carpeta que ya contenga modelos .gguf: LM Studio, Jan, otro DebridAI o una carpeta compartida. Sus modelos aparecen en la lista. Las nuevas descargas siguen yendo a la carpeta de modelos principal.",
+    extra_dirs_add: "+ Añadir una carpeta…",
+    extra_dirs_empty: "Todavía no hay ninguna carpeta extra.",
+    extra_dirs_pick: "Elige una carpeta que contenga modelos",
+    extra_dirs_remove: "Quitar esta carpeta",
     autoload: "Cargar el modelo al iniciar", autoload_desc: "Desmarca para abrir la aplicación sin ocupar la GPU.",
     sec_web: "Búsqueda web", engines: "Motores de búsqueda",
     engines_desc: "El botón 🌐 Web busca en estos motores y cruza los resultados.",
@@ -2890,6 +2920,12 @@ moss_ref_pick: "Elegir un audio",
     bench_desc: "向已加载的模型发送一个固定请求（64 个 token），显示读取和生成的速度（tokens/s）。",
     test: "测试", startup_model: "启动时加载的模型",
     startup_model_desc: "打开应用时加载的模型。",
+    extra_dirs: "其他模型文件夹",
+    extra_dirs_desc: "添加一个已经包含 .gguf 模型的文件夹：LM Studio、Jan、另一个 DebridAI 或共享文件夹。其中的模型会出现在模型列表中。新的下载仍然保存到主模型文件夹。",
+    extra_dirs_add: "+ 添加文件夹…",
+    extra_dirs_empty: "还没有额外的文件夹。",
+    extra_dirs_pick: "选择包含模型的文件夹",
+    extra_dirs_remove: "移除此文件夹",
     autoload: "启动时加载模型", autoload_desc: "取消勾选可打开应用而不占用显卡。",
     sec_web: "网页搜索", engines: "搜索引擎",
     engines_desc: "🌐 网页按钮会在这些引擎中搜索并汇总结果。",
@@ -4357,6 +4393,53 @@ function paintCustomEngines(list){
   box.innerHTML = "";
   (list || []).forEach((spec) => box.append(engineRow(spec)));
 }
+function paintExtraDirs(){
+  const box = el("extraDirsList");
+  box.innerHTML = "";
+  const dirs = state.extraDirs || [];
+  if (!dirs.length){
+    const empty = document.createElement("div");
+    empty.className = "hint";
+    empty.textContent = t("extra_dirs_empty");
+    box.appendChild(empty);
+    return;
+  }
+  dirs.forEach((dir, index) => {
+    const row = document.createElement("div");
+    row.className = "ed-row";
+    const path = document.createElement("span");
+    path.className = "ed-path";
+    path.textContent = dir;
+    path.title = dir;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "mini";
+    del.textContent = "×";
+    del.title = t("extra_dirs_remove");
+    del.setAttribute("aria-label", t("extra_dirs_remove"));
+    del.onclick = () => { state.extraDirs.splice(index, 1); paintExtraDirs(); };
+    row.append(path, del);
+    box.appendChild(row);
+  });
+}
+async function addExtraDir(){
+  const btn = el("extraDirAdd");
+  if (btn) btn.disabled = true;
+  try {
+    const start = (state.extraDirs && state.extraDirs.length)
+      ? state.extraDirs[state.extraDirs.length - 1]
+      : ((state.portable && state.portable.models_dir) || "");
+    const res = await api("/api/browse", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({start, title: t("extra_dirs_pick")})});
+    const chosen = res && res.path ? res.path : "";
+    if (chosen && !state.extraDirs.some((dir) => dir.toLowerCase() === chosen.toLowerCase())){
+      state.extraDirs.push(chosen);
+      paintExtraDirs();
+    }
+  } catch (err) { toast(t("portable_error", {msg: err.message}), true); }
+  if (btn) btn.disabled = false;
+}
+el("extraDirAdd").onclick = addExtraDir;
 async function openSettings(){
   try {
     const data = await api("/api/settings", {cache:"no-store"});
@@ -4373,6 +4456,8 @@ async function openSettings(){
     el("setNcmoe").value = values.qwen4_ncmoe;
     el("setEffort").value = values.reasoning_effort;
     el("setAutoload").checked = !!values.autoload;
+    state.extraDirs = Array.isArray(values.extra_models_dirs) ? values.extra_models_dirs.slice() : [];
+    paintExtraDirs();
     el("setSysPrompt").value = values.system_prompt || "";
     state.spMode = values.system_prompt_mode === "replace" ? "replace" : "add";
     paintSysPrompt();
@@ -4448,6 +4533,7 @@ async function saveSettings(){
     qwen4_ncmoe: Number(el("setNcmoe").value),
     reasoning_effort: el("setEffort").value,
     autoload: el("setAutoload").checked,
+    extra_models_dirs: (state.extraDirs || []).slice(),
     engines,
     custom_engines: custom,
     reddit_client_id: el("setRedditId").value.trim(),

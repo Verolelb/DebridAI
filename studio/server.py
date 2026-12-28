@@ -1215,6 +1215,7 @@ SETTING_DEFAULTS = {
     "qwen4_ncmoe": int(os.environ.get("DEBRIDAI_QWEN4_NCMOE", "28")),
     "reasoning_effort": os.environ.get("DEBRIDAI_REASONING_EFFORT", "medium"),
     "custom_engines": [],
+    "extra_models_dirs": [],
     "reddit_client_id": "",
     "reddit_secret": "",
     "reddit_user": "",
@@ -1350,9 +1351,30 @@ def clean_settings(patch):
             if spec["id"] not in previous and spec["id"] not in engines:
                 engines.append(spec["id"])
         clean["engines"] = engines
+    if "extra_models_dirs" in patch:
+        raw = patch["extra_models_dirs"] if isinstance(patch["extra_models_dirs"], list) else []
+        dirs, seen = [], set()
+        for item in raw[:8]:
+            text = str(item or "").strip().strip('"').strip("'")
+            if not text:
+                continue
+            try:
+                folder = Path(os.path.expandvars(text)).expanduser().resolve()
+            except OSError:
+                return None, f"Dossier de modeles invalide : {text}"
+            if not folder.is_dir():
+                return None, f"Dossier de modeles introuvable : {folder}"
+            key = str(folder).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            dirs.append(str(folder))
+        clean["extra_models_dirs"] = dirs
     if "model" in patch:
         name = str(patch["model"])
-        if name and not any(model["name"] == name for model in find_models()):
+        candidates = (find_models(clean["extra_models_dirs"]) if "extra_models_dirs" in clean
+                      else find_models())
+        if name and not any(model["name"] == name for model in candidates):
             return None, "Modele introuvable."
         if name:
             clean["model"] = name
@@ -2221,12 +2243,18 @@ def model_label(stem):
     return label or stem
 
 
-def find_models():
-    """Modeles de chat : tous les .gguf sauf les projecteurs mmproj (vision)."""
+def find_models(extra_dirs=None):
+    """Modeles de chat : tous les .gguf sauf les projecteurs mmproj (vision).
+    Cherche aussi dans les dossiers de modeles ajoutes dans les reglages
+    (extra_models_dirs), pour partager les modeles avec d'autres applications."""
     folders = [ROOT, MODELS_DIR]
+    if extra_dirs is None:
+        extra_dirs = read_settings().get("extra_models_dirs") or []
     extra = os.environ.get("DEBRIDAI_MODELS_DIR")
     if extra:
         folders += [Path(p) for p in extra.split(os.pathsep) if p.strip()]
+    if isinstance(extra_dirs, list):
+        folders += [Path(str(p)) for p in extra_dirs if str(p or "").strip()]
     files, seen = [], set()
     for folder in folders:
         if not folder.is_dir():
@@ -6379,6 +6407,12 @@ class Handler(BaseHTTPRequestHandler):
                 str(body.get("reddit_password") or ""))
             self.send_json(result, 200 if result.get("ok") else 400)
             return
+        if path == "/api/browse":
+            body = self.read_json()
+            start = str(body.get("start") or "") or str(MODELS_DIR)
+            title = str(body.get("title") or "")
+            self.send_json({"ok": True, "path": browse_folder(start, title)})
+            return
         if path == "/api/portable/dirs":
             body = self.read_json()
             result = set_portable_dirs(body.get("prism_dir"), body.get("models_dir"))
@@ -6405,6 +6439,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             write_settings(values)
             apply_settings(values)
+            if before.get("extra_models_dirs") != values.get("extra_models_dirs"):
+                _GGUF_CACHE.clear()
             workspace = get_workspace()
             if "allow_run" in body:
                 workspace = set_workspace(None, bool(body["allow_run"]))

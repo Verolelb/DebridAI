@@ -52,6 +52,7 @@ TTS Studio tab: Pocket TTS speech studio:
 - **Recommended profile for your PC**: DebridAI reads your GPU, VRAM, RAM and CPU and proposes settings that fit (context size, GPU layers, dictation model, agent steps, Web sources). One click applies them.
 - **One-click llama-server install**: DebridAI detects your graphics card and downloads the right llama.cpp build (CUDA, Vulkan or CPU) from GitHub.
 - **Hugging Face model downloader**: paste a repository address, pick a `.gguf` variant (and the `mmproj` file for vision), and DebridAI downloads it with a progress bar and a disk space check. Each download goes into its own subfolder of the models folder.
+- **Shared model folders**: in Settings > Other model folders, click **+ Add a folder…** and pick a folder that already contains `.gguf` models (LM Studio, Jan, another DebridAI, a shared folder). Its models appear in the model list next to your own. New downloads still go into the main models folder. Remove a folder with **×**.
 - **AI role (system prompt)**: in Settings, give your AI a role, tone or personality. Choose *Add to the role* (the built-in rules stay) or *Replace the role* (your text becomes the whole system prompt). Four ready-to-use examples, a Clear button and a Back to default profile button. In Code mode, your text only sets the tone of the final answer.
 - **PDF export** of conversations.
 - **Interface in 4 languages**: English (default), French, Spanish, and Chinese. Use the language selector in the top bar.
