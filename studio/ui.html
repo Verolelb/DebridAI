@@ -3368,6 +3368,7 @@ const state = {
   voice: {on: false, mic: false, auto: true, web: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null,
           proc: null, pcm: null, pcmLen: 0, pcmRate: 0, rec: false, afterMs: 0, bargeParked: false,
           speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null, turn: null,
+          histDone: false, histLoading: false,
           audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0, statusTimer: 0, noise: null,
           pauses: 0, speechMs: 0, silentMs: 0, lastMetrics: null},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
@@ -5017,6 +5018,38 @@ function voiceLog(role, text){
 function voiceLogEmpty(){
   el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
 }
+function voiceSkippedId(){
+  try { return localStorage.getItem("debridai.voiceSkip") || ""; } catch (e) { return ""; }
+}
+// Retrouve la derniere conversation vocale (gardee cote serveur) pour la
+// reafficher dans l'onglet Discussion apres une reouverture ou une mise a jour.
+async function voiceHistoryRestore(){
+  const v = state.voice;
+  if (v.histDone || v.histLoading) return;
+  if (v.chatId || v.turn){ v.histDone = true; return; }
+  v.histLoading = true;
+  try {
+    const data = await api("/api/voice/chat", {cache: "no-store"});
+    const chat = data && data.chat;
+    v.histDone = true;
+    if (!chat || !chat.id || chat.id === voiceSkippedId()) return;
+    if (v.chatId || v.turn) return;
+    const box = el("voiceLog");
+    // Deja des messages a l'ecran (session en cours) : on ne remplace rien.
+    if (box.querySelector(".voice-msg")){ v.chatId = chat.id; return; }
+    const msgs = chat.messages || [];
+    if (!msgs.length) return;
+    v.chatId = chat.id;
+    box.innerHTML = "";
+    msgs.forEach((msg) => {
+      const user = msg.role === "user";
+      voiceLog(user ? "user" : "bot", user ? msg.text : voicePlain(msg.text));
+    });
+  } catch (e) {
+  } finally {
+    v.histLoading = false;
+  }
+}
 // Affiche la reponse dans le fil des qu'elle commence a arriver, et la met a jour.
 function voiceBotShow(turn){
   const box = el("voiceLog");
@@ -5825,6 +5858,7 @@ function enterVoice(){
   ttsStopSpeak();
   paintVoiceMem();
   loadVoiceMemory();
+  voiceHistoryRestore();
   paintVoiceTab();
   loadStatus().then(() => { paintVoiceTab(); if (voiceActive()) voiceAutoLoad(); });
   loadTts();
@@ -6324,7 +6358,9 @@ el("voiceClear").onclick = () => {
     if (v.on && v.auto && v.mic) voicePhase("listening");
     else if (v.on) voiceStop();
   }
+  try { if (v.chatId) localStorage.setItem("debridai.voiceSkip", v.chatId); } catch (e) {}
   v.chatId = null;
+  v.histDone = true;
   voiceLogEmpty();
   voiceButtons();
 };

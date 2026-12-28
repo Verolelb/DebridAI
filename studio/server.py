@@ -1676,6 +1676,36 @@ def new_chat_id():
     return time.strftime("%Y%m%d-%H%M%S") + "-" + os.urandom(2).hex()
 
 
+def voice_chat_latest():
+    """Derniere conversation de l'onglet Discussion (vocale), pour la retrouver
+    apres une mise a jour ou une reinstallation. Les conversations vocales plus
+    anciennes n'ont pas de marque : on prend alors la plus recente."""
+    rows = []
+    for path in CHATS_DIR.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict) or not (data.get("messages") or []):
+            continue
+        rows.append(data)
+    if not rows:
+        return {"chat": None}
+    rows.sort(key=lambda d: d.get("updated") or 0, reverse=True)
+    conv = next((d for d in rows if d.get("voice")), rows[0])
+    messages = []
+    for msg in conv.get("messages") or []:
+        role = msg.get("role")
+        if role not in ("user", "assistant"):
+            continue
+        text = str(msg.get("content") or "").strip()
+        if not text:
+            continue
+        messages.append({"role": role, "text": text})
+    return {"chat": {"id": conv.get("id"), "title": conv.get("title") or "",
+                     "updated": conv.get("updated") or 0, "messages": messages}}
+
+
 def list_chats():
     rows = []
     for path in CHATS_DIR.glob("*.json"):
@@ -6142,6 +6172,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(voice_memory_load())
             return
 
+        if path == "/api/voice/chat":
+            self.send_json(voice_chat_latest())
+            return
+
         if path == "/api/backup":
             self.send_json(backup_status())
             return
@@ -6727,6 +6761,8 @@ class Handler(BaseHTTPRequestHandler):
                                 for a in stored if a.get("kind") == "document" and a.get("text")]
             conv["messages"].append({"role": "user", "content": text, "attachments": stored})
             conv["mode"] = mode
+            if voice:
+                conv["voice"] = True
             if len(conv["messages"]) == 1:
                 conv["title"] = clean_text(text, 70)
             save_chat(conv)
