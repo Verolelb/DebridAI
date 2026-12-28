@@ -17,7 +17,6 @@ APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
 
 datas = [("ui.html", "."), ("assets/debridai.ico", "assets"),
          ("canary_worker.py", "."),
-         ("diar_worker.py", "."),
          ("../models/README.md", "templates/models"),
          ("../llama-prism/README.md", "templates/llama-prism")]
 datas += collect_data_files("webview")
@@ -42,16 +41,6 @@ for _pkg in ("sherpa_onnx", "av"):
     binaries += _bins
     hiddenimports += _hidden
 hiddenimports += ["sherpa_onnx", "av", "numpy"]
-
-# Lecture vocale embarquee (Kokoro 82M via kokoro-onnx, espeak-ng fourni par
-# espeakng-loader). Le modele de voix lui-meme est telecharge dans models\tts.
-for _pkg in ("kokoro_onnx", "phonemizer", "espeakng_loader"):
-    _datas, _bins, _hidden = collect_all(_pkg)
-    datas += _datas
-    binaries += _bins
-    hiddenimports += _hidden
-hiddenimports += ["kokoro_onnx", "phonemizer", "phonemizer.backend.espeak.wrapper",
-                  "espeakng_loader", "dlinfo", "joblib", "cloudpickle"]
 
 excludes = [
     "torch", "torchaudio", "torchvision", "transformers",

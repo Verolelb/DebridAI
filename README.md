@@ -24,7 +24,7 @@ Discussion tab: talk to the model, hear the answers, and keep what it remembers 
 
 ![Discussion tab](docs/screens/discussion.png)
 
-TTS Studio tab: ZONOS3-Mini, MagpieTTS and Pocket TTS in one speech studio:
+TTS Studio tab: Pocket TTS speech studio:
 
 ![TTS Studio tab](docs/screens/tts-studio.png)
 
@@ -43,16 +43,12 @@ TTS Studio tab: ZONOS3-Mini, MagpieTTS and Pocket TTS in one speech studio:
   - **Silence threshold**: a slider from -60 to -10 dB (default -34 dB). Below this level, sound counts as silence for the stop-on-silence rule. The value is saved in the settings.
   - **Microphone level meter**: a horizontal bar that stays green below -18 dB, turns orange from -18 to -8 dB and red above -8 dB. It shows the current level in dB and a white mark on the bar shows the silence threshold. It moves while you dictate and during a voice conversation.
   - **Working folder**, **Load / Reload / Unload model**, **Download a model**, and the voice controls.
-- **Local dictation** included in the app (Parakeet TDT 0.6B v3, int8, CPU, 25 languages). Settings also offer Canary-Qwen-2.5B (English, GPU) and MOSS-Transcribe-Diarize (50+ languages, GPU). Dictate with the 🎙 button; the `⏎ auto` button sends the message as soon as the dictation is ready.
-- **Spoken answers (optional)**: DebridAI reads its answers out loud. **Pocket TTS is the default voice engine** (CPU or GPU, about 1.6 GB for 6 language packs; cloning from a reference audio). The other engines are **ZONOS3-Mini** (NVIDIA GPU, about 2.1 GB, 27 built-in voices and voice cloning, 8 languages), **MagpieTTS 357M** (NVIDIA GPU, about 1.3 GB; 5 voices, 10 languages) and **Kokoro 82M** (CPU, about 354 MB, no graphics card needed). A mute button stops the reading, the speed is adjustable, and a pronunciation list fixes tech words (React, useEffect, Next.js, kubectl, Postgres…). Markdown and code blocks are not read.
-- **Discussion tab (voice conversation)**: talk to the model with your microphone; the turn ends after silence, the model answers, and you hear it with the chosen voice engine. The answer is read once. You can interrupt while it writes or reads: your new words are recorded. If nothing is said for two seconds after an accidental cut, the answer resumes. The microphone threshold follows the background noise, and the sound analysis keeps only the speech band (250–3400 Hz) to ignore rumble and low noise. A clear phrase ends the turn after about 1.3 s of silence (2 s if you pause inside the phrase). You pick the ears (dictation model), the brain (chat model), the voice engine, the voice and the microphone sensitivity. The level meter in the left panel shows your voice. The **Memory** panel on the right keeps durable facts about you (name, work, tastes, projects…) and a short summary of recent voice talks, so the model remembers them from one conversation to the next. It updates by itself after each exchange, and you can add, remove or clear facts. Say « retiens que… » or « oublie que… » (in French) to change it by voice. Everything stays in `studio\data\voice_memory.json`.
-- **TTS Studio tab (optional)**: a dedicated speech studio, separate from the chat, with three engines:
-  - **ZONOS3-Mini** (NVIDIA GPU, about 2.1 GB): 27 built-in voices, 8 languages (en, fr, es, de, it, pt, ja, zh), optional voice cloning from a reference audio, speed, target loudness (LUFS), temperature and seed.
-  - **MagpieTTS 357M** (NVIDIA GPU, about 1.3 GB, downloaded on first use): 5 voices, 10 languages, sample rate option, no voice cloning.
-  - **Pocket TTS** (CPU or GPU, about 1.6 GB for the 6 language packs: English, French, Spanish, German, Italian, Portuguese): voice cloning from a reference audio is required.
-  Files go in `models\tts\zonos3`, `models\tts\magpie`, `models\tts\pocket`, `models\tts\llama-tts` and `models\tts\kokoro`. PersonaPlex and Qwen3-TTS are no longer included.
+- **Local dictation** included in the app (Parakeet TDT 0.6B v3, int8, CPU, 25 languages). Settings also offer Canary-Qwen-2.5B (English, GPU). Dictate with the 🎙 button; the `⏎ auto` button sends the message as soon as the dictation is ready.
+- **Spoken answers (optional)**: DebridAI reads its answers out loud with **Pocket TTS** (CPU or GPU, about 1.6 GB for 6 language packs; cloning from a reference audio). A mute button stops the reading, and a pronunciation list fixes tech words (React, useEffect, Next.js, kubectl, Postgres…). Markdown and code blocks are not read.
+- **Discussion tab (voice conversation)**: talk to the model with your microphone; the turn ends after silence, the model answers, and you hear it with the chosen voice engine. The answer is read once. You can interrupt while it writes or reads: your new words are recorded. If nothing is said for two seconds after an accidental cut, the answer resumes. The microphone threshold follows the background noise, and the sound analysis keeps only the speech band (250–3400 Hz) to ignore rumble and low noise. A clear phrase ends the turn after about 1.3 s of silence (2 s if you pause inside the phrase). You pick the ears (dictation model), the brain (chat model), the voice (Pocket TTS) and the microphone sensitivity. The level meter in the left panel shows your voice. The **Memory** panel on the right keeps durable facts about you (name, work, tastes, projects…) and a short summary of recent voice talks, so the model remembers them from one conversation to the next. It updates by itself after each exchange, and you can add, remove or clear facts. Say « retiens que… » or « oublie que… » (in French) to change it by voice. Everything stays in `studio\data\voice_memory.json`.
+- **TTS Studio tab (optional)**: a dedicated speech studio, separate from the chat, with **Pocket TTS** (CPU or GPU, about 1.6 GB for the 6 language packs: English, French, Spanish, German, Italian, Portuguese): voice cloning from a reference audio is required. Files go in `models\tts\pocket` and `models\tts\llama-tts`. PersonaPlex and Qwen3-TTS are no longer included.
 - **Phone access on Wi-Fi (optional)**: in Settings > Phone (Wi-Fi), turn on "Allow my phone". The page shows the address to open on the phone (for example `http://192.168.1.20:9950`) and a 6-digit access code to type once. The server accepts the phone only on the local network and only with that code.
-- **Guided first launch**: a welcome guide, a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, a "Download your first model" panel with two suggested uncensored models, and a "Read answers out loud?" choice. That choice proposes **ZONOS3-Mini first**, recommended when the PC has an NVIDIA graphics card with 6 GB of VRAM or more (it installs the engine and downloads the model); **Kokoro 82M** stays available for PCs without an NVIDIA card.
+- **Guided first launch**: a welcome guide, a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, a "Download your first model" panel with two suggested uncensored models, and a "Read answers out loud?" choice. That choice proposes **Pocket TTS**, which runs on the CPU or the graphics card (it installs the engine and downloads the models).
 - **Recommended profile for your PC**: DebridAI reads your GPU, VRAM, RAM and CPU and proposes settings that fit (context size, GPU layers, dictation model, agent steps, Web sources). One click applies them.
 - **One-click llama-server install**: DebridAI detects your graphics card and downloads the right llama.cpp build (CUDA, Vulkan or CPU) from GitHub.
 - **Hugging Face model downloader**: paste a repository address, pick a `.gguf` variant (and the `mmproj` file for vision), and DebridAI downloads it with a progress bar and a disk space check. Each download goes into its own subfolder of the models folder.
@@ -65,7 +61,7 @@ TTS Studio tab: ZONOS3-Mini, MagpieTTS and Pocket TTS in one speech studio:
 ## Requirements
 
 - **Windows 10 or 11**.
-- An **NVIDIA GPU with CUDA** is strongly recommended: it is needed for ZONOS3-Mini, MagpieTTS, the GPU dictation models and fast llama-server. AMD, Intel and CPU-only setups work for chat and coding: the app installs the matching `llama-server` build and Kokoro 82M can read the answers on the CPU.
+- An **NVIDIA GPU with CUDA** is strongly recommended: it is needed for the GPU dictation model (Canary-Qwen-2.5B), fast llama-server and fast Pocket TTS. AMD, Intel and CPU-only setups work for chat, coding, dictation (Parakeet) and spoken answers (Pocket TTS on the CPU).
 - One or more **GGUF** models (censored or uncensored, your choice). DebridAI can download them from Hugging Face for you.
 - **`llama-server.exe`** and its DLL files. The app installs them for you on first launch.
 - [Python 3.10 or newer](https://www.python.org/downloads/) in your `PATH` — only for the source version (`Start_DebridAI.bat`). The installer and the portable exe do not need Python.
@@ -82,7 +78,7 @@ TTS Studio tab: ZONOS3-Mini, MagpieTTS and Pocket TTS in one speech studio:
    - the **recommended profile** adapts the settings to your PC;
    - if `llama-server.exe` is missing, click **Install now**;
    - in the **Model** card, click **Download a model**, paste a Hugging Face repository address, pick a variant, then click **Load**;
-   - for spoken answers, pick **ZONOS3-Mini** on a PC with an NVIDIA card, or **Kokoro 82M** otherwise.
+   - for spoken answers, pick **Pocket TTS** and choose a reference voice.
 
 ### Option 2 — Portable executable
 
@@ -116,12 +112,9 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 | Engine | Where | Size | Notes |
 | --- | --- | --- | --- |
-| ZONOS3-Mini | `models\tts\zonos3` + `models\tts\llama-tts` | about 2.1 GB | NVIDIA GPU. 27 built-in voices, voice cloning, speed, loudness, temperature, seed |
-| MagpieTTS 357M | `models\tts\magpie` | about 1.3 GB | NVIDIA GPU. 5 voices, 10 languages, sample rate option |
-| Pocket TTS | `models\tts\pocket` | about 1.6 GB | Default engine. CPU or GPU. 6 language packs (en, fr, es, de, it, pt). Voice cloning from a reference audio |
-| Kokoro 82M | `models\tts\kokoro` | about 354 MB | CPU only, no graphics card needed. Fallback for spoken answers |
+| Pocket TTS | `models\tts\pocket` + `models\tts\llama-tts` | about 1.6 GB | Only voice engine. CPU or GPU. 6 language packs (en, fr, es, de, it, pt). Voice cloning from a reference audio |
 
-Dictation models (Settings and Discussion tab): Parakeet TDT 0.6B v3 (int8, CPU, default), Canary-Qwen-2.5B (English, GPU) and MOSS-Transcribe-Diarize (50+ languages, GPU).
+Dictation models (Settings and Discussion tab): Parakeet TDT 0.6B v3 (int8, CPU, default) and Canary-Qwen-2.5B (English, GPU).
 
 ## Using DebridAI
 
@@ -161,7 +154,6 @@ Chats, settings and logs stay in `studio\data\` on your computer. Nothing leaves
 | `DEBRIDAI_STT_SILENCE` | `2` | Stop dictation after N seconds of silence (`0` = off) |
 | `DEBRIDAI_STT_SILENCE_DB` | `-34` | Silence threshold in decibels (-60 to -10) |
 | `DEBRIDAI_STT_AUTOSEND` | – | `1` to send the message when dictation ends |
-| `DEBRIDAI_TTS_ENGINE` | `pocket` | Voice engine (`pocket`, `zonos3`, `magpie`, `kokoro`) |
 
 Settings saved from the interface (model, silence delay and threshold, voice engine, language, role…) are stored in `studio\data\` and take precedence over these defaults.
 
@@ -201,7 +193,6 @@ DebridAI\
     desktop.py                Native Windows window (WebView2)
     ui.html                   Interface (plain HTML/CSS/JS, no framework)
     canary_worker.py          Canary-Qwen dictation worker (GPU)
-    diar_worker.py            MOSS-Transcribe-Diarize dictation worker (GPU)
     DebridAI.spec             PyInstaller recipe
     assets\debridai.ico       Icon (debridai.png: 1024 px logo for the README)
     requirements.txt          Python dependencies

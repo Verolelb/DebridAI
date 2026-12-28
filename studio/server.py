@@ -26,7 +26,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import time
@@ -258,7 +257,6 @@ MAX_SOURCES = 8
 # ou Canary-Qwen-2.5B (CrispASR CUDA, GPU, anglais seulement).
 STT_ENGINE = "parakeet-tdt-0.6b-v3-int8"
 CANARY_ENGINE = "canary-qwen-2.5b"
-DIAR_ENGINE = "moss-transcribe-diarize"
 STT_MODEL = STT_ENGINE
 STT_REPO = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 STT_FILES = [("encoder.int8.onnx", 653312901), ("decoder.int8.onnx", 11845274),
@@ -278,26 +276,10 @@ STT_SILENCE = float(os.environ.get("DEBRIDAI_STT_SILENCE", "2"))
 STT_SILENCE_DB = float(os.environ.get("DEBRIDAI_STT_SILENCE_DB", "-34"))
 # Envoyer le message automatiquement des que la dictee est transcrite.
 STT_AUTOSEND = os.environ.get("DEBRIDAI_STT_AUTOSEND") == "1"
-# Lecture vocale des reponses (Kokoro 82M, CPU).
+# Lecture vocale des reponses (Pocket TTS, clonage de voix).
 TTS_ENABLED = os.environ.get("DEBRIDAI_TTS_ENABLED") == "1"
-TTS_VOICE = os.environ.get("DEBRIDAI_TTS_VOICE", "auto")
-TTS_SPEED = float(os.environ.get("DEBRIDAI_TTS_SPEED", "1.0"))
-# Moteur de lecture vocale : "pocket" (Pocket TTS, defaut), "zonos3" (ZONOS3-Mini),
-# "magpie" (MagpieTTS via NeMo-Speech.cpp, GPU) ou "kokoro" (CPU).
-TTS_ENGINE = os.environ.get("DEBRIDAI_TTS_ENGINE", "pocket")
-MAGPIE_VOICES = {"aria": "Aria", "jason": "Jason", "john": "John", "leo": "Leo", "sofia": "Sofia"}
-# Le GGUF v2607 publie contient l'ancienne table de noms v2602 (John=0, Sofia=1, Aria=2, ...)
-# alors que les voix sont dans l'ordre v2607. On envoie donc l'index numerique du checkpoint
-# (lu dans son speakers.json) et non le nom, sinon Aria et Sofia sortent avec des voix d'hommes.
-MAGPIE_SPEAKER_IDS = {"aria": 0, "jason": 1, "john": 2, "leo": 3, "sofia": 4}
-MAGPIE_VOICE = os.environ.get("DEBRIDAI_MAGPIE_VOICE", "auto")
-# Pocket TTS et ZONOS3-Mini (llama.cpp, clonage de voix) : audio de reference et voix.
 POCKET_REF = ""
 POCKET_REF_NAME = ""
-ZONOS_REF = ""
-ZONOS_REF_NAME = ""
-ZONOS_VOICE = "auto"
-MAGPIE_PORT = 9974
 STT_PROMPT = ("Discussion avec un assistant. Mots frequents : DebridAI, llama, modele, "
               "dossier, fichier, dossier de travail, Python, Windows.")
 AUDIO_SUFFIX = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav",
@@ -1226,15 +1208,8 @@ SETTING_DEFAULTS = {
     "stt_silence_db": STT_SILENCE_DB,
     "stt_autosend": STT_AUTOSEND,
     "tts_enabled": TTS_ENABLED,
-    "tts_engine": TTS_ENGINE,
-    "magpie_voice": MAGPIE_VOICE,
     "pocket_ref": POCKET_REF,
     "pocket_ref_name": POCKET_REF_NAME,
-    "zonos_ref": ZONOS_REF,
-    "zonos_ref_name": ZONOS_REF_NAME,
-    "zonos_voice": ZONOS_VOICE,
-    "tts_voice": TTS_VOICE,
-    "tts_speed": TTS_SPEED,
     "system_prompt": "",
     "system_prompt_mode": "add",
     "qwen4_ncmoe": int(os.environ.get("DEBRIDAI_QWEN4_NCMOE", "28")),
@@ -1246,7 +1221,7 @@ SETTING_DEFAULTS = {
     "reddit_password": "",
 }
 CTX_CHOICES = [8192, 16384, 32768, 49152, 65536, 98304, 131072]
-STT_CHOICES = [STT_ENGINE, CANARY_ENGINE, DIAR_ENGINE]
+STT_CHOICES = [STT_ENGINE, CANARY_ENGINE]
 STT_LANG_CHOICES = ["fr", "en", "auto"]
 
 
@@ -1313,43 +1288,9 @@ def clean_settings(patch):
         clean["stt_autosend"] = bool(patch["stt_autosend"])
     if "tts_enabled" in patch:
         clean["tts_enabled"] = bool(patch["tts_enabled"])
-    if "tts_engine" in patch:
-        engine = str(patch["tts_engine"] or "pocket").strip().lower()
-        if engine not in ("kokoro", "magpie", "pocket", "zonos3"):
-            return None, "Moteur de voix inconnu."
-        clean["tts_engine"] = engine
-    if "tts_voice" in patch:
-        voice = str(patch["tts_voice"] or "auto").strip()
-        if voice != "auto" and voice not in TTS_VOICES:
-            return None, "Voix inconnue."
-        clean["tts_voice"] = voice
-    if "magpie_voice" in patch:
-        mv = str(patch["magpie_voice"] or "auto").strip().lower()
-        if mv != "auto" and mv not in MAGPIE_VOICES:
-            return None, "Voix Magpie inconnue."
-        clean["magpie_voice"] = mv
-    for key in ("pocket_ref", "pocket_ref_name", "zonos_ref", "zonos_ref_name"):
+    for key in ("pocket_ref", "pocket_ref_name"):
         if key in patch:
             clean[key] = str(patch[key] or "").strip()[:120]
-    if "zonos_voice" in patch:
-        zv = str(patch["zonos_voice"] or "auto").strip()
-        if zv != "auto" and zv not in ("Savannah_en-American_F_1", "Ananya_hi_F_1", "Arjun_hi_M_1",
-                                       "Chaitanya_te_M_1", "Cillian_en-Irish_M_1", "Gaspard_fr_M_1",
-                                       "Ginevra_it_F_1", "Haoran_zh-energetic_M_1", "Imogen_en-British_F_1",
-                                       "Jett_en-energetic_M_1", "Leonor_pt_F_1", "Liesel_de_F_1",
-                                       "Lorenzo_it_M_1", "Meilin_zh-energetic_F_1", "Minjun_ko_M_1",
-                                       "Morgana_en-witch_F_1", "Rodrigo_es_M_1", "Rupert_en-British_M_1",
-                                       "Sakura_en-anime_F_1", "Seoyeon_ko_F_1", "Sravya_te_F_1",
-                                       "Thaddeus_en-announcervoice_M_1", "Thiago_pt_M_1", "Willow_en-asrm_F_1",
-                                       "Wolfgang_de_M_1", "Wyatt_en-American_M_1", "Ximena_es_F_1"):
-            return None, "Voix ZONOS3 inconnue."
-        clean["zonos_voice"] = zv
-    if "tts_speed" in patch:
-        try:
-            speed = float(patch["tts_speed"])
-        except (TypeError, ValueError):
-            return None, "Vitesse de lecture invalide."
-        clean["tts_speed"] = round(max(0.7, min(1.5, speed)), 2)
     for key in ("reddit_client_id", "reddit_secret", "reddit_user", "reddit_password"):
         if key in patch:
             clean[key] = str(patch[key] or "").strip()[:200]
@@ -1425,8 +1366,7 @@ def apply_settings(values=None):
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_SILENCE_DB, STT_AUTOSEND, DEFAULT_ENGINES
-    global TTS_ENABLED, TTS_VOICE, TTS_SPEED, TTS_ENGINE, MAGPIE_VOICE
-    global POCKET_REF, POCKET_REF_NAME, ZONOS_REF, ZONOS_REF_NAME, ZONOS_VOICE
+    global TTS_ENABLED, POCKET_REF, POCKET_REF_NAME
     global SYSTEM_PROMPT, SYSTEM_PROMPT_MODE
     values = values or current_settings()
     CTX = int(values["ctx"])
@@ -1448,38 +1388,13 @@ def apply_settings(values=None):
     if stt_prev == CANARY_ENGINE and STT_MODEL != CANARY_ENGINE and globals().get("canary_worker_stop"):
         # Retour a Parakeet : on libere la memoire graphique de Canary-Qwen.
         canary_worker_stop()
-    if stt_prev == DIAR_ENGINE and STT_MODEL != DIAR_ENGINE and globals().get("diar_worker_stop"):
-        # Retour a un autre moteur : on libere la memoire graphique de la dictee MOSS.
-        diar_worker_stop()
     STT_LANG = values["stt_lang"]
     STT_SILENCE = float(values["stt_silence"])
     STT_SILENCE_DB = float(values.get("stt_silence_db", -34))
     STT_AUTOSEND = bool(values["stt_autosend"])
     TTS_ENABLED = bool(values.get("tts_enabled"))
-    voice = str(values.get("tts_voice") or "auto")
-    known_voices = globals().get("TTS_VOICES") or {}
-    TTS_VOICE = voice if voice == "auto" or voice in known_voices else "auto"
-    TTS_SPEED = round(max(0.7, min(1.5, float(values.get("tts_speed") or 1.0))), 2)
-    prev_engine = TTS_ENGINE
-    engine = str(values.get("tts_engine") or "pocket")
-    TTS_ENGINE = engine if engine in ("kokoro", "magpie", "pocket", "zonos3") else "pocket"
-    if prev_engine == "magpie" and TTS_ENGINE != "magpie" and globals().get("magpie_worker_stop"):
-        # On quitte MagpieTTS : on libere sa memoire graphique.
-        magpie_worker_stop()
-    if prev_engine in ("pocket", "zonos3") and prev_engine != TTS_ENGINE and globals().get("ttsllama_stop"):
-        # On quitte Pocket TTS ou ZONOS3-Mini : on libere sa memoire graphique.
-        ttsllama_stop(prev_engine)
-    if TTS_ENGINE == "pocket" and globals().get("ttsllama_stop"):
-        ttsllama_stop("zonos3")
-    if TTS_ENGINE == "zonos3" and globals().get("ttsllama_stop"):
-        ttsllama_stop("pocket")
-    mv = str(values.get("magpie_voice") or "auto").strip().lower()
-    MAGPIE_VOICE = mv if mv == "auto" or mv in MAGPIE_VOICES else "auto"
     POCKET_REF = str(values.get("pocket_ref") or "").strip()[:120]
     POCKET_REF_NAME = str(values.get("pocket_ref_name") or "").strip()[:120]
-    ZONOS_REF = str(values.get("zonos_ref") or "").strip()[:120]
-    ZONOS_REF_NAME = str(values.get("zonos_ref_name") or "").strip()[:120]
-    ZONOS_VOICE = str(values.get("zonos_voice") or "auto").strip() or "auto"
     SYSTEM_PROMPT = str(values.get("system_prompt") or "").strip()
     SYSTEM_PROMPT_MODE = "replace" if values.get("system_prompt_mode") == "replace" else "add"
     DEFAULT_ENGINES = list(values["engines"])
@@ -2453,9 +2368,7 @@ def unload_all_models():
         except Exception:
             was = False
         freed["llm"] = was
-    checks = (("magpie", magpie_worker_alive, magpie_worker_stop),
-              ("voice", lambda: any(_ttsllama_alive(e) for e in ("pocket", "zonos3")),
-               ttsllama_stop_all))
+    checks = (("voice", _ttsllama_alive, ttsllama_stop_all),)
     for key, alive, stop in checks:
         try:
             present = alive()
@@ -3487,24 +3400,10 @@ def fetch_page(url, max_chars=None):
 
 
 # --------------------------------------------------------------------------- #
-# Lecture vocale des reponses (Kokoro 82M, kokoro-onnx, CPU)
+# Lecture vocale des reponses (Pocket TTS)
 # --------------------------------------------------------------------------- #
 
-TTS_DIR_NAME = "tts/kokoro"
-TTS_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
-TTS_FILES = [("kokoro-v1.0.onnx", 325505369), ("voices-v1.0.bin", 28214398)]
 TTS_MAX_CHARS = 1200
-TTS_VOICES = {
-    "ff_siwis": {"code": "fr-fr", "app": "fr", "name": "French - Siwis"},
-    "af_heart": {"code": "en-us", "app": "en", "name": "English (US) - Heart"},
-    "am_michael": {"code": "en-us", "app": "en", "name": "English (US) - Michael"},
-    "bf_emma": {"code": "en-gb", "app": "en", "name": "English (UK) - Emma"},
-    "ef_dora": {"code": "es", "app": "es", "name": "Spanish - Dora"},
-    "em_alex": {"code": "es", "app": "es", "name": "Spanish - Alex"},
-    "zf_xiaoxiao": {"code": "cmn", "app": "zh", "name": "Chinese - Xiaoxiao"},
-    "zm_yunjian": {"code": "cmn", "app": "zh", "name": "Chinese - Yunjian"},
-}
-TTS_AUTO_VOICE = {"fr": "ff_siwis", "es": "ef_dora", "zh": "zf_xiaoxiao"}
 
 # Prononciation des mots techniques, adaptee a chaque langue de lecture.
 _TTS_LEXICON = {
@@ -3550,115 +3449,15 @@ _TTS_LEXICON = {
     "zh": [],
 }
 
-_TTS = {"engine": None, "load_lock": threading.Lock(), "synth_lock": threading.Lock()}
-_TTS_LOCK = threading.Lock()
-_TTS_CANCEL = threading.Event()
-_TTS_STATE = {"running": False, "stage": "idle", "error": "", "done_bytes": 0,
-              "total_bytes": 0, "file": "", "started": 0.0}
-
-
-class _TtsCancelled(Exception):
-    pass
-
-
-def tts_dir():
-    return MODELS_DIR / "tts" / "kokoro"
-
-
-def tts_installed():
-    folder = tts_dir()
-    return all((folder / name).is_file() and (folder / name).stat().st_size > size * 0.9
-               for name, size in TTS_FILES)
-
-
-def tts_snapshot():
-    with _TTS_LOCK:
-        state = dict(_TTS_STATE)
-    state["installed"] = tts_installed()
-    return state
-
-
-def start_tts_download():
-    with _TTS_LOCK:
-        if _TTS_STATE["running"] or tts_installed():
-            return None
-        _TTS_CANCEL.clear()
-        existing = sum((tts_dir() / name).stat().st_size
-                       for name, _ in TTS_FILES if (tts_dir() / name).is_file())
-        _TTS_STATE.update({"running": True, "stage": "download", "error": "",
-                           "done_bytes": existing, "file": TTS_FILES[0][0],
-                           "total_bytes": sum(size for _, size in TTS_FILES),
-                           "started": time.time()})
-    threading.Thread(target=_tts_worker, daemon=True, name="tts-download").start()
-    return tts_snapshot()
-
-
-def _tts_worker():
-    folder = tts_dir()
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, size in TTS_FILES:
-            target = folder / name
-            if target.is_file() and target.stat().st_size > size * 0.9:
-                continue
-            part = folder / (name + ".part")
-            log("kokoro : telechargement de " + name)
-            with _TTS_LOCK:
-                _TTS_STATE["file"] = name
-            counted = 0
-            with requests.get(f"{TTS_URL}/{name}", stream=True, timeout=(10, 60),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                with open(part, "wb") as handle:
-                    for chunk in resp.iter_content(262144):
-                        if _TTS_CANCEL.is_set():
-                            raise _TtsCancelled()
-                        if not chunk:
-                            continue
-                        handle.write(chunk)
-                        counted += len(chunk)
-                        with _TTS_LOCK:
-                            _TTS_STATE["done_bytes"] += len(chunk)
-            part.replace(target)
-            with _TTS_LOCK:
-                _TTS_STATE["done_bytes"] += max(0, target.stat().st_size - counted)
-        if not tts_installed():
-            raise RuntimeError("fichiers Kokoro absents apres telechargement")
-        with _TTS_LOCK:
-            _TTS_STATE.update({"running": False, "stage": "done"})
-        log("kokoro installe dans " + str(folder))
-    except _TtsCancelled:
-        with _TTS_LOCK:
-            _TTS_STATE.update({"running": False, "stage": "cancelled"})
-        log("kokoro : telechargement annule")
-    except Exception as exc:
-        with _TTS_LOCK:
-            _TTS_STATE.update({"running": False, "stage": "error",
-                               "error": str(exc) or exc.__class__.__name__})
-        log("kokoro : echec " + repr(exc))
-
-
 def tts_status():
     hw = detect_hardware()
     ram = float(hw.get("ram_gb") or 0)
     cpus = os.cpu_count() or 0
     can = (ram >= 4 or ram <= 0) and (cpus >= 4 or cpus <= 0)
-    gpu_name = str(hw.get("gpu") or "")
-    gpu_vendor = str(hw.get("vendor") or "").lower()
-    nvidia = ("nvidia" in gpu_vendor or "nvidia" in gpu_name.lower()
-              or "geforce" in gpu_name.lower() or "rtx" in gpu_name.lower())
-    return {"enabled": TTS_ENABLED, "available": importlib.util.find_spec("kokoro_onnx") is not None,
-            "installed": tts_installed(), "voice": TTS_VOICE, "speed": TTS_SPEED,
-            "voices": [{"id": key, "name": val["name"], "app": val["app"]}
-                       for key, val in TTS_VOICES.items()],
-            "fit": {"ram_gb": ram, "cpus": cpus, "can": can, "vram_gb": round(float(hw.get("vram_gb") or 0), 1), "nvidia": nvidia},
-            "size_mb": round(sum(size for _, size in TTS_FILES) / 1e6),
-            "loaded": _TTS["engine"] is not None, "progress": tts_snapshot(),
-            "engine": TTS_ENGINE,
-            "magpie_voice": MAGPIE_VOICE, "magpie": magpie_status(),
+    return {"enabled": TTS_ENABLED, "engine": "pocket",
+            "fit": {"ram_gb": ram, "cpus": cpus, "can": can},
             "pocket_ref": POCKET_REF, "pocket_ref_name": POCKET_REF_NAME,
-            "zonos_ref": ZONOS_REF, "zonos_ref_name": ZONOS_REF_NAME, "zonos_voice": ZONOS_VOICE,
-            "pocket": pocket_status(), "zonos3": zonos_status()}
+            "pocket": pocket_status()}
 
 
 def tts_clean_text(text, lang="en"):
@@ -3693,343 +3492,7 @@ def tts_clean_text(text, lang="en"):
     return text
 
 
-def tts_engine():
-    with _TTS["load_lock"]:
-        if _TTS["engine"] is None:
-            from kokoro_onnx import EspeakConfig, Kokoro
-            import espeakng_loader
-            config = EspeakConfig(lib_path=espeakng_loader.get_library_path(),
-                                  data_path=espeakng_loader.get_data_path())
-            folder = tts_dir()
-            _TTS["engine"] = Kokoro(str(folder / "kokoro-v1.0.onnx"),
-                                    str(folder / "voices-v1.0.bin"), espeak_config=config)
-        return _TTS["engine"]
-
-
-def tts_voice_for(voice, lang):
-    if voice in TTS_VOICES:
-        return voice, TTS_VOICES[voice]["code"]
-    app = str(lang or "en").lower()[:2]
-    chosen = TTS_AUTO_VOICE.get(app, "af_heart")
-    return chosen, TTS_VOICES[chosen]["code"]
-
-
-def tts_synthesize(text, lang="en", voice=None, speed=None):
-    """Renvoie (wav_bytes, erreur)."""
-    import numpy as np
-    if not tts_installed():
-        return None, "La voix n'est pas encore telechargee."
-    spoken = tts_clean_text(text, lang)
-    if not spoken:
-        return None, "Rien a lire."
-    voice_id, code = tts_voice_for(voice or TTS_VOICE, lang)
-    speed = max(0.7, min(1.5, float(TTS_SPEED if speed is None else speed)))
-    engine = tts_engine()
-    with _TTS["synth_lock"]:
-        samples, rate = engine.create(spoken, voice=voice_id, speed=speed, lang=code)
-    pcm = np.clip(np.asarray(samples, dtype="float32") * 32767.0, -32768, 32767).astype("<i2")
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as handle:
-        handle.setnchannels(1)
-        handle.setsampwidth(2)
-        handle.setframerate(int(rate))
-        handle.writeframes(pcm.tobytes())
-    return buffer.getvalue(), ""
-
-
-# --------------------------------------------------------------------------- #
-# MagpieTTS Multilingual 357M (nvidia/magpie_tts_multilingual_357m, GPU NVIDIA)
-# --------------------------------------------------------------------------- #
-
-MAGPIE_RUNTIME_URL = ("https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/"
-                      "v0.4.0/nemo-speech-0.4.0-windows-x86_64-cuda.zip")
-MAGPIE_LANG = {"en": "en-US", "fr": "fr-FR", "es": "es-ES", "de": "de-DE", "it": "it-IT",
-               "vi": "vi-VN", "hi": "hi-IN", "ar": "ar-AE", "ko": "ko-KR", "pt": "pt-BR"}
-MAGPIE_TIMEOUT = 180
-_MAGPIE = {"proc": None, "starting": False,
-           "progress": {"stage": "idle", "detail": "", "done_bytes": 0,
-                        "total_bytes": 0, "error": ""},
-           "lock": threading.Lock(), "start_lock": threading.Lock()}
-
-
-def magpie_root():
-    return MODELS_DIR / "tts" / "magpie"
-
-
-def magpie_models_dir():
-    return magpie_root() / "models"
-
-
-def magpie_runtime_dir():
-    return magpie_root() / "runtime"
-
-
-def magpie_exe():
-    rt = magpie_runtime_dir()
-    if not rt.is_dir():
-        return None
-    for path in rt.glob("nemo-speech-*/bin/nemo-speech.exe"):
-        if path.is_file():
-            return path
-    fixed = rt / "bin" / "nemo-speech.exe"
-    return fixed if fixed.is_file() else None
-
-
-def magpie_paths():
-    """(gguf Magpie, dossier tokenizer, gguf NanoCodec) ou None."""
-    base = magpie_models_dir() / "nvidia"
-    if not base.is_dir():
-        return None
-    gguf = tok = codec = None
-    for path in base.glob("magpie_tts_multilingual_357m/*/*.gguf"):
-        if path.is_file():
-            gguf = path
-            tok = path.parent / "tokenizer"
-            break
-    for path in base.glob("nemo-nano-codec-*/*/*.gguf"):
-        if path.is_file():
-            codec = path
-            break
-    if not gguf or not codec or not tok.is_dir():
-        return None
-    return gguf, tok, codec
-
-
-def magpie_installed():
-    return magpie_exe() is not None and magpie_paths() is not None
-
-
-def magpie_speaker_id(name):
-    """Index numerique de la voix dans le checkpoint Magpie (v2607 : Aria=0 ... Sofia=4)."""
-    key = str(name or "").strip().lower()
-    paths = magpie_paths()
-    if paths:
-        try:
-            for f in sorted(paths[1].glob("*.speakers.json")):
-                data = json.loads(f.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    for nm, idx in data.items():
-                        if str(nm).strip().lower() == key and isinstance(idx, int):
-                            return str(idx)
-        except Exception:
-            pass
-    return str(MAGPIE_SPEAKER_IDS.get(key, 0))
-
-
-def magpie_snapshot():
-    with _MAGPIE["lock"]:
-        return dict(_MAGPIE["progress"])
-
-
-def _magpie_progress(**patch):
-    with _MAGPIE["lock"]:
-        _MAGPIE["progress"].update(patch)
-
-
-def magpie_worker_alive():
-    proc = _MAGPIE["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-def magpie_worker_stop():
-    proc = _MAGPIE["proc"]
-    _MAGPIE["proc"] = None
-    if not proc:
-        return
-    try:
-        proc.terminate()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def magpie_status():
-    return {"installed": magpie_installed(), "runtime": magpie_exe() is not None,
-            "models": magpie_paths() is not None, "loaded": magpie_worker_alive(),
-            "loading": bool(_MAGPIE["starting"]), "voices": list(MAGPIE_VOICES.values()),
-            "voice": MAGPIE_VOICE, "progress": magpie_snapshot()}
-
-
-def magpie_ensure():
-    """Installe NeMo-Speech.cpp et telecharge MagpieTTS 357M au premier usage."""
-    rt = magpie_runtime_dir()
-    rt.mkdir(parents=True, exist_ok=True)
-    if magpie_exe() is None:
-        _magpie_progress(stage="runtime", detail="NeMo-Speech.cpp CUDA (~520 Mo)",
-                         done_bytes=0, total_bytes=0, error="")
-        log("magpie-tts : telechargement du moteur NeMo-Speech.cpp")
-        archive = rt / "nemo-speech.zip"
-        done = 0
-        try:
-            with requests.get(MAGPIE_RUNTIME_URL, stream=True, timeout=(15, 120),
-                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-                resp.raise_for_status()
-                total = int(resp.headers.get("Content-Length") or 0)
-                _magpie_progress(total_bytes=total)
-                with open(archive, "wb") as handle:
-                    for chunk in resp.iter_content(1024 * 1024):
-                        if not chunk:
-                            continue
-                        handle.write(chunk)
-                        done += len(chunk)
-                        _magpie_progress(done_bytes=done)
-            with zipfile.ZipFile(archive) as zf:
-                zf.extractall(rt)
-        finally:
-            try:
-                archive.unlink()
-            except OSError:
-                pass
-        if magpie_exe() is None:
-            raise RuntimeError("nemo-speech.exe absent de l'archive telechargee")
-        log("magpie-tts : moteur installe")
-    if magpie_paths() is None:
-        exe = magpie_exe()
-        _magpie_progress(stage="model", detail="MagpieTTS 357M + NanoCodec (~800 Mo)",
-                         done_bytes=0, total_bytes=0, error="")
-        log("magpie-tts : telechargement du modele nvidia/magpie_tts_multilingual_357m")
-        env = external_python_env()
-        env["NEMO_SPEECH_MODEL_DIR"] = str(magpie_models_dir())
-        env["PYTHONUTF8"] = "1"
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:
-            proc = subprocess.run([str(exe), "--quiet", "pull", "magpie"], cwd=str(magpie_root()),
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                  timeout=1800, env=env, creationflags=flags)
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("telechargement du modele trop long") from exc
-        if proc.returncode != 0 or magpie_paths() is None:
-            lines = [line.strip() for line in ((proc.stderr or "") + "\n" + (proc.stdout or "")).splitlines()
-                     if line.strip()]
-            raise RuntimeError(lines[-1][:200] if lines else f"code {proc.returncode}")
-        log("magpie-tts : modele telecharge")
-
-
-def magpie_worker_start():
-    """Demarre le serveur local NeMo-Speech (TTS Magpie) et attend qu'il soit pret."""
-    with _MAGPIE["start_lock"]:
-        if magpie_worker_alive():
-            return _MAGPIE["proc"], None
-        _MAGPIE["starting"] = True
-        try:
-            try:
-                magpie_ensure()
-            except Exception as exc:
-                _magpie_progress(stage="error", error=str(exc) or exc.__class__.__name__)
-                log("magpie-tts : installation impossible : " + repr(exc))
-                return None, "MagpieTTS n'est pas installe : " + (str(exc) or exc.__class__.__name__)
-            magpie_worker_stop()
-            if any(_ttsllama_alive(e) for e in ("pocket", "zonos3")):
-                ttsllama_stop_all()
-                log("voix pocket/zonos3 : moteur decharge (magpie)")
-            exe = magpie_exe()
-            paths = magpie_paths()
-            env = external_python_env()
-            env["NEMO_SPEECH_MODEL_DIR"] = str(magpie_models_dir())
-            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            log_path = DATA / "magpie_tts.log"
-            try:
-                err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-            except OSError:
-                err_handle = subprocess.DEVNULL
-            try:
-                proc = subprocess.Popen([str(exe), "serve", "--host", "127.0.0.1",
-                                         "--port", str(MAGPIE_PORT), "--tts-model", str(paths[0]),
-                                         "--codec-model", str(paths[2]), "--tokenizer-dir", str(paths[1]),
-                                         "--tts.threads", "4"],
-                                        stdin=subprocess.DEVNULL, stdout=err_handle, stderr=err_handle,
-                                        env=env, creationflags=flags, cwd=str(magpie_root()))
-            except Exception as exc:
-                return None, "Lancement du moteur MagpieTTS impossible : " + str(exc)
-            finally:
-                if err_handle is not subprocess.DEVNULL:
-                    try:
-                        err_handle.close()
-                    except OSError:
-                        pass
-            deadline = time.time() + 90
-            ready = False
-            while time.time() < deadline:
-                if proc.poll() is not None:
-                    break
-                try:
-                    with urlreq.urlopen(f"http://127.0.0.1:{MAGPIE_PORT}/ready", timeout=1) as resp:
-                        if resp.status == 200:
-                            ready = True
-                            break
-                except Exception:
-                    time.sleep(0.3)
-            if not ready:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-                try:
-                    lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-                             if line.strip()]
-                    if lines:
-                        log("magpie-tts : echec du moteur : " + " | ".join(lines[-5:])[:1400])
-                except OSError:
-                    pass
-                return None, "MagpieTTS n'a pas pu demarrer (voir studio.log)."
-            _MAGPIE["proc"] = proc
-            _magpie_progress(stage="done", detail="", error="")
-            log("magpie-tts : moteur charge sur le GPU")
-            return proc, None
-        finally:
-            _MAGPIE["starting"] = False
-
-
-def magpie_synthesize(text, lang="en", voice=None, sample_rate=None):
-    """Renvoie (wav_bytes, erreur) via le serveur local NeMo-Speech."""
-    spoken = tts_clean_text(text, lang)
-    if not spoken:
-        return None, "Rien a lire."
-    code = str(lang or "en").lower()[:2]
-    language = MAGPIE_LANG.get(code)
-    if not language:
-        return None, ("MagpieTTS ne lit pas cette langue : choisis une autre langue "
-                      "ou un autre moteur de voix.")
-    proc, error = magpie_worker_start()
-    if error:
-        return None, error
-    wanted = str(voice or "").strip().lower()
-    if wanted not in MAGPIE_VOICES:
-        wanted = MAGPIE_VOICE if MAGPIE_VOICE in MAGPIE_VOICES else ""
-    name = MAGPIE_VOICES[wanted] if wanted else "Aria"
-    payload = {"input": spoken, "language": language, "voice": magpie_speaker_id(name),
-               "response_format": "wav"}
-    if sample_rate:
-        payload["sample_rate"] = int(sample_rate)
-    body = json.dumps(payload).encode("utf-8")
-    req = urlreq.Request(f"http://127.0.0.1:{MAGPIE_PORT}/v1/audio/speech", data=body,
-                         headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        with urlreq.urlopen(req, timeout=MAGPIE_TIMEOUT) as resp:
-            payload = resp.read()
-        if not payload:
-            return None, "MagpieTTS : audio vide."
-        return payload, ""
-    except Exception as exc:
-        detail = str(exc)
-        try:
-            if hasattr(exc, "read"):
-                raw = exc.read().decode("utf-8", "replace")
-                data = json.loads(raw)
-                detail = ((data.get("error") or {}).get("message") or raw)[:200]
-        except Exception:
-            pass
-        log("magpie-tts : echec synthese : " + str(detail)[:300])
-        return None, "MagpieTTS : " + detail
-
-
-# Audios de reference pour le clonage de voix (Pocket TTS, ZONOS3-Mini).
+# Audios de reference pour le clonage de voix (Pocket TTS).
 VOICE_REFS_DIR = DATA / "voice_refs"
 
 
@@ -4156,7 +3619,7 @@ def voice_ref_resolve(rid):
 
 
 # --------------------------------------------------------------------------- #
-# Pocket TTS et ZONOS3-Mini (llama.cpp, clonage de voix, GPU si NVIDIA)
+# Pocket TTS (llama.cpp, clonage de voix, GPU si NVIDIA)
 # --------------------------------------------------------------------------- #
 
 TTSLLAMA_URL = "https://github.com/ggml-org/llama.cpp/releases/download/b13689/"
@@ -4173,63 +3636,34 @@ POCKET_PACKS = {
     "pt": ("portuguese/pocket-tts-portuguese.gguf", "portuguese/mmproj-pocket-tts-portuguese.gguf", 159392416, 59858080),
 }
 POCKET_PORTS = {"fr": 9975, "en": 9977, "es": 9978, "de": 9979, "it": 9980, "pt": 9981}
-ZONOS_REPO = "ggml-org/ZONOS3-Mini-GGUF"
-ZONOS_FILES = [("ZONOS3-Mini-Q8_0.gguf", 854726208),
-               ("mmproj-ZONOS3-Mini-F32.gguf", 1142502880)]
-ZONOS_PORT = 9976
-# Zonos3 : temperature basse + graine fixe = pas de mots inventes ni de fin qui bavarde.
-ZONOS_TEMPERATURE = 0.55
-ZONOS_SEED = 42
-# Filtrage et penalite douce : moins de mots inventes et de phrases repetees.
-ZONOS_TOP_K = 20
-ZONOS_TOP_P = 0.9
-ZONOS_MIN_P = 0.08
-ZONOS_REP_PENALTY = 1.15
-ZONOS_REPEAT_LAST_N = 64
-ZONOS_VOICES = ["Savannah_en-American_F_1", "Ananya_hi_F_1", "Arjun_hi_M_1", "Chaitanya_te_M_1",
-                "Cillian_en-Irish_M_1", "Gaspard_fr_M_1", "Ginevra_it_F_1", "Haoran_zh-energetic_M_1",
-                "Imogen_en-British_F_1", "Jett_en-energetic_M_1", "Leonor_pt_F_1", "Liesel_de_F_1",
-                "Lorenzo_it_M_1", "Meilin_zh-energetic_F_1", "Minjun_ko_M_1", "Morgana_en-witch_F_1",
-                "Rodrigo_es_M_1", "Rupert_en-British_M_1", "Sakura_en-anime_F_1", "Seoyeon_ko_F_1",
-                "Sravya_te_F_1", "Thaddeus_en-announcervoice_M_1", "Thiago_pt_M_1",
-                "Willow_en-asrm_F_1", "Wolfgang_de_M_1", "Wyatt_en-American_M_1", "Ximena_es_F_1"]
-ZONOS_DEFAULT_VOICE = {"fr": "Gaspard_fr_M_1", "es": "Ximena_es_F_1", "de": "Liesel_de_F_1",
-                       "it": "Ginevra_it_F_1", "pt": "Leonor_pt_F_1", "hi": "Ananya_hi_F_1",
-                       "te": "Sravya_te_F_1", "ko": "Seoyeon_ko_F_1", "zh": "Haoran_zh-energetic_M_1"}
 TTSLLAMA_TIMEOUT = 180
-_TTSLLAMA = {"pocket": {"proc": None, "pack": "", "starting": False, "error": "",
-                       "gen_lock": threading.Lock()},
-             "zonos3": {"proc": None, "pack": "", "starting": False, "error": "",
-                        "gen_lock": threading.Lock()}}
-_TTSLLAMA_STATE = {
-    "pocket": {"running": False, "stage": "idle", "error": "", "detail": "",
-               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0},
-    "zonos3": {"running": False, "stage": "idle", "error": "", "detail": "",
-               "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0},
-}
+_TTSLLAMA = {"proc": None, "pack": "", "starting": False, "error": "",
+             "gen_lock": threading.Lock()}
+_TTSLLAMA_STATE = {"running": False, "stage": "idle", "error": "", "detail": "",
+                   "done_bytes": 0, "total_bytes": 0, "file": "", "scope": "", "started": 0.0}
 _TTSLLAMA_LOCK = threading.Lock()
 _TTSLLAMA_START = threading.Lock()
 
 
-def _ttsllama_snapshot(engine):
+def _ttsllama_snapshot():
     with _TTSLLAMA_LOCK:
-        return dict(_TTSLLAMA_STATE[engine])
+        return dict(_TTSLLAMA_STATE)
 
 
-def _ttsllama_update(engine, **values):
+def _ttsllama_update(**values):
     with _TTSLLAMA_LOCK:
-        _TTSLLAMA_STATE[engine].update(values)
+        _TTSLLAMA_STATE.update(values)
 
 
-def _ttsllama_alive(engine):
-    proc = _TTSLLAMA[engine]["proc"]
+def _ttsllama_alive():
+    proc = _TTSLLAMA["proc"]
     return bool(proc is not None and proc.poll() is None)
 
 
-def _ttsllama_kill(engine):
-    proc = _TTSLLAMA[engine]["proc"]
-    _TTSLLAMA[engine]["proc"] = None
-    _TTSLLAMA[engine]["pack"] = ""
+def _ttsllama_kill():
+    proc = _TTSLLAMA["proc"]
+    _TTSLLAMA["proc"] = None
+    _TTSLLAMA["pack"] = ""
     if not proc:
         return
     try:
@@ -4245,18 +3679,16 @@ def _ttsllama_kill(engine):
             pass
 
 
-def ttsllama_stop(engine):
-    engine = "zonos3" if engine == "zonos3" else "pocket"
+def ttsllama_stop():
     with _TTSLLAMA_START:
-        _ttsllama_kill(engine)
+        _ttsllama_kill()
 
 
 def ttsllama_stop_all():
-    for engine in ("pocket", "zonos3"):
-        try:
-            ttsllama_stop(engine)
-        except Exception:
-            pass
+    try:
+        ttsllama_stop()
+    except Exception:
+        pass
 
 
 def ttsllama_dir():
@@ -4275,10 +3707,6 @@ def ttsllama_runtime_installed():
 
 def pocket_dir():
     return MODELS_DIR / "tts" / "pocket"
-
-
-def zonos_dir():
-    return MODELS_DIR / "tts" / "zonos3"
 
 
 def pocket_pack(lang):
@@ -4312,88 +3740,37 @@ def pocket_status():
     runtime = ttsllama_runtime_installed()
     model = pocket_model_installed()
     return {"runtime": runtime, "model": model, "installed": runtime and model,
-            "loaded": bool(_TTSLLAMA["pocket"]["proc"] is not None
-                           and _TTSLLAMA["pocket"]["proc"].poll() is None),
-            "loading": bool(_TTSLLAMA["pocket"]["starting"]),
-            "error": _TTSLLAMA["pocket"]["error"], "voices": [],
-            "mb": round(pocket_total_bytes() / 1e6), "progress": _ttsllama_snapshot("pocket")}
-
-
-def zonos_model_installed():
-    folder = zonos_dir()
-    for name, size in ZONOS_FILES:
-        path = folder / name
-        try:
-            if not path.is_file() or path.stat().st_size != size:
-                return False
-        except OSError:
-            return False
-    return True
-
-
-def zonos_total_bytes():
-    return sum(size for _name, size in ZONOS_FILES)
-
-
-def zonos_status():
-    runtime = ttsllama_runtime_installed()
-    model = zonos_model_installed()
-    return {"runtime": runtime, "model": model, "installed": runtime and model,
-            "loaded": bool(_TTSLLAMA["zonos3"]["proc"] is not None
-                           and _TTSLLAMA["zonos3"]["proc"].poll() is None),
-            "loading": bool(_TTSLLAMA["zonos3"]["starting"]),
-            "error": _TTSLLAMA["zonos3"]["error"], "voices": list(ZONOS_VOICES),
-            "voice": ZONOS_VOICE, "mb": round((zonos_total_bytes() + 1) / 1e6),
-            "progress": _ttsllama_snapshot("zonos3")}
+            "loaded": _ttsllama_alive(), "loading": bool(_TTSLLAMA["starting"]),
+            "error": _TTSLLAMA["error"], "voices": [],
+            "mb": round(pocket_total_bytes() / 1e6), "progress": _ttsllama_snapshot()}
 
 
 def pocket_installed():
     return ttsllama_runtime_installed() and pocket_model_installed()
 
 
-def zonos_installed():
-    return ttsllama_runtime_installed() and zonos_model_installed()
-
-
-def _ttsllama_models(engine):
+def _ttsllama_models():
     """Liste (repo, chemin distant, fichier local, taille attendue) a telecharger."""
     jobs = []
-    if engine == "pocket":
-        for pack in POCKET_PACKS:
-            model, mmproj, sm, sp = POCKET_PACKS[pack]
-            jobs.append((POCKET_REPO, model, os.path.basename(model), sm))
-            jobs.append((POCKET_REPO, mmproj, os.path.basename(mmproj), sp))
-        return jobs
-    for name, size in ZONOS_FILES:
-        jobs.append((ZONOS_REPO, name, name, size))
+    for pack in POCKET_PACKS:
+        model, mmproj, sm, sp = POCKET_PACKS[pack]
+        jobs.append((POCKET_REPO, model, os.path.basename(model), sm))
+        jobs.append((POCKET_REPO, mmproj, os.path.basename(mmproj), sp))
     return jobs
 
 
-def _ttsllama_start(engine, lang="en"):
-    """Demarre (ou reutilise) llama-server pour le moteur et la langue demandes."""
+def _ttsllama_start(lang="en"):
+    """Demarre (ou reutilise) llama-server pour la langue demandee."""
     with _TTSLLAMA_START:
-        info = _TTSLLAMA[engine]
-        if engine == "pocket":
-            if not ttsllama_runtime_installed() or not pocket_model_installed():
-                return None, "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
-            pack = pocket_pack(lang)
-            if _ttsllama_alive(engine) and info["pack"] == pack:
-                return info["proc"], None
-            model, mmproj = pocket_pack_paths(pack)
-            port = POCKET_PORTS[pack]
-        else:
-            if not ttsllama_runtime_installed() or not zonos_model_installed():
-                return None, "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
-            pack = ""
-            if _ttsllama_alive(engine):
-                return info["proc"], None
-            model, mmproj = zonos_dir() / ZONOS_FILES[0][0], zonos_dir() / ZONOS_FILES[1][0]
-            port = ZONOS_PORT
-        _ttsllama_kill(engine)
-        # Un seul moteur de voix en memoire : MagpieTTS libere la carte graphique.
-        if magpie_worker_alive():
-            magpie_worker_stop()
-            log("magpie-tts : moteur decharge (voix %s)" % engine)
+        info = _TTSLLAMA
+        if not ttsllama_runtime_installed() or not pocket_model_installed():
+            return None, "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
+        pack = pocket_pack(lang)
+        if _ttsllama_alive() and info["pack"] == pack:
+            return info["proc"], None
+        model, mmproj = pocket_pack_paths(pack)
+        port = POCKET_PORTS[pack]
+        _ttsllama_kill()
         exe = ttsllama_exe()
         hw = detect_hardware()
         gpu = (hw.get("vendor") or "") == "nvidia"
@@ -4405,7 +3782,7 @@ def _ttsllama_start(engine, lang="en"):
         env = external_python_env()
         env["PYTHONUTF8"] = "1"
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        log_path = DATA / ("ttsllama-%s.log" % pack if pack else "ttsllama-zonos3.log")
+        log_path = DATA / ("ttsllama-%s.log" % pack)
         try:
             err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
         except OSError:
@@ -4443,26 +3820,26 @@ def _ttsllama_start(engine, lang="en"):
                 lines = [line.strip() for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
                          if line.strip()]
                 if lines:
-                    log("voix %s : echec du moteur : %s" % (engine, " | ".join(lines[-4:])[:800]))
+                    log("voix pocket : echec du moteur : %s" % (" | ".join(lines[-4:])[:800]))
             except OSError:
                 pass
             return None, "Le moteur de voix n'a pas pu demarrer (voir studio.log)."
         info["proc"] = proc
         info["pack"] = pack
         info["error"] = ""
-        log("voix %s : moteur charge (%s)" % (engine, pack or "zonos3"))
+        log("voix pocket : moteur charge (%s)" % pack)
         return proc, None
 
 
-def _ttsllama_request(engine, lang, body):
+def _ttsllama_request(lang, body):
     """Envoie une demande /tts au serveur du moteur et renvoie (wav_bytes, erreur)."""
-    proc, error = _ttsllama_start(engine, lang)
+    proc, error = _ttsllama_start(lang)
     if error:
         return None, error
-    port = ZONOS_PORT if engine == "zonos3" else POCKET_PORTS[pocket_pack(lang)]
+    port = POCKET_PORTS[pocket_pack(lang)]
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    with _TTSLLAMA[engine]["gen_lock"]:
-        if not _ttsllama_alive(engine):
+    with _TTSLLAMA["gen_lock"]:
+        if not _ttsllama_alive():
             return None, "Le moteur de voix s'est arrete : reessaie."
         req = urlreq.Request(f"http://127.0.0.1:{port}/tts", data=data,
                              headers={"Content-Type": "application/json"}, method="POST")
@@ -4476,7 +3853,7 @@ def _ttsllama_request(engine, lang, body):
                     detail = exc.read().decode("utf-8", "replace")[:300]
             except Exception:
                 pass
-            log("voix %s : echec synthese : %s" % (engine, str(detail)[:300]))
+            log("voix pocket : echec synthese : %s" % str(detail)[:300])
             return None, "Voix : " + str(detail)[:200]
     if not payload:
         return None, "Voix : audio vide."
@@ -4655,7 +4032,7 @@ def pocket_synthesize(text, lang="en", ref_path=None):
     if not ref_b64:
         return None, "Pocket TTS a besoin d'un audio de reference : choisis-le dans l'onglet Voix."
     base = {"input": spoken, "speaker_ref_b64": ref_b64}
-    wav, error = _ttsllama_request("pocket", lang, base)
+    wav, error = _ttsllama_request(lang, base)
     if error:
         return None, error
     best, best_l = wav, _wav_lufs(wav)
@@ -4664,7 +4041,7 @@ def pocket_synthesize(text, lang="en", ref_path=None):
         # avec un peu plus de temperature et des graines differentes.
         for temp, seed in ((1.3, 1), (1.5, 2), (1.5, 3), (1.6, 5), (1.6, 8)):
             body = dict(base, temperature=temp, seed=seed)
-            w2, e2 = _ttsllama_request("pocket", lang, body)
+            w2, e2 = _ttsllama_request(lang, body)
             if e2 or not w2:
                 continue
             l2 = _wav_lufs(w2)
@@ -4676,57 +4053,15 @@ def pocket_synthesize(text, lang="en", ref_path=None):
     return _tts_normalize_wav(best), ""
 
 
-def zonos_synthesize(text, lang="en", voice=None, ref_path=None, speed=None,
-                     loudness=None, temperature=None, seed=None):
-    """ZONOS3-Mini : voix predefinie ou clonage depuis un audio de reference."""
-    spoken = tts_clean_text(text, lang)
-    if not spoken:
-        return None, "Rien a lire."
-    if not ttsllama_runtime_installed() or not zonos_model_installed():
-        return None, "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."
-    code = str(lang or "en").lower()[:2]
-    body = {"input": spoken, "lang": code}
-    if speed is not None and abs(speed - 1.0) > 0.001:
-        body["speed"] = round(speed, 2)
-    if loudness is not None and loudness < 0:
-        body["loudness"] = round(loudness, 1)
-    # Zonos3 bavarde (mots inventes en fin de phrase) avec une temperature haute ou
-    # une graine aleatoire : par defaut, lecture stable et reproductible.
-    if temperature is None or temperature <= 0:
-        temperature = ZONOS_TEMPERATURE
-    if seed is None or seed < 0:
-        seed = ZONOS_SEED
-    body["temperature"] = round(temperature, 2)
-    body["seed"] = int(seed)
-    body["top_k"] = ZONOS_TOP_K
-    body["top_p"] = ZONOS_TOP_P
-    body["min_p"] = ZONOS_MIN_P
-    body["repetition_penalty"] = ZONOS_REP_PENALTY
-    body["repeat_last_n"] = ZONOS_REPEAT_LAST_N
-    ref_b64 = _pocket_ref_b64(ref_path) if ref_path else ""
-    if ref_b64:
-        body["speaker_ref_b64"] = ref_b64
-    else:
-        name = str(voice or "").strip()
-        if not name or name == "auto":
-            name = ZONOS_VOICE if ZONOS_VOICE != "auto" else ZONOS_DEFAULT_VOICE.get(code, "Savannah_en-American_F_1")
-        if name in ZONOS_VOICES:
-            body["voice"] = name
-    wav, error = _ttsllama_request("zonos3", lang, body)
-    if error:
-        return None, error
-    return _tts_normalize_wav(wav), ""
-
-
-def _ttsllama_install_runtime(engine):
-    """Telecharge llama.cpp (llama-server + DLL) dans models\tts\llama-tts."""
+def _ttsllama_install_runtime():
+    """Telecharge llama.cpp (llama-server + DLL) dans models\\tts\\llama-tts."""
     folder = ttsllama_dir()
     if ttsllama_runtime_installed():
         return
     folder.mkdir(parents=True, exist_ok=True)
     gpu = (detect_hardware().get("vendor") or "") == "nvidia"
     names = TTSLLAMA_CUDA if gpu else TTSLLAMA_CPU
-    _ttsllama_update(engine, stage="runtime", detail="llama.cpp (%s)" % ("CUDA" if gpu else "CPU"),
+    _ttsllama_update(stage="runtime", detail="llama.cpp (%s)" % ("CUDA" if gpu else "CPU"),
                      done_bytes=0, total_bytes=0, error="")
     for name in names:
         archive = folder / name
@@ -4749,19 +4084,19 @@ def _ttsllama_install_runtime(engine):
     log("voix llama.cpp : moteur installe dans " + str(folder))
 
 
-def _ttsllama_install_worker(engine):
+def _ttsllama_install_worker():
     try:
-        _ttsllama_install_runtime(engine)
-        _ttsllama_update(engine, running=False, stage="done", detail="")
+        _ttsllama_install_runtime()
+        _ttsllama_update(running=False, stage="done", detail="")
     except Exception as exc:
-        _ttsllama_update(engine, running=False, stage="error", detail="",
+        _ttsllama_update(running=False, stage="error", detail="",
                          error=str(exc) or exc.__class__.__name__)
         log("voix llama.cpp : echec de l'installation " + repr(exc))
 
 
-def _ttsllama_download_worker(engine):
-    jobs = _ttsllama_models(engine)
-    folder = pocket_dir() if engine == "pocket" else zonos_dir()
+def _ttsllama_download_worker():
+    jobs = _ttsllama_models()
+    folder = pocket_dir()
     done0 = 0
     for _repo, _remote, name, size in jobs:
         target = folder / name
@@ -4769,18 +4104,18 @@ def _ttsllama_download_worker(engine):
             done0 += size
     try:
         if not ttsllama_runtime_installed():
-            _ttsllama_install_runtime(engine)
-            _ttsllama_update(engine, stage="model", detail="", done_bytes=0,
-                             total_bytes=zonos_total_bytes() if engine == "zonos3" else pocket_total_bytes())
+            _ttsllama_install_runtime()
+            _ttsllama_update(stage="model", detail="", done_bytes=0,
+                             total_bytes=pocket_total_bytes())
         else:
-            _ttsllama_update(engine, stage="model", detail="")
-        _ttsllama_update(engine, done_bytes=done0)
+            _ttsllama_update(stage="model", detail="")
+        _ttsllama_update(done_bytes=done0)
         for repo, remote, name, size in jobs:
             folder.mkdir(parents=True, exist_ok=True)
             target = folder / name
             if target.is_file() and target.stat().st_size == size:
                 continue
-            _ttsllama_update(engine, file=name, detail=name)
+            _ttsllama_update(file=name, detail=name)
             part = target.with_name(target.name + ".part")
             url = HF_RESOLVE.format(repo=repo, path=up.quote(remote))
             with requests.get(url, stream=True, timeout=(15, 180),
@@ -4792,52 +4127,51 @@ def _ttsllama_download_worker(engine):
                             continue
                         handle.write(chunk)
                         with _TTSLLAMA_LOCK:
-                            _TTSLLAMA_STATE[engine]["done_bytes"] += len(chunk)
+                            _TTSLLAMA_STATE["done_bytes"] += len(chunk)
             part.replace(target)
-        ok = pocket_model_installed() if engine == "pocket" else zonos_model_installed()
-        if not ok:
+        if not pocket_model_installed():
             raise RuntimeError("fichiers du modele absents apres telechargement")
-        _ttsllama_update(engine, running=False, stage="done", file="", detail="")
-        log(("pocket-tts" if engine == "pocket" else "zonos3-mini") + " : modele telecharge")
+        _ttsllama_update(running=False, stage="done", file="", detail="")
+        log("pocket-tts : modele telecharge")
     except Exception as exc:
         for _repo, _remote, name, _size in jobs:
             try:
                 (folder / (name + ".part")).unlink()
             except OSError:
                 pass
-        _ttsllama_update(engine, running=False, stage="error", file="", detail="",
+        _ttsllama_update(running=False, stage="error", file="", detail="",
                          error=str(exc) or exc.__class__.__name__)
-        log("voix %s : echec du telechargement %r" % (engine, exc))
+        log("voix pocket : echec du telechargement %r" % (exc,))
 
 
-def start_ttsllama_install(engine):
+def start_ttsllama_install():
     with _TTSLLAMA_LOCK:
-        if any(st["running"] for st in _TTSLLAMA_STATE.values()):
+        if _TTSLLAMA_STATE["running"]:
             return None, "Une installation ou un telechargement est deja en cours."
         if ttsllama_runtime_installed():
-            return dict(_TTSLLAMA_STATE[engine]), ""
-        _TTSLLAMA_STATE[engine].update({"running": True, "stage": "runtime", "error": "",
-                                        "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
-                                        "file": "", "scope": "runtime", "started": time.time()})
-    threading.Thread(target=_ttsllama_install_worker, args=(engine,), daemon=True,
+            return dict(_TTSLLAMA_STATE), ""
+        _TTSLLAMA_STATE.update({"running": True, "stage": "runtime", "error": "",
+                                "detail": "preparation", "done_bytes": 0, "total_bytes": 0,
+                                "file": "", "scope": "runtime", "started": time.time()})
+    threading.Thread(target=_ttsllama_install_worker, daemon=True,
                      name="ttsllama-install").start()
-    return _ttsllama_snapshot(engine), ""
+    return _ttsllama_snapshot(), ""
 
 
-def start_ttsllama_download(engine):
+def start_ttsllama_download():
     with _TTSLLAMA_LOCK:
-        if any(st["running"] for st in _TTSLLAMA_STATE.values()):
+        if _TTSLLAMA_STATE["running"]:
             return None, "Une installation ou un telechargement est deja en cours."
-        if (pocket_model_installed() if engine == "pocket" else zonos_model_installed()) and ttsllama_runtime_installed():
-            return dict(_TTSLLAMA_STATE[engine]), ""
-        total = pocket_total_bytes() if engine == "pocket" else zonos_total_bytes()
-        _TTSLLAMA_STATE[engine].update({"running": True,
-                                        "stage": "runtime" if not ttsllama_runtime_installed() else "model",
-                                        "error": "", "detail": "", "done_bytes": 0, "total_bytes": total,
-                                        "file": "", "scope": "model", "started": time.time()})
-    threading.Thread(target=_ttsllama_download_worker, args=(engine,), daemon=True,
+        if pocket_model_installed() and ttsllama_runtime_installed():
+            return dict(_TTSLLAMA_STATE), ""
+        _TTSLLAMA_STATE.update({"running": True,
+                                "stage": "runtime" if not ttsllama_runtime_installed() else "model",
+                                "error": "", "detail": "", "done_bytes": 0,
+                                "total_bytes": pocket_total_bytes(),
+                                "file": "", "scope": "model", "started": time.time()})
+    threading.Thread(target=_ttsllama_download_worker, daemon=True,
                      name="ttsllama-download").start()
-    return _ttsllama_snapshot(engine), ""
+    return _ttsllama_snapshot(), ""
 
 
 # --------------------------------------------------------------------------- #
@@ -4880,12 +4214,11 @@ def stt_snapshot():
 def stt_status():
     parakeet_avail = importlib.util.find_spec("sherpa_onnx") is not None
     selected = STT_MODEL
-    return {"available": True if selected in (CANARY_ENGINE, DIAR_ENGINE) else parakeet_avail,
+    return {"available": True if selected == CANARY_ENGINE else parakeet_avail,
             "engine": selected, "model": selected,
             "lang": STT_LANG, "silence": STT_SILENCE, "silence_db": STT_SILENCE_DB, "autosend": STT_AUTOSEND,
-            "installed": (canary_installed() if selected == CANARY_ENGINE else
-                          diar_installed() if selected == DIAR_ENGINE else stt_installed()),
-            "loaded": (_stt["recognizer"] is not None) or canary_worker_alive() or diar_worker_alive(),
+            "installed": (canary_installed() if selected == CANARY_ENGINE else stt_installed()),
+            "loaded": (_stt["recognizer"] is not None) or canary_worker_alive(),
             "progress": stt_snapshot(),
             "models": {
                 STT_ENGINE: {"label": "Parakeet TDT 0.6B v3 (int8, CPU)", "installed": stt_installed(),
@@ -4893,10 +4226,6 @@ def stt_status():
                 CANARY_ENGINE: {"label": "Canary-Qwen-2.5B (English, GPU)", "installed": canary_installed(),
                                "mb": 4377, "languages": "en", "runtime": canary_python() is not None,
                                "loaded": canary_worker_alive(), "progress": canary_snapshot()},
-                DIAR_ENGINE: {"label": "MOSS-Transcribe-Diarize 0.9B (50+ langues, GPU)",
-                              "installed": diar_installed(), "mb": 1836, "languages": "50+",
-                              "runtime": diar_runtime_ok(), "loaded": diar_worker_alive(),
-                              "progress": diar_snapshot()},
             }}
 
 
@@ -4944,15 +4273,14 @@ def stt_download_model():
 
 
 def stt_unload():
-    """Libere la dictee : modele sherpa en memoire et moteurs GPU (Canary, MOSS)."""
+    """Libere la dictee : modele sherpa en memoire et moteur GPU Canary."""
     with _stt["lock"]:
         had = _stt["recognizer"] is not None
         _stt["recognizer"] = None
-    for stop in (canary_worker_stop, diar_worker_stop):
-        try:
-            stop()
-        except Exception:
-            pass
+    try:
+        canary_worker_stop()
+    except Exception:
+        pass
     return had
 
 
@@ -5043,8 +4371,6 @@ def transcribe_audio(data, content_type):
     duration = len(audio) / 16000.0
     if STT_MODEL == CANARY_ENGINE:
         return transcribe_canary(audio), duration
-    if STT_MODEL == DIAR_ENGINE:
-        return transcribe_diar(audio), duration
     recognizer = get_stt_model()
     parts = []
     for chunk in _split_at_silences(audio):
@@ -5348,313 +4674,6 @@ def transcribe_canary(audio):
 
 
 # --------------------------------------------------------------------------- #
-# Dictee MOSS-Transcribe-Diarize 0.9B (optionnel, GPU, 50+ langues, locuteurs)
-# --------------------------------------------------------------------------- #
-
-DIAR_REPO = "OpenMOSS-Team/MOSS-Transcribe-Diarize"
-DIAR_SHA = "79c675f0670cc2f824bcbcdd98263704f40f1f7e"
-DIAR_SRC_URL = "https://codeload.github.com/OpenMOSS/MOSS-Transcribe-Diarize/tar.gz/" + DIAR_SHA
-DIAR_FILES = [
-    ("added_tokens.json", 707), ("chat_template.jinja", 4762), ("config.json", 2335),
-    ("configuration_moss_transcribe_diarize.py", 2663), ("generation_config.json", 107),
-    ("merges.txt", 1671853), ("model-00000-of-00001.safetensors", 1817113576),
-    ("model.safetensors.index.json", 65401), ("modeling_moss_transcribe_diarize.py", 15101),
-    ("preprocessor_config.json", 315), ("processing_moss_transcribe_diarize.py", 10975),
-    ("processor_config.json", 292), ("special_tokens_map.json", 613),
-    ("tokenizer.json", 11423222), ("tokenizer_config.json", 503), ("vocab.json", 2776833),
-]
-DIAR_TOTAL = sum(size for _, size in DIAR_FILES)
-_DIAR = {"proc": None, "loaded": False,
-         "progress": {"stage": "idle", "detail": "", "done_bytes": 0,
-                      "total_bytes": DIAR_TOTAL, "error": ""}}
-_DIAR_LOCK = threading.Lock()
-_DIAR_START_LOCK = threading.Lock()
-
-
-def diar_root():
-    return MODELS_DIR / "stt" / "moss-transcribe-diarize"
-
-
-def diar_runtime_dir():
-    return diar_root() / "runtime"
-
-
-def diar_code_dir():
-    return diar_root() / "code"
-
-
-def diar_model_dir():
-    return diar_root() / "model"
-
-
-def diar_python():
-    py = diar_runtime_dir() / "venv" / "Scripts" / "python.exe"
-    return py if py.is_file() else None
-
-
-def diar_snapshot():
-    with _DIAR_LOCK:
-        return dict(_DIAR["progress"])
-
-
-def _diar_progress(**patch):
-    with _DIAR_LOCK:
-        _DIAR["progress"].update(patch)
-
-
-# Marqueur de runtime complet (teste avant de creer ready.txt).
-def diar_runtime_ok():
-    return bool((diar_runtime_dir() / "ready.txt").is_file() and diar_python())
-
-
-def diar_installed():
-    return (diar_runtime_ok()
-            and (diar_code_dir() / "moss_transcribe_diarize" / "__init__.py").is_file()
-            and all((diar_model_dir() / name).is_file() for name, _ in DIAR_FILES))
-
-
-def diar_install_runtime():
-    runtime = diar_runtime_dir()
-    runtime.mkdir(parents=True, exist_ok=True)
-    uv = runtime / "uv.exe"
-    if not uv.is_file():
-        _diar_progress(stage="runtime", detail="telechargement de l'outil d'installation")
-        url = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-        archive = runtime / "uv.zip"
-        with requests.get(url, stream=True, timeout=(10, 120),
-                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            with open(archive, "wb") as handle:
-                for chunk in resp.iter_content(262144):
-                    if chunk:
-                        handle.write(chunk)
-        with zipfile.ZipFile(archive) as zf:
-            member = next((name for name in zf.namelist() if name.lower().endswith("uv.exe")), None)
-            if not member:
-                raise RuntimeError("uv.exe absent de l'archive")
-            uv.write_bytes(zf.read(member))
-        try:
-            archive.unlink()
-        except OSError:
-            pass
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["UV_PYTHON_INSTALL_DIR"] = str(runtime / "python")
-    env["UV_CACHE_DIR"] = str(DATA / "uvcache")
-    py = runtime / "venv" / "Scripts" / "python.exe"
-    _diar_progress(stage="runtime", detail="Python 3.12")
-    if not py.is_file():
-        _qwen_run([uv, "venv", "--python", "3.12", runtime / "venv"], env, 900)
-    _diar_progress(stage="runtime", detail="PyTorch CUDA (plusieurs Go)")
-    _qwen_run([uv, "pip", "install", "--python", py, "torch==2.9.1+cu128", "torchaudio==2.9.1+cu128",
-               "--index-url", "https://download.pytorch.org/whl/cu128"], env, 5400)
-    _diar_progress(stage="runtime", detail="dependances MOSS-Transcribe-Diarize")
-    _qwen_run([uv, "pip", "install", "--python", py, "transformers==5.27.1", "safetensors>=0.6.2",
-               "numpy>=1.26,<3", "librosa>=0.11.0", "soundfile>=0.12", "soxr>=0.5", "accelerate",
-               "huggingface_hub", "packaging", "tqdm", "pyyaml"], env, 3600)
-    _diar_progress(stage="runtime", detail="code du modele MOSS-Transcribe-Diarize")
-    code = diar_code_dir()
-    code.mkdir(parents=True, exist_ok=True)
-    archive = runtime / "moss-transcribe-diarize.tar.gz"
-    with requests.get(DIAR_SRC_URL, stream=True, timeout=(15, 120),
-                      headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-        resp.raise_for_status()
-        with open(archive, "wb") as handle:
-            for chunk in resp.iter_content(262144):
-                if chunk:
-                    handle.write(chunk)
-    prefix = "MOSS-Transcribe-Diarize-" + DIAR_SHA + "/moss_transcribe_diarize/"
-    extracted = False
-    with tarfile.open(archive, "r:gz") as tf:
-        for member in tf.getmembers():
-            if not member.isfile() or not member.name.startswith(prefix):
-                continue
-            rel = member.name[len("MOSS-Transcribe-Diarize-" + DIAR_SHA + "/"):]
-            target = code / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            data = tf.extractfile(member)
-            if data is not None:
-                target.write_bytes(data.read())
-                extracted = True
-    try:
-        archive.unlink()
-    except OSError:
-        pass
-    if not extracted or not (code / "moss_transcribe_diarize" / "__init__.py").is_file():
-        raise RuntimeError("code moss_transcribe_diarize absent de l'archive")
-    if not py.is_file():
-        raise RuntimeError("python du runtime MOSS-Transcribe-Diarize introuvable")
-    _diar_progress(stage="runtime", detail="verification de la carte graphique")
-    check = subprocess.run([str(py), "-c", "import torch; print(torch.cuda.is_available())"],
-                           capture_output=True, text=True, timeout=240, env=env)
-    if "True" not in (check.stdout or ""):
-        raise RuntimeError("PyTorch CUDA indisponible dans le runtime MOSS-Transcribe-Diarize")
-    (runtime / "ready.txt").write_text(APP_VERSION, encoding="utf-8")
-
-
-def diar_download_model():
-    folder = diar_model_dir()
-    folder.mkdir(parents=True, exist_ok=True)
-    done = 0
-    for name, size in DIAR_FILES:
-        target = folder / name
-        if target.is_file() and (not size or target.stat().st_size == size):
-            done += target.stat().st_size
-            _diar_progress(stage="model", detail=name, done_bytes=done)
-            continue
-        _diar_progress(stage="model", detail=name, done_bytes=done)
-        part = target.with_name(target.name + ".part")
-        url = HF_RESOLVE.format(repo=DIAR_REPO, path=up.quote(name))
-        with requests.get(url, stream=True, timeout=(15, 120),
-                          headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
-            resp.raise_for_status()
-            with open(part, "wb") as handle:
-                for chunk in resp.iter_content(1024 * 1024):
-                    if not chunk:
-                        continue
-                    handle.write(chunk)
-                    done += len(chunk)
-                    _diar_progress(done_bytes=min(done, DIAR_TOTAL))
-        part.replace(target)
-
-
-def diar_ensure():
-    """Installe le moteur et telecharge le modele au premier usage."""
-    if diar_installed():
-        return
-    with _DIAR_START_LOCK:
-        try:
-            if not diar_runtime_ok() or not (diar_code_dir() / "moss_transcribe_diarize" / "__init__.py").is_file():
-                diar_install_runtime()
-            _diar_progress(stage="model", done_bytes=0)
-            diar_download_model()
-            _diar_progress(stage="done", detail="", error="")
-        except Exception as exc:
-            _diar_progress(stage="error", error=str(exc) or exc.__class__.__name__)
-            raise
-
-
-def diar_worker_script():
-    for folder in (BUNDLE_DIR, APP_DIR, Path(__file__).resolve().parent):
-        path = folder / "diar_worker.py"
-        if path.is_file():
-            return path
-    return None
-
-
-def diar_worker_alive():
-    proc = _DIAR["proc"]
-    return bool(proc is not None and proc.poll() is None)
-
-
-def diar_worker_stop():
-    proc = _DIAR["proc"]
-    _DIAR["proc"] = None
-    _DIAR["loaded"] = False
-    if not proc:
-        return
-    try:
-        proc.stdin.write(json.dumps({"op": "quit"}) + "\n")
-        proc.stdin.flush()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
-def diar_worker_start():
-    if diar_worker_alive() and _DIAR["loaded"]:
-        return _DIAR["proc"], None
-    script = diar_worker_script()
-    if not script:
-        return None, "Fichier du moteur de dictee MOSS absent de cette version : reinstalle DebridAI."
-    try:
-        diar_ensure()
-    except Exception as exc:
-        return None, "Installation de MOSS-Transcribe-Diarize impossible : " + (str(exc) or exc.__class__.__name__)
-    diar_worker_stop()
-    env = external_python_env()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["HF_HUB_OFFLINE"] = "1"
-    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    log_path = DATA / "diar_worker.log"
-    try:
-        err_handle = open(log_path, "w", encoding="utf-8", errors="replace")
-    except OSError:
-        err_handle = subprocess.DEVNULL
-    try:
-        proc = subprocess.Popen([str(diar_python()), "-P", str(script), str(diar_model_dir()), str(diar_code_dir())],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=err_handle, text=True, encoding="utf-8",
-                                errors="replace", env=env, creationflags=flags,
-                                cwd=str(diar_root()))
-    except Exception as exc:
-        return None, "Lancement du moteur de dictee MOSS impossible : " + str(exc)
-    finally:
-        if err_handle is not subprocess.DEVNULL:
-            try:
-                err_handle.close()
-            except OSError:
-                pass
-    first = _qwen_read(proc, 420)
-    if not first or not first.get("ready"):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        return None, "MOSS-Transcribe-Diarize n'a pas pu demarrer : " + ((first or {}).get("error") or "delai depasse")
-    _DIAR["proc"] = proc
-    _DIAR["loaded"] = True
-    return proc, None
-
-
-def transcribe_diar(audio):
-    import wave
-    import numpy as np
-    proc, error = diar_worker_start()
-    if not proc:
-        raise RuntimeError(error)
-    fd, path = tempfile.mkstemp(suffix=".wav", prefix="debridai-diar-")
-    os.close(fd)
-    try:
-        pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2")
-        with wave.open(path, "wb") as handle:
-            handle.setnchannels(1)
-            handle.setsampwidth(2)
-            handle.setframerate(16000)
-            handle.writeframes(pcm.tobytes())
-        try:
-            proc.stdin.write(json.dumps({"op": "transcribe", "audio": path}) + "\n")
-            proc.stdin.flush()
-        except Exception as exc:
-            diar_worker_stop()
-            raise RuntimeError("moteur MOSS-Transcribe-Diarize arrete : " + str(exc)) from exc
-        resp = _qwen_read(proc, 600)
-        if not resp:
-            diar_worker_stop()
-            raise RuntimeError("MOSS-Transcribe-Diarize n'a pas repondu a temps")
-        if not resp.get("ok"):
-            raise RuntimeError("MOSS-Transcribe-Diarize : " + str(resp.get("error") or "echec"))
-        raw = str(resp.get("raw") or "").strip()
-        if raw:
-            log("dictee MOSS : " + raw.replace("\n", " | ")[:400])
-        return str(resp.get("text") or "").strip()
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-# --------------------------------------------------------------------------- #
 # Dossier de travail
 # --------------------------------------------------------------------------- #
 
@@ -5952,6 +4971,7 @@ def parse_json_obj(text):
 VOICE_MEM_MAX_FACTS = 60
 VOICE_MEM_MAX_SUMMARY = 900
 VOICE_MEM_MAX_TEXT = 240
+VOICE_MEM_MAX_TOKENS = 1200  # le modele de chat reflechit avant le JSON : 300 coupait la reponse
 _VOICE_MEM_LOCK = threading.Lock()
 
 
@@ -6041,6 +5061,30 @@ Regles :
 - Listes vides et resume inchange si rien d'utile. Aucun texte hors du JSON."""
 
 
+def voice_memory_salvage(text):
+    """Recupere les champs complets d'une reponse JSON coupee par la limite de tokens."""
+    out = {}
+    for key in ("add", "remove"):
+        m = re.search(r'"' + key + r'"\s*:\s*\[', text)
+        if not m:
+            continue
+        try:
+            arr, _ = json.JSONDecoder().raw_decode(text[m.end() - 1:])
+        except json.JSONDecodeError:
+            end = text.find("]", m.end())
+            chunk = text[m.end():end if end != -1 else len(text)]
+            arr = re.findall(r'"((?:[^"\\]|\\.)*)"', chunk)
+        if isinstance(arr, list):
+            out[key] = arr
+    m = re.search(r'"summary"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
+    if m:
+        try:
+            out["summary"] = json.loads('"' + m.group(1) + '"')
+        except Exception:
+            pass
+    return out
+
+
 def voice_memory_learn(user_text, answer):
     """Met a jour la memoire apres un tour de conversation vocale (en tache de fond)."""
     user_text = str(user_text or "").strip()
@@ -6058,8 +5102,13 @@ def voice_memory_learn(user_text, answer):
                   + "\nAssistant : " + answer[:2000])
         reply, _ = llm_complete(
             [{"role": "system", "content": VOICE_MEM_SYSTEM}, {"role": "user", "content": prompt}],
-            temperature=0.1, max_tokens=300)
+            temperature=0.1, max_tokens=VOICE_MEM_MAX_TOKENS)
         parsed = parse_json_obj(reply) or {}
+        if not parsed and reply:
+            # Reponse coupee par la limite de tokens : on garde les champs complets.
+            parsed = voice_memory_salvage(reply)
+        if not parsed:
+            log("memoire vocale : reponse du modele illisible, rien d'enregistre")
         facts, summary = mem["facts"], mem["summary"]
         removed = {str(item) for item in (parsed.get("remove") or []) if isinstance(item, (str, int))}
         if removed:
@@ -6923,10 +5972,7 @@ class Handler(BaseHTTPRequestHandler):
                 "values": current_settings(),
                 "defaults": SETTING_DEFAULTS,
                 "choices": {"ctx": CTX_CHOICES, "stt_model": STT_CHOICES,
-                            "stt_lang": STT_LANG_CHOICES, "engines": engine_choices(),
-                            "tts_voice": ["auto", *TTS_VOICES],
-                            "magpie_voice": ["auto", *MAGPIE_VOICES],
-                            "zonos_voice": ["auto", *ZONOS_VOICES]},
+                            "stt_lang": STT_LANG_CHOICES, "engines": engine_choices()},
                 "runtime": {
                     "version": VERSION,
                     "port": PORT,
@@ -6958,10 +6004,6 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/tts/status":
             self.send_json(tts_status())
-            return
-
-        if path == "/api/tts/progress":
-            self.send_json(tts_snapshot())
             return
 
         if path == "/api/voice/memory":
@@ -7190,12 +6232,6 @@ class Handler(BaseHTTPRequestHandler):
                     stop_llm()
                 except Exception:
                     pass
-            try:
-                if _MAGPIE["starting"]:
-                    magpie_worker_stop()
-                    _MAGPIE["starting"] = False
-            except Exception:
-                pass
             log("arret global demande")
             self.send_json({"ok": True})
             return
@@ -7314,139 +6350,33 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/transcribe":
             self.handle_transcribe()
             return
-        if path == "/api/tts/download":
-            try:
-                self.read_json()
-            except Exception:
-                pass
-            snapshot = start_tts_download()
-            if snapshot is None:
-                if tts_installed():
-                    self.send_json({"ok": True, "progress": tts_snapshot()})
-                else:
-                    self.send_json({"error": "telechargement deja en cours"}, 409)
-                return
-            self.send_json({"ok": True, "progress": snapshot})
-            return
-        if path == "/api/tts/magpie/load":
-            try:
-                body = self.read_json()
-            except Exception:
-                body = {}
-            # force : l'onglet Voix charge Magpie meme si la voix du chat est sur un autre moteur.
-            force = bool(isinstance(body, dict) and body.get("force"))
-            if not force and (not TTS_ENABLED or TTS_ENGINE != "magpie"):
-                self.send_json({"error": "La lecture vocale MagpieTTS n'est pas activee."}, 409)
-                return
-            if magpie_worker_alive() or _MAGPIE["starting"]:
-                self.send_json({"ok": True, "already": True})
-                return
-            _MAGPIE["starting"] = True
-
-            def run():
-                try:
-                    _proc, error = magpie_worker_start()
-                    if error:
-                        log("magpie-tts : chargement impossible : " + str(error)[:200])
-                except Exception as exc:
-                    log("magpie-tts : chargement impossible : " + repr(exc))
-                finally:
-                    _MAGPIE["starting"] = False
-            threading.Thread(target=run, daemon=True, name="magpie-load").start()
-            self.send_json({"ok": True, "already": False})
-            return
         if path == "/api/tts/unload":
             try:
-                body = self.read_json()
-            except Exception:
-                body = {}
-            engine = str((body or {}).get("engine") or "").strip().lower()
-            if engine == "magpie":
-                magpie_worker_stop()
-                self.send_json({"ok": True, "status": tts_status()})
-                return
-            if engine in ("pocket", "zonos3"):
-                ttsllama_stop(engine)
-                self.send_json({"ok": True, "status": tts_status()})
-                return
-            magpie_worker_stop()
-            ttsllama_stop_all()
-            self.send_json({"ok": True, "status": tts_status()})
-            return
-        if path == "/api/tts/magpie/unload":
-            try:
                 self.read_json()
             except Exception:
                 pass
-            already = not magpie_worker_alive()
-            magpie_worker_stop()
-            self.send_json({"ok": True, "already": already, "magpie": magpie_status()})
+            ttsllama_stop_all()
+            self.send_json({"ok": True, "status": tts_status()})
             return
         if path == "/api/tts/speak":
             body = self.read_json()
             text = str(body.get("text") or "").strip()
             lang = str(body.get("lang") or "en").lower()[:2]
-            voice = str(body.get("voice") or "") or None
-            # Conversation vocale : MagpieTTS (GPU), Pocket TTS, ZONOS3-Mini ou Kokoro.
-            engine = str(body.get("engine") or "").strip().lower()
-            force_magpie = engine == "magpie"
-            force_pocket = engine == "pocket"
-            force_zonos = engine == "zonos3"
-            forced = force_magpie or force_pocket or force_zonos
-            def _opt_num(key, cast):
-                value = body.get(key)
-                if value in (None, ""):
-                    return None
-                try:
-                    return cast(value)
-                except (TypeError, ValueError):
-                    return None
-            speed = _opt_num("speed", float)
-            loudness = _opt_num("loudness", float)
-            temperature = _opt_num("temperature", float)
-            seed = _opt_num("seed", int)
-            sample_rate = _opt_num("sample_rate", int)
             if not text:
                 self.send_json({"error": "texte vide"}, 400)
                 return
-            pocket_ref_path = zonos_ref_path = None
-            if force_pocket or (not forced and TTS_ENGINE == "pocket"):
-                if not pocket_installed():
-                    self.send_json({"error": "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."}, 409)
-                    return
-                ref_id = str(body.get("ref") or "").strip() or POCKET_REF
-                if ref_id:
-                    pocket_ref_path, _ref_name = voice_ref_resolve(ref_id)
-                    if not pocket_ref_path:
-                        self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
-                        return
-            if force_zonos or (not forced and TTS_ENGINE == "zonos3"):
-                if not zonos_installed():
-                    self.send_json({"error": "ZONOS3-Mini n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."}, 409)
-                    return
-                ref_id = str(body.get("ref") or "").strip() or ZONOS_REF
-                if ref_id:
-                    zonos_ref_path, _ref_name = voice_ref_resolve(ref_id)
-                    if not zonos_ref_path:
-                        self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
-                        return
-            if not forced and TTS_ENGINE == "kokoro" and not tts_installed():
-                self.send_json({"error": "La voix n'est pas encore telechargee."}, 409)
+            if not pocket_installed():
+                self.send_json({"error": "Pocket TTS n'est pas installe : onglet Voix, installe le moteur et telecharge le modele."}, 409)
                 return
-            if not forced and TTS_ENGINE == "kokoro" and importlib.util.find_spec("kokoro_onnx") is None:
-                self.send_json({"error": "Moteur de voix indisponible dans cette version."}, 503)
-                return
+            pocket_ref_path = None
+            ref_id = str(body.get("ref") or "").strip() or POCKET_REF
+            if ref_id:
+                pocket_ref_path, _ref_name = voice_ref_resolve(ref_id)
+                if not pocket_ref_path:
+                    self.send_json({"error": "Audio de reference introuvable : choisis-le a nouveau dans l'onglet Voix."}, 400)
+                    return
             try:
-                if force_pocket or (not forced and TTS_ENGINE == "pocket"):
-                    audio, error = pocket_synthesize(text, lang=lang, ref_path=pocket_ref_path)
-                elif force_zonos or (not forced and TTS_ENGINE == "zonos3"):
-                    audio, error = zonos_synthesize(text, lang=lang, voice=voice, ref_path=zonos_ref_path,
-                                                    speed=speed, loudness=loudness,
-                                                    temperature=temperature, seed=seed)
-                elif force_magpie or TTS_ENGINE == "magpie":
-                    audio, error = magpie_synthesize(text, lang=lang, voice=voice, sample_rate=sample_rate)
-                else:
-                    audio, error = tts_synthesize(text, lang=lang, voice=voice, speed=speed)
+                audio, error = pocket_synthesize(text, lang=lang, ref_path=pocket_ref_path)
             except Exception as exc:
                 log("lecture vocale impossible : " + repr(exc))
                 self.send_json({"error": "Lecture vocale impossible : " + str(exc)}, 500)
@@ -7456,29 +6386,27 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_audio(audio)
             return
-        if path in ("/api/tts/pocket/install", "/api/tts/zonos3/install"):
-            engine = "pocket" if path.startswith("/api/tts/pocket") else "zonos3"
+        if path == "/api/tts/pocket/install":
             try:
                 self.read_json()
             except Exception:
                 pass
-            _snapshot, error = start_ttsllama_install(engine)
+            _snapshot, error = start_ttsllama_install()
             if error:
                 self.send_json({"error": error}, 409 if "cours" in error else 400)
                 return
-            self.send_json({"ok": True, "status": pocket_status() if engine == "pocket" else zonos_status()})
+            self.send_json({"ok": True, "status": pocket_status()})
             return
-        if path in ("/api/tts/pocket/download", "/api/tts/zonos3/download"):
-            engine = "pocket" if path.startswith("/api/tts/pocket") else "zonos3"
+        if path == "/api/tts/pocket/download":
             try:
                 self.read_json()
             except Exception:
                 pass
-            _snapshot, error = start_ttsllama_download(engine)
+            _snapshot, error = start_ttsllama_download()
             if error:
                 self.send_json({"error": error}, 409 if "cours" in error else 400)
                 return
-            self.send_json({"ok": True, "status": pocket_status() if engine == "pocket" else zonos_status()})
+            self.send_json({"ok": True, "status": pocket_status()})
             return
         if path == "/api/backup":
             try:
@@ -7553,8 +6481,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- dictee ----------------------------------------------------------- #
     def handle_transcribe(self):
-        # Parakeet tourne sur CPU. Canary-Qwen et MOSS-Transcribe-Diarize ont besoin du GPU.
-        gpu_stt = STT_MODEL in (CANARY_ENGINE, DIAR_ENGINE)
+        # Parakeet tourne sur CPU. Canary-Qwen a besoin du GPU.
+        gpu_stt = STT_MODEL == CANARY_ENGINE
         if not gpu_stt and not stt_status()["available"]:
             self.send_json({"error": "Dictee indisponible : sherpa-onnx n'est pas installe "
                                      "dans cette version de DebridAI."}, 503)

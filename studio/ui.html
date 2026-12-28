@@ -599,15 +599,16 @@
   .sil-meta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-top:2px}
   .moss-opts label[hidden]{display:none}
   .moss-opts input{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:5px 7px;width:100%}
-  #ttsstRefBox[hidden], #ttsstZonosBox[hidden], #ttsstSetup[hidden]{display:none}
+  #ttsstRefBox[hidden], #ttsstSetup[hidden]{display:none}
   .moss-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .voice-pick{align-items:center;gap:8px;flex-wrap:wrap}
   .voice-sel{background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font-size:12px;padding:4px 6px;max-width:260px}
   .voice-level{height:6px;border-radius:99px;background:#0e1011;border:1px solid var(--line);overflow:hidden;flex:1;min-width:80px}
   .voice-auto{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);cursor:pointer;user-select:none}
-  #voiceMic{background:#1b1e1f;border-color:var(--line2);color:#8a9294;opacity:.72}
-  #voiceMic:hover{border-color:#3b4143}
-  #voiceMic.rec{background:linear-gradient(150deg,#1d6f4c,#14503a);border-color:#2c8159;color:#eafff4;opacity:1}
+  #voiceMic{display:flex;align-items:center;justify-content:center;gap:9px;flex:1 0 100%;min-height:48px;padding:10px 16px;border-radius:12px;font-size:15px;font-weight:600;line-height:1.2;cursor:pointer;background:linear-gradient(150deg,#1d6f4c,#14503a);border:1px solid #2c8159;color:#eafff4;opacity:1;transition:border-color .15s,filter .15s}
+  #voiceMic:hover{border-color:var(--accent);filter:brightness(1.1)}
+  #voiceMic .mic-ico{font-size:20px;line-height:1}
+  #voiceMic.rec{background:linear-gradient(150deg,#8f2f2a,#63201c);border-color:#c05048;color:#ffeceb}
   .voice-level i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s linear}
   .voice-log{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:2px}
   .voice-msg{font-size:13px;line-height:1.5;padding:8px 10px;border-radius:10px;max-width:86%;white-space:pre-wrap;word-break:break-word}
@@ -723,15 +724,9 @@
         <button class="mini" id="voiceToggle" style="width:100%;margin-bottom:7px"
           aria-pressed="false" data-i18n-title="tts_toggle_off">🔇 Activer la voix</button>
         <div class="lbl" data-i18n="voice_model">Voice model</div>
-        <select id="voiceEngine" data-i18n-title="tts_engine">
-          <option value="zonos3" data-i18n="tts_engine_zonos3_s">ZONOS3-Mini (clone)</option>
-          <option value="kokoro" data-i18n="tts_engine_kokoro_s">Kokoro (CPU)</option>
-          <option value="magpie" data-i18n="tts_engine_magpie_s">MagpieTTS 357M (GPU)</option>
-          <option value="pocket" data-i18n="tts_engine_pocket_s">Pocket TTS (clone)</option>
-        </select>
-        <select id="voicePick" data-i18n-title="tts_voice"></select>
+        <div class="wspath" data-i18n="tts_engine_pocket_s">Pocket TTS (clone)</div>
         <div class="wspath" id="voiceInfo">—</div>
-        <div id="sideVoicePocketRefBox" hidden>
+        <div id="sideVoicePocketRefBox">
           <div class="lbl" data-i18n="voice_pocket_ref_label">Reference voice (required for cloning)</div>
           <div class="moss-refrow">
             <input type="file" id="sideVoicePocketRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
@@ -740,20 +735,6 @@
             <button class="mini" id="sideVoicePocketRefClear" data-i18n-title="delete" hidden>×</button>
           </div>
           <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
-        </div>
-        <div id="sideVoiceZonosRefBox" hidden>
-          <div class="lbl" data-i18n="voice_zonos_ref_label">Reference voice (cloning, optional)</div>
-          <div class="moss-refrow">
-            <input type="file" id="sideVoiceZonosRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-            <button class="mini" id="sideVoiceZonosRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
-            <span class="hint" id="sideVoiceZonosRefName"></span>
-            <button class="mini" id="sideVoiceZonosRefClear" data-i18n-title="delete" hidden>×</button>
-          </div>
-          <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
-        </div>
-        <div class="wsrow" id="voiceBtns">
-          <button class="mini pri" id="voiceLoad" data-i18n="load">Load</button>
-          <button class="mini" id="voiceUnload" style="flex:1" data-i18n="unload_voice">Unload</button>
         </div>
       </div>
       <div class="side-card">
@@ -842,20 +823,12 @@
         <div class="moss-head">
           <div>
             <b data-i18n="ttsst_title">TTS Studio</b>
-            <span class="hint" data-i18n="ttsst_sub">Speech studio with ZONOS3-Mini, MagpieTTS and Pocket TTS, separate from the chat.</span>
+            <span class="hint" data-i18n="ttsst_sub">Speech studio with Pocket TTS, separate from the chat.</span>
           </div>
           <span class="pill" id="ttsstPill"><i class="dot"></i><span id="ttsstPillText">—</span></span>
         </div>
         <div class="side-card moss-card">
-          <div class="lbl"><span data-i18n="ttsst_engine">Engine</span></div>
-          <div class="moss-opts" style="margin-top:4px">
-            <label><select id="ttsstEngine">
-              <option value="zonos3">ZONOS3-Mini (clone)</option>
-              <option value="magpie">MagpieTTS 357M (GPU)</option>
-              <option value="pocket">Pocket TTS (clone)</option>
-            </select></label>
-          </div>
-          <div class="hint" id="ttsstEngineHint" style="line-height:1.5;margin-top:4px"></div>
+          <div class="hint" id="ttsstEngineHint" style="line-height:1.5"></div>
           <div id="ttsstSetup" hidden>
             <div class="moss-row"><span data-i18n="ttsst_setup">Setup</span><b id="ttsstState">—</b></div>
             <div class="moss-bar"><i id="ttsstBar"></i></div>
@@ -863,10 +836,6 @@
             <div class="wsrow" style="margin-top:6px">
               <button class="mini" id="ttsstInst" data-i18n="ttsst_install_rt">Install the engine</button>
               <button class="mini" id="ttsstDl" data-i18n="ttsst_download_model">Download the models</button>
-            </div>
-            <div class="wsrow" id="ttsstLoadRow" style="margin-top:6px">
-              <button class="mini pri" id="ttsstLoad" data-i18n="load">Load</button>
-              <button class="mini" id="ttsstUnload" data-i18n="unload_voice">Unload</button>
             </div>
           </div>
         </div>
@@ -877,17 +846,9 @@
           <textarea id="ttsstText" rows="5" maxlength="5000" data-i18n-placeholder="ttsst_text_ph" placeholder="Type the text to read aloud…"></textarea>
           <div class="moss-opts">
             <label><span data-i18n="ttsst_lang">Language</span><select id="ttsstLang"></select></label>
-            <label id="ttsstVoiceRow"><span data-i18n="ttsst_voice">Voice</span><select id="ttsstVoice"></select></label>
-            <label id="ttsstRateRow" hidden><span data-i18n="ttsst_rate">Sample rate</span>
-              <select id="ttsstRate">
-                <option value="" data-i18n="ttsst_rate_default">Default (model)</option>
-                <option value="22050">22 050 Hz</option>
-                <option value="16000">16 000 Hz</option>
-                <option value="8000">8 000 Hz</option>
-              </select></label>
           </div>
           <div id="ttsstRefBox">
-            <div class="moss-opts"><label><span id="ttsstRefLabel" data-i18n="ttsst_ref_opt">Reference voice (cloning, optional)</span></label></div>
+            <div class="moss-opts"><label><span id="ttsstRefLabel" data-i18n="ttsst_ref_req">Reference voice (cloning, required)</span></label></div>
             <div class="moss-refrow">
               <input type="file" id="ttsstRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
               <button class="mini" id="ttsstRefPick" data-i18n="ttsst_ref_pick">Choose an audio file</button>
@@ -896,21 +857,6 @@
             </div>
             <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
             <div class="hint" id="ttsstRefHint" style="margin-top:2px;line-height:1.5"></div>
-          </div>
-          <div id="ttsstZonosBox">
-            <div class="moss-opts"><label><span data-i18n="ttsst_opts">Sampling (ZONOS3-Mini)</span></label></div>
-            <div class="moss-opts">
-              <label><span data-i18n="ttsst_speed">Speed</span><input type="number" id="ttsstSpeed" min="0.5" max="2" step="0.05" value="1"></label>
-              <label><span data-i18n="ttsst_loud">Loudness (LUFS)</span>
-                <select id="ttsstLoud">
-                  <option value="" data-i18n="ttsst_loud_default">Default</option>
-                  <option value="-12">-12 LUFS</option><option value="-16">-16 LUFS</option>
-                  <option value="-20">-20 LUFS</option><option value="-23">-23 LUFS</option>
-                  <option value="-26">-26 LUFS</option>
-                </select></label>
-              <label><span data-i18n="ttsst_temp">Temperature</span><input type="number" id="ttsstTemp" min="0.1" max="1.5" step="0.05" value="0.75"></label>
-              <label><span data-i18n="ttsst_seed">Seed</span><input type="number" id="ttsstSeed" min="0" step="1" data-i18n-placeholder="ttsst_seed_ph" placeholder="Random"></label>
-            </div>
           </div>
           <div class="moss-actions">
             <button class="mini pri" id="ttsstGo" data-i18n="ttsst_go">Generate</button>
@@ -928,7 +874,7 @@
         <div class="moss-head">
           <div>
             <b data-i18n="voice_title">Voice conversation</b>
-            <span class="hint" data-i18n="voice_sub">Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.</span>
+            <span class="hint" data-i18n="voice_sub">Ears: Parakeet. Brain: chat model. Voice: Pocket TTS. The microphone stays open.</span>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
             <span class="pill" id="voicePill"><i class="dot"></i><span id="voicePillText" data-i18n="voice_idle">Stopped</span></span>
@@ -941,14 +887,8 @@
           <div class="moss-row voice-pick"><span data-i18n="voice_brain">Brain · chat model</span>
             <span class="moss-tools"><select id="voiceModel" class="voice-sel" data-i18n-title="model_select_tip" title="Local model in use"></select><b id="voiceBrain">—</b></span></div>
           <div class="moss-row voice-pick"><span data-i18n="voice_engine">Voice · engine</span>
-            <span class="moss-tools"><select id="voiceTtsEngine" class="voice-sel">
-              <option value="zonos3" data-i18n="tts_engine_zonos3_s">ZONOS3-Mini (clone)</option>
-              <option value="magpie">MagpieTTS (GPU)</option>
-              <option value="pocket" data-i18n="tts_engine_pocket_s">Pocket TTS (clone)</option>
-            </select></span></div>
-          <div class="moss-row voice-pick"><span data-i18n="voice_voice">Voice</span>
-            <span class="moss-tools"><select id="voiceVoice" class="voice-sel" data-i18n-title="tts_magpie_voice" title="Voice"></select><b id="voiceTts">—</b></span></div>
-          <div id="voicePocketBox" hidden>
+            <span class="moss-tools"><span>Pocket TTS</span><b id="voiceTts">—</b></span></div>
+          <div id="voicePocketBox">
             <div class="moss-row"><span data-i18n="voice_pocket_label">Pocket TTS (voice cloning): engine + models (about 1.6 GB)</span><b id="voicePocketState">—</b></div>
             <div class="moss-bar"><i id="voicePocketBar"></i></div>
             <div class="wsrow" style="margin-top:6px">
@@ -966,27 +906,10 @@
             <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
             <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_pocket_ref_hint">Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.</div>
           </div>
-          <div id="voiceZonosBox" hidden>
-            <div class="moss-row"><span data-i18n="voice_zonos_label">ZONOS3-Mini (voice cloning): engine + model (about 2.1 GB)</span><b id="voiceZonosState">—</b></div>
-            <div class="moss-bar"><i id="voiceZonosBar"></i></div>
-            <div class="wsrow" style="margin-top:6px">
-              <button class="mini" id="voiceZonosInst" data-i18n="moss_install_rt">Install the engine</button>
-              <button class="mini" id="voiceZonosDl" data-i18n="moss_download_model">Download the model</button>
-            </div>
-            <div class="hint" id="voiceZonosHint" style="margin-top:4px;line-height:1.5"></div>
-            <div class="lbl" style="margin-top:6px"><span data-i18n="voice_zonos_ref_label">Reference voice (cloning, optional)</span></div>
-            <div class="moss-refrow">
-              <input type="file" id="voiceZonosRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-              <button class="mini" id="voiceZonosRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
-              <span class="hint" id="voiceZonosRefName"></span>
-              <button class="mini" id="voiceZonosRefClear" data-i18n-title="delete" hidden>×</button>
-            </div>
-            <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
-            <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_zonos_ref_hint">Optional: choose a short audio to clone that voice instead of the voice selected above.</div>
-          </div>
           <div class="moss-actions">
-            <button class="mini" id="voiceMic" aria-pressed="false" data-i18n-title="voice_mic_off_tip" title="Microphone">🎤</button>
+            <button class="mini" id="voiceMic" type="button" aria-pressed="false" data-i18n-title="voice_mic_off_tip" title="Microphone off — click to turn on"><span class="mic-ico" aria-hidden="true">🎤</span><span id="voiceMicText" data-i18n="voice_mic_off_tip">Microphone off — click to turn on</span></button>
             <label class="voice-auto" data-i18n-title="voice_auto_tip" title="Automatic"><input type="checkbox" id="voiceAuto" checked> <span data-i18n="voice_auto">Automatic</span></label>
+            <label class="voice-auto" data-i18n-title="voice_web_tip" title="Web search"><input type="checkbox" id="voiceWeb"> <span data-i18n="voice_web">Web search</span></label>
             <button class="mini" id="voiceHalt" data-i18n="voice_stop_speech" disabled>Stop reading</button>
             <button class="mini" id="voiceStopGen" data-i18n="voice_stop_gen" disabled>Stop generation</button>
             <button class="mini" id="voiceResumeGen" data-i18n="voice_resume_gen" disabled>Resume</button>
@@ -1224,39 +1147,11 @@
       <section class="set">
         <h3 data-i18n="sec_tts">Voice reading</h3>
         <div class="srow">
-          <div><b data-i18n="tts_engine">Engine</b>
-            <small data-i18n="tts_engine_d">Standard runs on the CPU (Kokoro). Multilingual runs MagpieTTS 357M on the NVIDIA GPU: fast, 10 languages. Cloning engines need an NVIDIA GPU with 8 GB+ VRAM (ZONOS3-Mini) or run on CPU or GPU (Pocket TTS).</small></div>
-          <select id="setTtsEngine">
-            <option value="zonos3" data-i18n="tts_engine_zonos3">Clone - ZONOS3-Mini (GPU, voice cloning)</option>
-            <option value="kokoro" data-i18n="tts_engine_kokoro">Standard - Kokoro 82M (CPU)</option>
-            <option value="magpie" data-i18n="tts_engine_magpie">Multilingual - MagpieTTS 357M (NVIDIA GPU)</option>
-            <option value="pocket" data-i18n="tts_engine_pocket">Clone - Pocket TTS (CPU or GPU, voice cloning)</option>
-          </select>
-        </div>
-        <div class="srow">
           <div><b data-i18n="tts_enabled">Read answers out loud</b>
             <small data-i18n="tts_enabled_desc">DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.</small></div>
           <input type="checkbox" id="setTtsOn">
         </div>
-        <div class="srow">
-          <div><b data-i18n="tts_voice">Voice</b>
-            <small data-i18n="tts_voice_desc">Automatic picks the voice that matches the interface language.</small></div>
-          <select id="setTtsVoice"></select>
-        </div>
-        <div class="srow" id="ttsMagpieVoiceRow" hidden>
-          <div><b data-i18n="tts_magpie_voice">MagpieTTS voice</b>
-            <small data-i18n="tts_magpie_voice_desc">Five voices read all supported languages. MagpieTTS does not read Chinese or Japanese.</small></div>
-          <select id="setMagpieVoice"></select>
-        </div>
-        <div class="srow">
-          <div><b data-i18n="tts_speed">Reading speed</b>
-            <small data-i18n="tts_speed_desc">1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).</small></div>
-          <input type="number" id="setTtsSpeed" min="0.7" max="1.5" step="0.05">
-        </div>
-        <div id="ttsMagpieBox" hidden>
-          <div class="hint" data-i18n="tts_magpie_info" style="line-height:1.5;margin:6px 0">MagpieTTS 357M (NVIDIA GPU, about 1.3 GB) is downloaded automatically on first reading, in models\\tts\\magpie.</div>
-        </div>
-        <div id="ttsPocketBox" hidden>
+        <div id="ttsPocketBox">
           <div class="hint" data-i18n="tts_pocket_info" style="line-height:1.5;margin:6px 0">Pocket TTS (about 1.6 GB) runs on the graphics card when available, otherwise on the CPU. Files go to models\\tts\\pocket.</div>
           <div class="lbl" style="margin-top:6px"><span data-i18n="voice_pocket_ref_label">Reference voice (required for cloning)</span></div>
           <div class="moss-refrow">
@@ -1267,18 +1162,6 @@
           </div>
           <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
           <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_pocket_ref_hint">Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.</div>
-        </div>
-        <div id="ttsZonosBox" hidden>
-          <div class="hint" data-i18n="tts_zonos_info" style="line-height:1.5;margin:6px 0">ZONOS3-Mini (about 2.1 GB) runs on the NVIDIA graphics card and reads 43 languages, including French. Files go to models\\tts\\zonos3. Voices and voice cloning: TTS Studio tab.</div>
-          <div class="lbl" style="margin-top:6px"><span data-i18n="voice_zonos_ref_label">Reference voice (cloning, optional)</span></div>
-          <div class="moss-refrow">
-            <input type="file" id="ttsZonosRefFile" accept=".wav,.mp3,.flac,.ogg audio/*" hidden>
-            <button class="mini" id="ttsZonosRefPick" data-i18n="moss_ref_pick">Choose an audio file</button>
-            <span class="hint" id="ttsZonosRefName"></span>
-            <button class="mini" id="ttsZonosRefClear" data-i18n-title="delete" hidden>×</button>
-          </div>
-          <label class="check refTrimRow"><input type="checkbox" class="refTrim"> <span data-i18n="ref_trim">Remove silences</span></label>
-          <div class="hint" style="margin-top:2px;line-height:1.5" data-i18n="voice_zonos_ref_hint">Optional: choose a short audio to clone that voice instead of the voice selected above.</div>
         </div>
         <div class="srow">
           <div><b id="ttsSetStatus">…</b>
@@ -1569,17 +1452,13 @@
         <span class="ic">🔇</span>
         <span><b><span data-i18n="tts_no_t">No thanks</span><span class="tts-badge" id="ttsRecNo" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_no_d">Answers stay written. Nothing to download.</span></span>
       </button>
-      <button class="tts-card" id="ttsZonos" type="button">
-        <span class="ic">✨</span>
-        <span><b><span data-i18n="tts_zonos_t">Natural voice - ZONOS3-Mini</span><span class="tts-badge" id="ttsRecZonos" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_zonos_d">Natural voice with 27 built-in voices and voice cloning. Needs an NVIDIA graphics card (8 GB+ VRAM).</span><span class="tts-meta" id="ttsZonosMeta"></span></span>
-      </button>
-      <button class="tts-card" id="ttsKokoro" type="button">
+      <button class="tts-card" id="ttsPocket" type="button">
         <span class="ic">🔊</span>
-        <span><b><span data-i18n="tts_kokoro_t">Standard voice - Kokoro 82M</span><span class="tts-badge" id="ttsRec" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_kokoro_d">Runs on the CPU, no graphics card needed.</span><span class="tts-meta" id="ttsKokoroMeta"></span></span>
+        <span><b><span data-i18n="tts_pocket_t">Natural voice - Pocket TTS</span><span class="tts-badge" id="ttsRec" data-i18n="tts_recommended">Recommended for your PC</span></b><span class="sub" data-i18n="tts_pocket_d">Runs on the CPU or graphics card. Clones a voice from a short audio; the reference voice is required.</span><span class="tts-meta" id="ttsPocketMeta"></span></span>
       </button>
     </div>
     <div class="sheet-b" id="ttsDl" hidden>
-      <div class="ll-prog-top"><b id="ttsDlTitle">Standard voice - Kokoro 82M</b><span id="ttsDlPct"></span></div>
+      <div class="ll-prog-top"><b id="ttsDlTitle">Natural voice - Pocket TTS</b><span id="ttsDlPct"></span></div>
       <div class="ll-bar"><i id="ttsBar"></i></div>
       <p class="hint" id="ttsDlText" style="margin-top:10px"></p>
       <p class="hint" data-i18n="tts_dl_bg" style="margin-top:6px">You can close this window: the download continues in the background.</p>
@@ -1632,8 +1511,6 @@ const I18N = {
     voice_error: "Voice action failed: {msg}",
     voice_not_installed: "Voice not downloaded: open Settings > Voice reading to download it.",
     voice_enable: "Enable voice", voice_disable: "Disable voice",
-    tts_kokoro_ready: "Kokoro 82M - ready on CPU (loads on the first reading).",
-    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_magpie_s: "MagpieTTS 357M (GPU)",
     unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
     chat: "Chat", code: "Code", export_tip: "Export conversation as PDF",
     terminal: "Terminal", terminal_tip: "Terminal: what the program does (Ctrl + `)", stop: "Stop",
@@ -1681,21 +1558,7 @@ const I18N = {
     sec_tts: "Voice reading", tts_stop: "Stop reading", tts_enabled: "Read answers out loud",
     tts_toggle_on: "Read answers out loud: on (click to turn off)", tts_toggle_off: "Read answers out loud: off (click to turn on)",
     tts_need_dl: "Voice not downloaded yet: download starts now. Answers will be read when it is ready.",
-    tts_engine: "Engine", tts_engine_d: "Standard runs on the CPU (Kokoro). Multilingual runs MagpieTTS 357M on the NVIDIA GPU: fast, 10 languages. Cloning engines need an NVIDIA GPU with 8 GB+ VRAM (ZONOS3-Mini) or run on CPU or GPU (Pocket TTS).",
-    tts_engine_kokoro: "Standard - Kokoro 82M (CPU)", 
-    tts_engine_magpie: "Multilingual - MagpieTTS 357M (NVIDIA GPU)",
     tts_enabled_desc: "DebridAI reads the final answer aloud after each reply. Agent steps and code blocks are not read.",
-    tts_voice: "Voice", tts_voice_desc: "Automatic picks the voice that matches the interface language.",
-    tts_voice_auto: "Automatic (interface language)",
-    tts_magpie_voice: "MagpieTTS voice",
-    tts_magpie_voice_desc: "Five voices read all supported languages. MagpieTTS does not read Chinese or Japanese.",
-    tts_magpie_auto: "Automatic (Aria)",
-    tts_magpie_info: "MagpieTTS 357M (NVIDIA GPU, about 1.3 GB) is downloaded automatically on first reading, in models\\tts\\magpie.",
-    tts_magpie_auto_install: "MagpieTTS is downloaded automatically on first reading (about 1.3 GB).",
-    tts_magpie_status_on: "MagpieTTS 357M is ready on the GPU.",
-    tts_magpie_status_off: "MagpieTTS 357M is not installed yet (about 1.3 GB, automatic on first use).",
-    tts_speed: "Reading speed", tts_speed_desc: "1.0 is normal speed. From 0.7 (slow) to 1.5 (fast).",
-    tts_status_on: "Voice installed: Kokoro 82M ({mb} MB on disk).",
     tts_status_off: "Voice not downloaded yet ({mb} MB). Download it once to read answers.",
     tts_download: "Download the voice ({mb} MB)", tts_downloading: "Downloading the voice… {pct}%",
     tts_download_done: "The voice is ready. Use the Enable voice button to turn reading on.", tts_download_fail: "Download failed: {msg}",
@@ -1706,8 +1569,9 @@ const I18N = {
     tts_first_title: "Read answers out loud?",
     tts_first_sub: "Optional. DebridAI can speak its answers with a small voice model on your PC. You can change this later in Settings.",
     tts_no_t: "No thanks", tts_no_d: "Answers stay written. Nothing to download.",
-    tts_kokoro_t: "Standard voice - Kokoro 82M", tts_kokoro_d: "Runs on the CPU, no graphics card needed. Natural voices in English, French, Spanish and Chinese, with tech words pronounced correctly.",
-    tts_recommended: "Recommended for your PC", tts_size: "≈ {mb} MB to download, saved in models\\tts\\kokoro",
+    tts_pocket_t: "Natural voice - Pocket TTS", tts_pocket_d: "Runs on the CPU or graphics card. Clones a voice from a short audio; the reference voice is required.",
+    tts_pocket_size: "≈ 1.6 GB to download, saved in models\\tts\\pocket",
+    tts_recommended: "Recommended for your PC", 
     tts_fit_ok: "Your PC can run it: {ram} GB RAM, {cpus} CPU cores.",
     tts_fit_disabled: "This PC looks too light for voice reading ({ram} GB RAM). Keep the written answers.",
     tts_dl_bg: "You can close this window: the download continues in the background.",
@@ -1988,17 +1852,13 @@ moss_ref_pick: "Choose an audio file",
     moss_ref_error: "Cannot read this audio file.",
     ref_trim: "Remove silences", ref_trim_ok: "Reference voice: {name} (silences removed: {before} s → {after} s)",
     voice_tab: "Discussion", voice_title: "Voice conversation",
-    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", unload_all: "Unload all", unload_all_tip: "Unload every model (chat, voice, dictation) and free RAM and VRAM", unload_all_done: "All models unloaded: memory freed.", unload_all_error: "Unload failed: {msg}", silence_off: "Off", side_meter_tip: "Microphone level", side_thresh: "Silence threshold", side_thresh_tip: "Level below this value counts as silence (decibels)", tts_zonos_t: "Natural voice - ZONOS3-Mini", tts_zonos_d: "Natural voice with 27 built-in voices and voice cloning. Needs an NVIDIA graphics card (8 GB+ VRAM).", tts_zonos_meta: "NVIDIA GPU detected: {vram} GB VRAM.", tts_zonos_no_gpu: "Needs an NVIDIA graphics card: not available on this PC.",
+    stop_all: "Stop all", stop_all_tip: "Stop everything running: loading, answer, reading, dictation, generation", unload_all: "Unload all", unload_all_tip: "Unload every model (chat, voice, dictation) and free RAM and VRAM", unload_all_done: "All models unloaded: memory freed.", unload_all_error: "Unload failed: {msg}", silence_off: "Off", side_meter_tip: "Microphone level", side_thresh: "Silence threshold", side_thresh_tip: "Level below this value counts as silence (decibels)", 
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
-    ttsst_sub: "Speech studio with ZONOS3-Mini, MagpieTTS and Pocket TTS, separate from the chat.",
+    ttsst_sub: "Speech studio with Pocket TTS, separate from the chat.",
     ttsst_engine: "Engine",
     ttsst_setup: "Setup", ttsst_state_ready: "Installed", ttsst_state_missing: "Not installed",
     ttsst_install_rt: "Install the engine", ttsst_download_model: "Download the models",
     ttsst_progress_runtime: "Installing the engine: {detail}", ttsst_progress_model: "Downloading… {pct}% ({file})",
-    ttsst_hint_missing: "Install the engine and download the models to use this voice.",
-    ttsst_hint_ready: "Engine ready. The model loads on the first generation.",
-    ttsst_hint_loading: "Loading the engine…", ttsst_hint_magpie: "MagpieTTS 357M is downloaded automatically on first use (about 1.3 GB, NVIDIA GPU).",
-    ttsst_hint_zonos: "ZONOS3-Mini Q8 runs on the NVIDIA GPU (about 2.1 GB). Pick a built-in voice or clone a voice from a reference audio.",
     ttsst_hint_pocket: "Pocket TTS runs on the CPU or GPU (about 1.6 GB for the 6 language packs). Voice cloning from a reference audio is required.",
     ttsst_text: "Text to speech", ttsst_text_ph: "Type the text to read aloud…",
     ttsst_mic_tip: "Dictate: record your voice and transcribe it", ttsst_no_text: "Type a text first.",
@@ -2007,11 +1867,10 @@ moss_ref_pick: "Choose an audio file",
     ttsst_ref_pick: "Choose an audio file", ttsst_ref_hint_req: "Required: 3 to 30 seconds of clean speech. Pocket TTS clones that voice.",
     ttsst_ref_hint_opt: "Optional: choose a short audio to clone that voice instead of the built-in voice.",
     ttsst_ref_ok: "Reference voice saved: {name}",
-    ttsst_opts: "Sampling (ZONOS3-Mini)", ttsst_speed: "Speed", ttsst_loud: "Loudness (LUFS)", ttsst_loud_default: "Default",
     ttsst_temp: "Temperature", ttsst_seed: "Seed", ttsst_seed_ph: "Random", ttsst_rate: "Sample rate", ttsst_rate_default: "Default (model)",
     ttsst_go: "Generate", ttsst_speaking: "Generating…", ttsst_done_toast: "Audio ready ({s} s)",
     ttsst_error: "TTS Studio: {msg}", ttsst_export: "Save",
-    voice_sub: "Ears: Parakeet. Brain: chat model. Voice: Magpie. The microphone stays open.",
+    voice_sub: "Ears: Parakeet. Brain: chat model. Voice: Pocket TTS. The microphone stays open.",
     voice_ears: "Ears · dictation", voice_brain: "Brain · chat model", voice_voice: "Voice",
     voice_ready: "Ready", voice_missing: "Missing", voice_not_loaded: "Not loaded", voice_loading: "Loading…",
     voice_start: "Start conversation", voice_stop: "Stop conversation",
@@ -2031,30 +1890,23 @@ moss_ref_pick: "Choose an audio file",
     voice_engine: "Voice · engine", voice_stop_speech: "Stop reading",
     voice_auto: "Automatic", voice_mic_off_tip: "Microphone off — click to turn on", voice_mic_on_tip: "Microphone on — click to turn off",
     voice_auto_tip: "Checked: the system listens and sends your message by itself. Unchecked: manual, the microphone button starts each recording.",
+    voice_web: "Web search", voice_web_tip: "When checked, each question searches the web before the assistant answers in the voice conversation.",
     voice_stop_gen: "Stop generation", voice_resume_gen: "Resume",
     voice_back: "← Back to chat", voice_mode_tip: "Voice conversation mode: talk to the assistant with the microphone and hear the answers",
     voice_read_stopped: "Reading stopped, the answer continues.", voice_gen_stopped: "Text generation stopped.",
-    tts_engine_pocket_s: "Pocket TTS (clone)", tts_engine_zonos3_s: "ZONOS3-Mini (clone)",
-    tts_engine_pocket: "Clone - Pocket TTS (CPU or GPU, voice cloning)",
-    tts_engine_zonos3: "Clone - ZONOS3-Mini (GPU, voice cloning)",
+    tts_engine_pocket_s: "Pocket TTS (clone)", 
     tts_pocket_info: "Pocket TTS (about 1.6 GB) runs on the graphics card when available, otherwise on the CPU. Files go to models\\tts\\pocket. Choose the reference voice in the Voice tab.",
-    tts_zonos_info: "ZONOS3-Mini (about 2.1 GB) runs on the NVIDIA graphics card and reads 43 languages, including French. Files go to models\\tts\\zonos3. Voices and voice cloning: Voice tab.",
     tts_ttsllama_status_on: "Installed and ready.",
     tts_ttsllama_status_off: "Not downloaded yet (about {mb} MB).",
     tts_ttsllama_dl: "Download the model ({mb} MB)",
     tts_ttsllama_missing: "Voice engine not installed: open the TTS Studio tab and install it.",
     voice_pocket_label: "Pocket TTS (voice cloning): engine + models (about 1.6 GB)",
-    voice_zonos_label: "ZONOS3-Mini (voice cloning): engine + model (about 2.1 GB)",
     voice_pocket_ref_label: "Reference voice (required for cloning)",
-    voice_zonos_ref_label: "Reference voice (cloning, optional)",
     voice_pocket_hint: "Fast: about one second per sentence on the graphics card.",
-    voice_zonos_hint: "Reads 43 languages including French. Pick a voice above, or a reference audio to clone a voice.",
     voice_ttsllama_missing: "Not installed yet: install the engine and download the model above.",
     voice_cloned: "Cloned voice (reference audio)",
     voice_ref_none: "No reference audio",
     voice_pocket_ref_hint: "Choose 3 to 30 seconds of clean speech. Pocket TTS clones that voice. Required.",
-    voice_zonos_ref_hint: "Optional: choose a short audio to clone that voice instead of the voice selected above.",
-    stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ languages, speakers, GPU)",
   },
   fr: {
     settings: "Réglages", settings_tip: "Réglages (Ctrl ,)", new_chat: "+ Nouveau chat",
@@ -2068,8 +1920,6 @@ moss_ref_pick: "Choose an audio file",
     voice_error: "Action sur la voix impossible : {msg}",
     voice_not_installed: "Voix pas encore téléchargée : ouvre Réglages > Lecture vocale pour la télécharger.",
     voice_enable: "Activer la voix", voice_disable: "Désactiver la voix",
-    tts_kokoro_ready: "Kokoro 82M - prête sur le processeur (se charge à la première lecture).",
-    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_magpie_s: "MagpieTTS 357M (GPU)",
     unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
     chat: "Chat", code: "Code", export_tip: "Exporter la conversation en PDF",
     terminal: "Terminal", terminal_tip: "Terminal : ce que fait le programme (Ctrl + `)", stop: "Arrêter",
@@ -2117,21 +1967,7 @@ moss_ref_pick: "Choose an audio file",
     sec_tts: "Lecture vocale", tts_stop: "Arrêter la lecture", tts_enabled: "Lire les réponses à voix haute",
     tts_toggle_on: "Lire les réponses à voix haute : activé (cliquer pour désactiver)", tts_toggle_off: "Lire les réponses à voix haute : désactivé (cliquer pour activer)",
     tts_need_dl: "Voix pas encore téléchargée : le téléchargement démarre. Les réponses seront lues dès qu'elle sera prête.",
-    tts_engine: "Moteur", tts_engine_d: "Standard tourne sur le processeur (Kokoro). Multilingue utilise MagpieTTS 357M sur la carte NVIDIA : rapide, 10 langues. Les moteurs de clonage demandent une carte NVIDIA (8 Go de VRAM ou plus, ZONOS3-Mini) ou tournent sur processeur ou carte (Pocket TTS).",
-    tts_engine_kokoro: "Standard - Kokoro 82M (CPU)", 
-    tts_engine_magpie: "Multilingue - MagpieTTS 357M (GPU NVIDIA)",
     tts_enabled_desc: "DebridAI lit la réponse finale à voix haute après chaque réponse. Les étapes de l'agent et les blocs de code ne sont pas lus.",
-    tts_voice: "Voix", tts_voice_desc: "Automatique choisit la voix selon la langue de l'interface.",
-    tts_voice_auto: "Automatique (langue de l'interface)",
-    tts_magpie_voice: "Voix MagpieTTS",
-    tts_magpie_voice_desc: "Cinq voix lisent toutes les langues prises en charge. MagpieTTS ne lit ni le chinois ni le japonais.",
-    tts_magpie_auto: "Automatique (Aria)",
-    tts_magpie_info: "MagpieTTS 357M (GPU NVIDIA, environ 1,3 Go) est téléchargé automatiquement à la première lecture, dans models\\tts\\magpie.",
-    tts_magpie_auto_install: "MagpieTTS se télécharge automatiquement à la première lecture (environ 1,3 Go).",
-    tts_magpie_status_on: "MagpieTTS 357M est prêt sur le GPU.",
-    tts_magpie_status_off: "MagpieTTS 357M n'est pas encore installé (environ 1,3 Go, automatique au premier usage).",
-    tts_speed: "Vitesse de lecture", tts_speed_desc: "1,0 = vitesse normale. De 0,7 (lent) à 1,5 (rapide).",
-    tts_status_on: "Voix installée : Kokoro 82M ({mb} Mo sur le disque).",
     tts_status_off: "Voix pas encore téléchargée ({mb} Mo). Télécharge-la une fois pour lire les réponses.",
     tts_download: "Télécharger la voix ({mb} Mo)", tts_downloading: "Téléchargement de la voix… {pct} %",
     tts_download_done: "La voix est prête. Utilise le bouton Activer la voix pour activer la lecture.", tts_download_fail: "Téléchargement échoué : {msg}",
@@ -2142,8 +1978,9 @@ moss_ref_pick: "Choose an audio file",
     tts_first_title: "Lire les réponses à voix haute ?",
     tts_first_sub: "Optionnel. DebridAI peut lire ses réponses avec un petit modèle de voix sur votre PC. Modifiable plus tard dans Réglages.",
     tts_no_t: "Non merci", tts_no_d: "Les réponses restent écrites. Rien à télécharger.",
-    tts_kokoro_t: "Voix standard - Kokoro 82M", tts_kokoro_d: "Tourne sur le processeur, sans carte graphique. Voix naturelles en français, anglais, espagnol et chinois, avec les mots techniques bien prononcés.",
-    tts_recommended: "Conseillé pour votre PC", tts_size: "≈ {mb} Mo à télécharger, rangés dans models\\tts\\kokoro",
+    tts_pocket_t: "Voix naturelle - Pocket TTS", tts_pocket_d: "Tourne sur le processeur ou la carte graphique. Clone une voix depuis un court audio ; la voix de référence est obligatoire.",
+    tts_pocket_size: "≈ 1,6 Go à télécharger, rangés dans models\\tts\\pocket",
+    tts_recommended: "Conseillé pour votre PC", 
     tts_fit_ok: "Votre PC peut le faire : {ram} Go de RAM, {cpus} cœurs.",
     tts_fit_disabled: "Ce PC semble trop juste pour la lecture vocale ({ram} Go de RAM). Gardez les réponses écrites.",
     tts_dl_bg: "Vous pouvez fermer cette fenêtre : le téléchargement continue en arrière-plan.",
@@ -2424,17 +2261,13 @@ moss_ref_pick: "Choisir un audio",
     moss_ref_error: "Impossible de lire cet audio.",
     ref_trim: "Supprimer les silences", ref_trim_ok: "Voix de référence : {name} (silences retirés : {before} s → {after} s)",
     voice_tab: "Discussion", voice_title: "Conversation vocale",
-    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", unload_all: "Tout décharger", unload_all_tip: "Décharge tous les modèles (discussion, voix, dictée) et libère la RAM et la VRAM", unload_all_done: "Tous les modèles déchargés : mémoire libérée.", unload_all_error: "Déchargement impossible : {msg}", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone", side_thresh: "Seuil de silence", side_thresh_tip: "Le niveau en dessous de cette valeur compte comme du silence (décibels)", tts_zonos_t: "Voix naturelle - ZONOS3-Mini", tts_zonos_d: "Voix naturelle avec 27 voix intégrées et clonage de voix. Demande une carte NVIDIA (8 Go de VRAM ou plus).", tts_zonos_meta: "Carte NVIDIA détectée : {vram} Go de VRAM.", tts_zonos_no_gpu: "Demande une carte NVIDIA : indisponible sur ce PC.",
+    stop_all: "Tout arrêter", stop_all_tip: "Arrête tout ce qui est en cours : chargement, réponse, lecture, dictée, génération", unload_all: "Tout décharger", unload_all_tip: "Décharge tous les modèles (discussion, voix, dictée) et libère la RAM et la VRAM", unload_all_done: "Tous les modèles déchargés : mémoire libérée.", unload_all_error: "Déchargement impossible : {msg}", silence_off: "Désactivé", side_meter_tip: "Niveau du microphone", side_thresh: "Seuil de silence", side_thresh_tip: "Le niveau en dessous de cette valeur compte comme du silence (décibels)", 
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
-    ttsst_sub: "Studio de parole avec ZONOS3-Mini, MagpieTTS et Pocket TTS, séparé de la discussion.",
+    ttsst_sub: "Studio de parole avec Pocket TTS, séparé de la discussion.",
     ttsst_engine: "Moteur",
     ttsst_setup: "Installation", ttsst_state_ready: "Installé", ttsst_state_missing: "Non installé",
     ttsst_install_rt: "Installer le moteur", ttsst_download_model: "Télécharger les modèles",
     ttsst_progress_runtime: "Installation du moteur : {detail}", ttsst_progress_model: "Téléchargement… {pct} % ({file})",
-    ttsst_hint_missing: "Installe le moteur et télécharge les modèles pour utiliser cette voix.",
-    ttsst_hint_ready: "Moteur prêt. Le modèle se charge à la première génération.",
-    ttsst_hint_loading: "Chargement du moteur…", ttsst_hint_magpie: "MagpieTTS 357M se télécharge automatiquement au premier usage (environ 1,3 Go, GPU NVIDIA).",
-    ttsst_hint_zonos: "ZONOS3-Mini Q8 tourne sur la carte NVIDIA (environ 2,1 Go). Choisis une voix intégrée ou clone une voix depuis un audio de référence.",
     ttsst_hint_pocket: "Pocket TTS tourne sur le processeur ou la carte graphique (environ 1,6 Go pour les 6 packs de langues). Le clonage depuis un audio de référence est obligatoire.",
     ttsst_text: "Synthèse vocale", ttsst_text_ph: "Écris le texte à lire…",
     ttsst_mic_tip: "Dicter : enregistre ta voix et transcris-la", ttsst_no_text: "Écris d'abord un texte.",
@@ -2443,11 +2276,10 @@ moss_ref_pick: "Choisir un audio",
     ttsst_ref_pick: "Choisir un fichier audio", ttsst_ref_hint_req: "Obligatoire : 3 à 30 secondes de parole claire. Pocket TTS clone cette voix.",
     ttsst_ref_hint_opt: "Facultatif : choisis un court audio pour cloner cette voix au lieu de la voix intégrée.",
     ttsst_ref_ok: "Voix de référence enregistrée : {name}",
-    ttsst_opts: "Échantillonnage (ZONOS3-Mini)", ttsst_speed: "Vitesse", ttsst_loud: "Volume cible (LUFS)", ttsst_loud_default: "Par défaut",
     ttsst_temp: "Température", ttsst_seed: "Graine", ttsst_seed_ph: "Aléatoire", ttsst_rate: "Fréquence d'échantillonnage", ttsst_rate_default: "Par défaut (modèle)",
     ttsst_go: "Générer", ttsst_speaking: "Génération…", ttsst_done_toast: "Audio prêt ({s} s)",
     ttsst_error: "TTS Studio : {msg}", ttsst_export: "Enregistrer",
-    voice_sub: "Oreilles : Parakeet. Cerveau : modèle de chat. Voix : Magpie. Le micro reste ouvert.",
+    voice_sub: "Oreilles : Parakeet. Cerveau : modèle de chat. Voix : Pocket TTS. Le micro reste ouvert.",
     voice_ears: "Oreilles · dictée", voice_brain: "Cerveau · modèle de chat", voice_voice: "Voix",
     voice_ready: "Prêt", voice_missing: "Absent", voice_not_loaded: "Non chargé", voice_loading: "Chargement…",
     voice_start: "Démarrer la conversation", voice_stop: "Arrêter la conversation",
@@ -2467,30 +2299,23 @@ moss_ref_pick: "Choisir un audio",
     voice_engine: "Voix · moteur", voice_stop_speech: "Arrêter la lecture",
     voice_auto: "Automatique", voice_mic_off_tip: "Micro coupé — clique pour allumer", voice_mic_on_tip: "Micro allumé — clique pour couper",
     voice_auto_tip: "Coché : le système écoute et envoie ton message tout seul. Décoché : manuel, le bouton micro lance chaque enregistrement.",
+    voice_web: "Recherche web", voice_web_tip: "Coché : chaque question fait une recherche sur le web avant que l'assistant réponde dans la conversation vocale.",
     voice_stop_gen: "Arrêter la génération", voice_resume_gen: "Reprendre",
     voice_back: "← Retour au chat", voice_mode_tip: "Mode discussion vocale : parler à l'assistant avec le micro et écouter ses réponses",
     voice_read_stopped: "Lecture arrêtée, la réponse continue.", voice_gen_stopped: "Génération de texte arrêtée.",
-    tts_engine_pocket_s: "Pocket TTS (clone)", tts_engine_zonos3_s: "ZONOS3-Mini (clone)",
-    tts_engine_pocket: "Clonage - Pocket TTS (CPU ou GPU, clonage de voix)",
-    tts_engine_zonos3: "Clonage - ZONOS3-Mini (GPU, clonage de voix)",
+    tts_engine_pocket_s: "Pocket TTS (clone)", 
     tts_pocket_info: "Pocket TTS (environ 1,6 Go) tourne sur la carte graphique si disponible, sinon sur le processeur. Fichiers dans models\\tts\\pocket. Choisis la voix de référence dans l'onglet Voix.",
-    tts_zonos_info: "ZONOS3-Mini (environ 2,1 Go) tourne sur la carte NVIDIA et lit 43 langues, dont le français. Fichiers dans models\\tts\\zonos3. Voix et clonage : onglet TTS Studio.",
     tts_ttsllama_status_on: "Installé et prêt.",
     tts_ttsllama_status_off: "Pas encore téléchargé (environ {mb} Mo).",
     tts_ttsllama_dl: "Télécharger le modèle ({mb} Mo)",
     tts_ttsllama_missing: "Moteur de voix non installé : ouvre l'onglet TTS Studio pour l'installer.",
     voice_pocket_label: "Pocket TTS (clonage de voix) : moteur + modèles (environ 1,1 Go)",
-    voice_zonos_label: "ZONOS3-Mini (clonage de voix) : moteur + modèle (environ 2,1 Go)",
     voice_pocket_ref_label: "Voix de référence (obligatoire pour le clonage)",
-    voice_zonos_ref_label: "Voix de référence (clonage, facultatif)",
     voice_pocket_hint: "Rapide : environ une seconde par phrase sur la carte graphique.",
-    voice_zonos_hint: "Lit 43 langues dont le français. Choisis une voix ci-dessus, ou un audio de référence pour cloner une voix.",
     voice_ttsllama_missing: "Pas encore installé : installe le moteur et télécharge le modèle ci-dessus.",
     voice_cloned: "Voix clonée (audio de référence)",
     voice_ref_none: "Aucun audio de référence",
     voice_pocket_ref_hint: "Choisis 3 à 30 secondes de parole nette. Pocket TTS clone cette voix. Obligatoire.",
-    voice_zonos_ref_hint: "Facultatif : choisis un court audio pour cloner cette voix à la place de la voix choisie ci-dessus.",
-    stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ langues, locuteurs, GPU)",
   },
   es: {
     settings: "Ajustes", settings_tip: "Ajustes (Ctrl ,)", new_chat: "+ Nuevo chat",
@@ -2504,8 +2329,6 @@ moss_ref_pick: "Choisir un audio",
     voice_error: "No se pudo actuar sobre la voz: {msg}",
     voice_not_installed: "Voz aún no descargada: abre Ajustes > Lectura en voz alta para descargarla.",
     voice_enable: "Activar la voz", voice_disable: "Desactivar la voz",
-    tts_kokoro_ready: "Kokoro 82M - lista en el procesador (se carga en la primera lectura).",
-    tts_engine_kokoro_s: "Kokoro (CPU)", tts_engine_magpie_s: "MagpieTTS 357M (GPU)",
     unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
     chat: "Chat", code: "Código", export_tip: "Exportar la conversación a PDF",
     terminal: "Terminal", terminal_tip: "Terminal: lo que hace el programa (Ctrl + `)", stop: "Detener",
@@ -2553,21 +2376,7 @@ moss_ref_pick: "Choisir un audio",
     sec_tts: "Lectura en voz alta", tts_stop: "Detener la lectura", tts_enabled: "Leer las respuestas en voz alta",
     tts_toggle_on: "Leer las respuestas en voz alta: activado (clic para desactivar)", tts_toggle_off: "Leer las respuestas en voz alta: desactivado (clic para activar)",
     tts_need_dl: "Voz aún no descargada: la descarga empieza ahora. Las respuestas se leerán cuando esté lista.",
-    tts_engine: "Motor", tts_engine_d: "Estándar funciona en el procesador (Kokoro). Multilingüe usa MagpieTTS 357M en la tarjeta NVIDIA: rápido, 10 idiomas. Los motores de clonado necesitan una tarjeta NVIDIA (8 GB o más de VRAM, ZONOS3-Mini) o funcionan en procesador o tarjeta (Pocket TTS).",
-    tts_engine_kokoro: "Estándar - Kokoro 82M (CPU)", 
-    tts_engine_magpie: "Multilingüe - MagpieTTS 357M (GPU NVIDIA)",
     tts_enabled_desc: "DebridAI lee en voz alta la respuesta final después de cada respuesta. Los pasos del agente y el código no se leen.",
-    tts_voice: "Voz", tts_voice_desc: "Automática elige la voz según el idioma de la interfaz.",
-    tts_voice_auto: "Automática (idioma de la interfaz)",
-    tts_magpie_voice: "Voz de MagpieTTS",
-    tts_magpie_voice_desc: "Cinco voces leen todos los idiomas compatibles. MagpieTTS no lee chino ni japonés.",
-    tts_magpie_auto: "Automática (Aria)",
-    tts_magpie_info: "MagpieTTS 357M (GPU NVIDIA, unos 1,3 GB) se descarga automáticamente en la primera lectura, en models\\tts\\magpie.",
-    tts_magpie_auto_install: "MagpieTTS se descarga automáticamente en la primera lectura (unos 1,3 GB).",
-    tts_magpie_status_on: "MagpieTTS 357M está listo en la GPU.",
-    tts_magpie_status_off: "MagpieTTS 357M aún no está instalado (unos 1,3 GB, automático en el primer uso).",
-    tts_speed: "Velocidad de lectura", tts_speed_desc: "1,0 es velocidad normal. De 0,7 (lento) a 1,5 (rápido).",
-    tts_status_on: "Voz instalada: Kokoro 82M ({mb} MB en disco).",
     tts_status_off: "Voz aún no descargada ({mb} MB). Descárgala una vez para leer las respuestas.",
     tts_download: "Descargar la voz ({mb} MB)", tts_downloading: "Descargando la voz… {pct} %",
     tts_download_done: "La voz está lista. Usa el botón Activar la voz para activar la lectura.", tts_download_fail: "Error de descarga: {msg}",
@@ -2578,8 +2387,9 @@ moss_ref_pick: "Choisir un audio",
     tts_first_title: "¿Leer las respuestas en voz alta?",
     tts_first_sub: "Opcional. DebridAI puede leer sus respuestas con un pequeño modelo de voz en tu PC. Puedes cambiarlo más tarde en Ajustes.",
     tts_no_t: "No, gracias", tts_no_d: "Las respuestas se quedan escritas. Nada que descargar.",
-    tts_kokoro_t: "Voz estándar - Kokoro 82M", tts_kokoro_d: "Funciona en el procesador, sin tarjeta gráfica. Voces naturales en español, inglés, francés y chino, con los términos técnicos bien pronunciados.",
-    tts_recommended: "Recomendado para tu PC", tts_size: "≈ {mb} MB a descargar, guardado en models\\tts\\kokoro",
+    tts_pocket_t: "Voz natural - Pocket TTS", tts_pocket_d: "Funciona en la CPU o la tarjeta gráfica. Clona una voz a partir de un audio corto; la voz de referencia es obligatoria.",
+    tts_pocket_size: "≈ 1,6 GB a descargar, guardado en models\\tts\\pocket",
+    tts_recommended: "Recomendado para tu PC", 
     tts_fit_ok: "Tu PC puede hacerlo: {ram} GB de RAM, {cpus} núcleos.",
     tts_fit_disabled: "Este PC parece demasiado justo para la lectura en voz alta ({ram} GB de RAM). Conserva las respuestas escritas.",
     tts_dl_bg: "Puedes cerrar esta ventana: la descarga continúa en segundo plano.",
@@ -2860,17 +2670,13 @@ moss_ref_pick: "Elegir un audio",
     moss_ref_error: "No se puede leer este audio.",
     ref_trim: "Quitar los silencios", ref_trim_ok: "Voz de referencia: {name} (silencios quitados: {before} s → {after} s)",
     voice_tab: "Discusión", voice_title: "Conversación por voz",
-    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", unload_all: "Descargar todo", unload_all_tip: "Descarga todos los modelos (chat, voz, dictado) y libera la RAM y la VRAM", unload_all_done: "Todos los modelos descargados: memoria liberada.", unload_all_error: "No se pudo descargar: {msg}", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono", side_thresh: "Umbral de silencio", side_thresh_tip: "El nivel por debajo de este valor cuenta como silencio (decibelios)", tts_zonos_t: "Voz natural - ZONOS3-Mini", tts_zonos_d: "Voz natural con 27 voces integradas y clonado de voz. Necesita una tarjeta NVIDIA (8 GB o más de VRAM).", tts_zonos_meta: "Tarjeta NVIDIA detectada: {vram} GB de VRAM.", tts_zonos_no_gpu: "Necesita una tarjeta NVIDIA: no disponible en este PC.",
+    stop_all: "Detener todo", stop_all_tip: "Detiene todo lo que esté en curso: carga, respuesta, lectura, dictado, generación", unload_all: "Descargar todo", unload_all_tip: "Descarga todos los modelos (chat, voz, dictado) y libera la RAM y la VRAM", unload_all_done: "Todos los modelos descargados: memoria liberada.", unload_all_error: "No se pudo descargar: {msg}", silence_off: "Desactivado", side_meter_tip: "Nivel del micrófono", side_thresh: "Umbral de silencio", side_thresh_tip: "El nivel por debajo de este valor cuenta como silencio (decibelios)", 
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
-    ttsst_sub: "Estudio de voz con ZONOS3-Mini, MagpieTTS y Pocket TTS, separado del chat.",
+    ttsst_sub: "Estudio de voz con Pocket TTS, separado del chat.",
     ttsst_engine: "Motor",
     ttsst_setup: "Instalación", ttsst_state_ready: "Instalado", ttsst_state_missing: "No instalado",
     ttsst_install_rt: "Instalar el motor", ttsst_download_model: "Descargar los modelos",
     ttsst_progress_runtime: "Instalando el motor: {detail}", ttsst_progress_model: "Descargando… {pct} % ({file})",
-    ttsst_hint_missing: "Instala el motor y descarga los modelos para usar esta voz.",
-    ttsst_hint_ready: "Motor listo. El modelo se carga en la primera generación.",
-    ttsst_hint_loading: "Cargando el motor…", ttsst_hint_magpie: "MagpieTTS 357M se descarga automáticamente en el primer uso (unos 1,3 GB, GPU NVIDIA).",
-    ttsst_hint_zonos: "ZONOS3-Mini Q8 funciona en la tarjeta NVIDIA (unos 2,1 GB). Elige una voz integrada o clona una voz desde un audio de referencia.",
     ttsst_hint_pocket: "Pocket TTS funciona en el procesador o la tarjeta gráfica (unos 1,6 GB para los 6 packs de idiomas). El clonado desde un audio de referencia es obligatorio.",
     ttsst_text: "Texto a voz", ttsst_text_ph: "Escribe el texto para leerlo en voz alta…",
     ttsst_mic_tip: "Dictar: graba tu voz y transcríbela", ttsst_no_text: "Escribe un texto primero.",
@@ -2879,11 +2685,10 @@ moss_ref_pick: "Elegir un audio",
     ttsst_ref_pick: "Elegir un archivo de audio", ttsst_ref_hint_req: "Obligatorio: de 3 a 30 segundos de voz clara. Pocket TTS clona esa voz.",
     ttsst_ref_hint_opt: "Opcional: elige un audio corto para clonar esa voz en lugar de la voz integrada.",
     ttsst_ref_ok: "Voz de referencia guardada: {name}",
-    ttsst_opts: "Muestreo (ZONOS3-Mini)", ttsst_speed: "Velocidad", ttsst_loud: "Volumen objetivo (LUFS)", ttsst_loud_default: "Predeterminado",
     ttsst_temp: "Temperatura", ttsst_seed: "Semilla", ttsst_seed_ph: "Aleatoria", ttsst_rate: "Frecuencia de muestreo", ttsst_rate_default: "Predeterminada (modelo)",
     ttsst_go: "Generar", ttsst_speaking: "Generando…", ttsst_done_toast: "Audio listo ({s} s)",
     ttsst_error: "TTS Studio: {msg}", ttsst_export: "Guardar",
-    voice_sub: "Oídos: Parakeet. Cerebro: modelo de chat. Voz: Magpie. El micrófono queda abierto.",
+    voice_sub: "Oídos: Parakeet. Cerebro: modelo de chat. Voz: Pocket TTS. El micrófono queda abierto.",
     voice_ears: "Oídos · dictado", voice_brain: "Cerebro · modelo de chat", voice_voice: "Voz",
     voice_ready: "Listo", voice_missing: "Ausente", voice_not_loaded: "No cargado", voice_loading: "Cargando…",
     voice_start: "Iniciar conversación", voice_stop: "Detener conversación",
@@ -2903,30 +2708,23 @@ moss_ref_pick: "Elegir un audio",
     voice_engine: "Voz · motor", voice_stop_speech: "Detener la lectura",
     voice_auto: "Automático", voice_mic_off_tip: "Micrófono apagado — haz clic para encender", voice_mic_on_tip: "Micrófono encendido — haz clic para apagar",
     voice_auto_tip: "Marcado: el sistema escucha y envía tu mensaje solo. Desmarcado: manual, el botón de micrófono inicia cada grabación.",
+    voice_web: "Búsqueda web", voice_web_tip: "Marcado: cada pregunta busca en la web antes de que el asistente responda en la conversación de voz.",
     voice_stop_gen: "Detener la generación", voice_resume_gen: "Reanudar",
     voice_back: "← Volver al chat", voice_mode_tip: "Modo conversación de voz: habla con el asistente con el micrófono y escucha las respuestas",
     voice_read_stopped: "Lectura detenida, la respuesta continúa.", voice_gen_stopped: "Generación de texto detenida.",
-    tts_engine_pocket_s: "Pocket TTS (clon)", tts_engine_zonos3_s: "ZONOS3-Mini (clon)",
-    tts_engine_pocket: "Clonación - Pocket TTS (CPU o GPU, clonación de voz)",
-    tts_engine_zonos3: "Clonación - ZONOS3-Mini (GPU, clonación de voz)",
+    tts_engine_pocket_s: "Pocket TTS (clon)", 
     tts_pocket_info: "Pocket TTS (unos 1,6 GB) funciona en la tarjeta gráfica si está disponible; si no, en el procesador. Archivos en models\\tts\\pocket. Elige la voz de referencia en la pestaña Voz.",
-    tts_zonos_info: "ZONOS3-Mini (unos 2,1 GB) funciona en la tarjeta NVIDIA y lee 43 idiomas, incluido el francés. Archivos en models\\tts\\zonos3. Voces y clonación: pestaña TTS Studio.",
     tts_ttsllama_status_on: "Instalado y listo.",
     tts_ttsllama_status_off: "Aún no descargado (unos {mb} MB).",
     tts_ttsllama_dl: "Descargar el modelo ({mb} MB)",
     tts_ttsllama_missing: "Motor de voz no instalado: abre la pestaña TTS Studio para instalarlo.",
     voice_pocket_label: "Pocket TTS (clonación de voz): motor + modelos (unos 1,1 GB)",
-    voice_zonos_label: "ZONOS3-Mini (clonación de voz): motor + modelo (unos 2,1 GB)",
     voice_pocket_ref_label: "Voz de referencia (obligatoria para clonar)",
-    voice_zonos_ref_label: "Voz de referencia (clonación, opcional)",
     voice_pocket_hint: "Rápido: alrededor de un segundo por frase en la tarjeta gráfica.",
-    voice_zonos_hint: "Lee 43 idiomas, incluido el francés. Elige una voz arriba, o un audio de referencia para clonar una voz.",
     voice_ttsllama_missing: "Aún no instalado: instala el motor y descarga el modelo arriba.",
     voice_cloned: "Voz clonada (audio de referencia)",
     voice_ref_none: "Sin audio de referencia",
     voice_pocket_ref_hint: "Elige de 3 a 30 segundos de voz clara. Pocket TTS clona esa voz. Obligatorio.",
-    voice_zonos_ref_hint: "Opcional: elige un audio corto para clonar esa voz en lugar de la voz elegida arriba.",
-    stt_diar: "MOSS-Transcribe-Diarize 0.9B (50+ idiomas, GPU)",
   },
   zh: {
     settings: "设置", settings_tip: "设置 (Ctrl ,)", new_chat: "+ 新对话",
@@ -2940,8 +2738,6 @@ moss_ref_pick: "Elegir un audio",
     voice_error: "语音操作失败：{msg}",
     voice_not_installed: "声音尚未下载：请打开 设置 > 语音朗读 进行下载。",
     voice_enable: "开启语音", voice_disable: "关闭语音",
-    tts_kokoro_ready: "Kokoro 82M - 处理器就绪（首次朗读时加载）。",
-    tts_engine_kokoro_s: "Kokoro（CPU）", tts_engine_magpie_s: "MagpieTTS 357M（显卡）",
     unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
     chat: "对话", code: "代码", export_tip: "将对话导出为 PDF",
     terminal: "终端", terminal_tip: "终端：查看程序运行情况 (Ctrl + `)", stop: "停止",
@@ -2989,21 +2785,7 @@ moss_ref_pick: "Elegir un audio",
     sec_tts: "语音朗读", tts_stop: "停止朗读", tts_enabled: "朗读回答",
     tts_toggle_on: "朗读回答：已开启（点击关闭）", tts_toggle_off: "朗读回答：已关闭（点击开启）",
     tts_need_dl: "声音尚未下载：现在开始下载。就绪后会自动朗读回答。",
-    tts_engine: "引擎", tts_engine_d: "标准版使用处理器运行（Kokoro）。多语言版在 NVIDIA 显卡上运行 MagpieTTS 357M：快速，支持 10 种语言。克隆引擎需要 NVIDIA 显卡（8 GB 以上显存，ZONOS3-Mini），或在处理器或显卡上运行（Pocket TTS）。",
-    tts_engine_kokoro: "标准 - Kokoro 82M（CPU）", 
-    tts_engine_magpie: "多语言 - MagpieTTS 357M（NVIDIA 显卡）",
     tts_enabled_desc: "每次回答后，DebridAI 会朗读最终回答。代理步骤和代码块不会朗读。",
-    tts_voice: "声音", tts_voice_desc: "自动会选择与界面语言匹配的声音。",
-    tts_voice_auto: "自动（界面语言）",
-    tts_magpie_voice: "MagpieTTS 声音",
-    tts_magpie_voice_desc: "五种声音可朗读所有支持的语言。MagpieTTS 不支持中文和日语。",
-    tts_magpie_auto: "自动（Aria）",
-    tts_magpie_info: "MagpieTTS 357M（NVIDIA 显卡，约 1.3 GB）会在首次朗读时自动下载到 models\\tts\\magpie。",
-    tts_magpie_auto_install: "MagpieTTS 会在首次朗读时自动下载（约 1.3 GB）。",
-    tts_magpie_status_on: "MagpieTTS 357M 已在显卡上就绪。",
-    tts_magpie_status_off: "MagpieTTS 357M 尚未安装（约 1.3 GB，首次使用时自动安装）。",
-    tts_speed: "朗读速度", tts_speed_desc: "1.0 为正常速度，范围从 0.7（慢）到 1.5（快）。",
-    tts_status_on: "已安装声音：Kokoro 82M（磁盘占用 {mb} MB）。",
     tts_status_off: "声音尚未下载（{mb} MB）。下载一次即可朗读回答。",
     tts_download: "下载声音（{mb} MB）", tts_downloading: "正在下载声音… {pct}%",
     tts_download_done: "声音已就绪。点击“开启语音”按钮即可开始朗读。", tts_download_fail: "下载失败：{msg}",
@@ -3014,8 +2796,9 @@ moss_ref_pick: "Elegir un audio",
     tts_first_title: "朗读回答吗？",
     tts_first_sub: "可选。DebridAI 可以在你的电脑上用小型语音模型朗读回答。以后可在设置中更改。",
     tts_no_t: "不用了", tts_no_d: "回答保持文字显示，无需下载。",
-    tts_kokoro_t: "标准声音 - Kokoro 82M", tts_kokoro_d: "使用处理器运行，无需显卡。支持中文、英语、法语和西班牙语的自然声音，技术词汇发音正确。",
-    tts_recommended: "适合你的电脑", tts_size: "需下载约 {mb} MB，保存在 models\\tts\\kokoro",
+    tts_pocket_t: "自然声音 - Pocket TTS", tts_pocket_d: "在处理器或显卡上运行。用一段短音频克隆声音；必须提供参考声音。",
+    tts_pocket_size: "需下载约 1.6 GB，保存在 models\\tts\\pocket",
+    tts_recommended: "适合你的电脑", 
     tts_fit_ok: "你的电脑可以运行：{ram} GB 内存，{cpus} 个处理器核心。",
     tts_fit_disabled: "这台电脑运行语音朗读比较吃力（{ram} GB 内存）。建议保留文字回答。",
     tts_dl_bg: "可以关闭此窗口：下载会在后台继续。",
@@ -3296,17 +3079,13 @@ moss_ref_pick: "选择音频文件",
     moss_ref_error: "无法读取此音频。",
     ref_trim: "去除静音", ref_trim_ok: "参考声音：{name}（已去除静音：{before} 秒 → {after} 秒）",
     voice_tab: "对话", voice_title: "语音对话",
-    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", unload_all: "全部卸载", unload_all_tip: "卸载所有模型（对话、语音、听写）并释放内存和显存", unload_all_done: "所有模型已卸载：内存已释放。", unload_all_error: "卸载失败：{msg}", silence_off: "关闭", side_meter_tip: "麦克风音量", side_thresh: "静音阈值", side_thresh_tip: "低于此值的声音算作静音（分贝）", tts_zonos_t: "自然声音 - ZONOS3-Mini", tts_zonos_d: "自然声音，内置 27 种声音并支持声音克隆。需要 NVIDIA 显卡（8 GB 以上显存）。", tts_zonos_meta: "检测到 NVIDIA 显卡：{vram} GB 显存。", tts_zonos_no_gpu: "需要 NVIDIA 显卡：此电脑不可用。",
+    stop_all: "全部停止", stop_all_tip: "停止所有正在进行的任务：加载、回答、朗读、听写、生成", unload_all: "全部卸载", unload_all_tip: "卸载所有模型（对话、语音、听写）并释放内存和显存", unload_all_done: "所有模型已卸载：内存已释放。", unload_all_error: "卸载失败：{msg}", silence_off: "关闭", side_meter_tip: "麦克风音量", side_thresh: "静音阈值", side_thresh_tip: "低于此值的声音算作静音（分贝）", 
     ttsst_tab: "TTS Studio", ttsst_title: "TTS Studio",
-    ttsst_sub: "语音工作室：ZONOS3-Mini、MagpieTTS 和 Pocket TTS，独立于聊天。",
+    ttsst_sub: "语音工作室：Pocket TTS，独立于聊天。",
     ttsst_engine: "引擎",
     ttsst_setup: "安装", ttsst_state_ready: "已安装", ttsst_state_missing: "未安装",
     ttsst_install_rt: "安装引擎", ttsst_download_model: "下载模型",
     ttsst_progress_runtime: "正在安装引擎：{detail}", ttsst_progress_model: "正在下载… {pct}%（{file}）",
-    ttsst_hint_missing: "请先安装引擎并下载模型，才能使用此声音。",
-    ttsst_hint_ready: "引擎已就绪。模型会在首次生成时加载。",
-    ttsst_hint_loading: "正在加载引擎…", ttsst_hint_magpie: "MagpieTTS 357M 首次使用时自动下载（约 1.3 GB，NVIDIA 显卡）。",
-    ttsst_hint_zonos: "ZONOS3-Mini Q8 在 NVIDIA 显卡上运行（约 2.1 GB）。可选择内置声音，或用参考音频克隆声音。",
     ttsst_hint_pocket: "Pocket TTS 可在处理器或显卡上运行（6 个语言包约 1.6 GB）。必须提供参考音频进行声音克隆。",
     ttsst_text: "文字转语音", ttsst_text_ph: "输入要朗读的文字…",
     ttsst_mic_tip: "听写：录下你的声音并转写", ttsst_no_text: "请先输入文字。",
@@ -3315,11 +3094,10 @@ moss_ref_pick: "选择音频文件",
     ttsst_ref_pick: "选择音频文件", ttsst_ref_hint_req: "必需：3 到 30 秒清晰的语音。Pocket TTS 会克隆该声音。",
     ttsst_ref_hint_opt: "可选：选择一段短音频，克隆该声音而不是使用内置声音。",
     ttsst_ref_ok: "已保存参考声音：{name}",
-    ttsst_opts: "采样（ZONOS3-Mini）", ttsst_speed: "语速", ttsst_loud: "响度（LUFS）", ttsst_loud_default: "默认",
     ttsst_temp: "温度", ttsst_seed: "随机种子", ttsst_seed_ph: "随机", ttsst_rate: "采样率", ttsst_rate_default: "默认（模型）",
     ttsst_go: "生成", ttsst_speaking: "正在生成…", ttsst_done_toast: "音频已生成（{s} 秒）",
     ttsst_error: "TTS Studio：{msg}", ttsst_export: "保存",
-    voice_sub: "耳朵：Parakeet。大脑：聊天模型。声音：Magpie。麦克风保持开启。",
+    voice_sub: "耳朵：Parakeet。大脑：聊天模型。声音：Pocket TTS。麦克风保持开启。",
     voice_ears: "耳朵 · 听写", voice_brain: "大脑 · 聊天模型", voice_voice: "声音",
     voice_ready: "就绪", voice_missing: "缺少", voice_not_loaded: "未加载", voice_loading: "加载中…",
     voice_start: "开始对话", voice_stop: "停止对话",
@@ -3339,30 +3117,23 @@ moss_ref_pick: "选择音频文件",
     voice_engine: "声音 · 引擎", voice_stop_speech: "停止朗读",
     voice_auto: "自动", voice_mic_off_tip: "麦克风已关闭 — 点击开启", voice_mic_on_tip: "麦克风已开启 — 点击关闭",
     voice_auto_tip: "勾选：系统自行聆听并发送消息。取消勾选：手动，由麦克风按钮开始每次录音。",
+    voice_web: "网页搜索", voice_web_tip: "勾选：在语音对话中，助手回答前会先搜索网页。",
     voice_stop_gen: "停止生成", voice_resume_gen: "继续",
     voice_back: "← 返回聊天", voice_mode_tip: "语音对话模式：用麦克风与助手交谈并聆听回答",
     voice_read_stopped: "已停止朗读，回答继续生成。", voice_gen_stopped: "已停止文本生成。",
-    tts_engine_pocket_s: "Pocket TTS（克隆）", tts_engine_zonos3_s: "ZONOS3-Mini（克隆）",
-    tts_engine_pocket: "克隆 - Pocket TTS（CPU 或显卡，声音克隆）",
-    tts_engine_zonos3: "克隆 - ZONOS3-Mini（显卡，声音克隆）",
+    tts_engine_pocket_s: "Pocket TTS（克隆）", 
     tts_pocket_info: "Pocket TTS（约 1.6 GB）有显卡时在显卡上运行，否则在处理器上运行。文件保存在 models\\tts\\pocket。参考声音在“声音”标签页选择。",
-    tts_zonos_info: "ZONOS3-Mini（约 2.1 GB）在 NVIDIA 显卡上运行，可读 43 种语言，包括法语。文件保存在 models\\tts\\zonos3。声音和克隆：在“TTS Studio”标签页。",
     tts_ttsllama_status_on: "已安装，可以使用。",
     tts_ttsllama_status_off: "尚未下载（约 {mb} MB）。",
     tts_ttsllama_dl: "下载模型（{mb} MB）",
     tts_ttsllama_missing: "语音引擎未安装：请打开“TTS Studio”标签页安装。",
     voice_pocket_label: "Pocket TTS（声音克隆）：引擎 + 模型（约 1.1 GB）",
-    voice_zonos_label: "ZONOS3-Mini（声音克隆）：引擎 + 模型（约 2.1 GB）",
     voice_pocket_ref_label: "参考声音（克隆必需）",
-    voice_zonos_ref_label: "参考声音（克隆，可选）",
     voice_pocket_hint: "速度快：在显卡上每句约一秒。",
-    voice_zonos_hint: "可读 43 种语言，包括法语。请在上方选择声音，或选择参考音频来克隆声音。",
     voice_ttsllama_missing: "尚未安装：请先安装上面的引擎并下载模型。",
     voice_cloned: "克隆声音（参考音频）",
     voice_ref_none: "没有参考音频",
     voice_pocket_ref_hint: "选择 3 到 30 秒清晰的语音。Pocket TTS 会克隆该声音。必需。",
-    voice_zonos_ref_hint: "可选：选择一段简短音频来克隆该声音，代替上方选择的声音。",
-    stt_diar: "MOSS-Transcribe-Diarize 0.9B（50+ 种语言，显卡）",
   },
 };
 let LANG = (() => {
@@ -3409,14 +3180,14 @@ const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
   models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
-    engine:"pocket", magpie:null, magpieVoice:"auto", dlKind:"pocket", sheetMode:"choose", voiceTimer:null},
+    pocket:null, pocketRef:"", pocketRefName:"", sheetMode:"choose"},
   update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
   updateJob: null,
   tab: "chat", voiceShown: false, voiceMem: {facts: [], summary: ""}, backups: [], backupDir: "",
-  ttsst: {engine: "pocket", busy: false, timer: null, ctrl: null, url: null, loading: false, lang: {}, voice: {}},
-  voice: {on: false, mic: false, auto: true, phase: "idle", stream: null, ctx: null, analyser: null, samples: null,
+  ttsst: {busy: false, timer: null, ctrl: null, url: null, lang: {}},
+  voice: {on: false, mic: false, auto: true, web: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null,
           proc: null, pcm: null, pcmLen: 0, pcmRate: 0, rec: false, afterMs: 0, bargeParked: false,
           speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null, turn: null,
           audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0, statusTimer: 0, noise: null,
@@ -4397,7 +4168,6 @@ function sttLabels(){
   return {
     "parakeet-tdt-0.6b-v3-int8": t("stt_parakeet"),
     "canary-qwen-2.5b": t("stt_canary"),
-    "moss-transcribe-diarize": t("stt_diar"),
   };
 }
 function runtimeHtml(rt){
@@ -4488,19 +4258,6 @@ async function openSettings(){
     el("setSilence").value = values.stt_silence;
     el("setAutosend").checked = !!values.stt_autosend;
     el("setTtsOn").checked = !!values.tts_enabled;
-    el("setTtsEngine").value = normTtsEngine(values.tts_engine);
-    state.tts.engine = el("setTtsEngine").value;
-    const ttsVoice = el("setTtsVoice");
-    ttsVoice.innerHTML = '<option value="auto">' + esc(t("tts_voice_auto")) + "</option>" +
-      (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>").join("");
-    ttsVoice.value = values.tts_voice || "auto";
-    const magpieVoice = el("setMagpieVoice");
-    const mgNames = {aria: "Aria", jason: "Jason", john: "John", leo: "Leo", sofia: "Sofia"};
-    magpieVoice.innerHTML = '<option value="auto">' + esc(t("tts_magpie_auto")) + "</option>" +
-      ((data.choices && data.choices.magpie_voice) || []).filter((id) => id !== "auto")
-        .map((id) => '<option value="' + esc(id) + '">' + esc(mgNames[id] || id) + "</option>").join("");
-    magpieVoice.value = values.magpie_voice || "auto";
-    el("setTtsSpeed").value = values.tts_speed || 1;
     paintTtsSettings();
     loadTts();
     loadLan();
@@ -4564,10 +4321,6 @@ async function saveSettings(){
     stt_silence: Number(el("setSilence").value),
     stt_autosend: el("setAutosend").checked,
     tts_enabled: el("setTtsOn").checked,
-    tts_engine: el("setTtsEngine").value,
-    tts_voice: el("setTtsVoice").value,
-    magpie_voice: el("setMagpieVoice").value,
-    tts_speed: Number(el("setTtsSpeed").value || 1),
     system_prompt: el("setSysPrompt").value.trim(),
     system_prompt_mode: state.spMode === "replace" ? "replace" : "add",
     allow_run: el("setAllowRun").checked,
@@ -4700,7 +4453,7 @@ function switchTab(tab){
   if (tab !== "ttsst" && prev === "ttsst") leaveTtsst();
   syncVoiceMode();
 }
-/* -------- conversation vocale : Parakeet (ecoute) -> Bonsai (cerveau) -> Magpie (voix) -------- */
+/* -------- conversation vocale : Parakeet (ecoute) -> Bonsai (cerveau) -> Pocket TTS (voix) -------- */
 const VOICE_GAP_MS = 2000;      // 2 s de silence = fin du tour (phrase hesitante)
 const VOICE_GAP_FAST_MS = 1300; // phrase nette sans longue pause = fin du tour plus vite
 const VOICE_PAUSE_MS = 400;     // une silence plus long pendant la phrase = hesitation
@@ -4708,10 +4461,14 @@ const VOICE_TICK_MS = 50;       // periode de voiceTick
 const VOICE_MAX_MS = 30000;     // securite : 30 s max par prise de parole
 const VOICE_BARGE_MS = 500;     // parole continue pendant la reponse = interruption
 const VOICE_BARGE_ECHO_GAIN = 1.6; // seuil plus haut quand le haut-parleur parle (echo)
+const VOICE_BARGE_THINK_GAIN = 2.5; // seuil plus haut pendant la reflexion : la voix n'a pas encore commence
+const VOICE_BARGE_THINK_MS = 900;   // son continu plus long pendant la reflexion = vraie interruption
+const VOICE_FLAT_MS = 1500;     // prise de parole au son stable (bruit) : on l'arrete sans l'envoyer
+const VOICE_FLAT_RATIO = 1.8;   // variation minimale du niveau pour croire a une voix
 const VOICE_HUSH_MIN_MS = 250;  // apres une coupure, parole reelle minimale pour valider
 const VOICE_PREROLL = 0.7;      // secondes d'audio gardees avant la detection de parole
-// Zonos3 invente des mots sur une phrase tres courte : on ne lit jamais un morceau
-// plus court seul, on le colle a la phrase suivante.
+// Un moteur de voix peut inventer des mots sur une phrase tres courte : on ne lit
+// jamais un morceau plus court seul, on le colle a la phrase suivante.
 const VOICE_MIN_CHUNK = 26;
 const VOICE_COOLDOWN_MS = 350;  // laisse le haut-parleur se taire avant de reecouter
 const VOICE_THRESH = {low: 0.05, medium: 0.028, high: 0.012};
@@ -4735,6 +4492,16 @@ function voiceListenThreshold(){
 // meme quand le haut-parleur parle fort (le texte transcrit valide ensuite la coupure).
 function voiceBargeThreshold(){
   return Math.max(0.011, voiceThreshold() * 0.75, (state.voice.noise || 0) * VOICE_NOISE_BARGE);
+}
+// Seuil de coupure : plus haut pendant la reflexion, car rien n'est encore lu.
+function voiceBargeLevel(){
+  const v = state.voice;
+  if (v.phase === "thinking") return voiceBargeThreshold() * VOICE_BARGE_THINK_GAIN;
+  return voiceBargeThreshold() * (v.audio ? VOICE_BARGE_ECHO_GAIN : 1);
+}
+// Duree de son continue exigee pour couper : plus longue pendant la reflexion.
+function voiceBargeDelay(){
+  return state.voice.phase === "thinking" ? VOICE_BARGE_THINK_MS : VOICE_BARGE_MS;
 }
 // Duree de silence qui termine le tour : plus courte si la phrase a ete nette.
 function voiceGapMs(){
@@ -4779,6 +4546,8 @@ function voiceButtons(){
     micBtn.classList.toggle("rec", !!v.on && !!v.mic);
     micBtn.title = t(v.on ? "voice_mic_on_tip" : "voice_mic_off_tip");
     micBtn.setAttribute("aria-pressed", v.on ? "true" : "false");
+    const label = el("voiceMicText");
+    if (label) label.textContent = t(v.on ? "voice_mic_on_tip" : "voice_mic_off_tip");
   }
   const halt = el("voiceHalt");
   if (halt) halt.disabled = !(turn && !turn.muted && !turn.stopped && (v.phase === "speaking" || v.phase === "thinking"));
@@ -5071,11 +4840,11 @@ function paintVoiceTab(){
   const vv = state.voice;
   if (!vv.autoInit){
     try { vv.auto = localStorage.getItem("debridai_voice_auto") !== "0"; } catch (e) {}
+    try { vv.web = localStorage.getItem("debridai_voice_web") === "1"; } catch (e) {}
     vv.autoInit = true;
   }
   const stt = state.stt || {};
   const llm = state.llm || {};
-  const magpie = state.tts.magpie || {};
   const sttOk = !!stt.installed && stt.available !== false;
   el("voiceStt").textContent = t(sttOk ? "voice_ready" : "voice_missing");
   el("voiceStt").style.color = sttOk ? "#cfe6da" : "#ffb4b4";
@@ -5084,73 +4853,39 @@ function paintVoiceTab(){
     : llm.state === "loading" ? t("voice_loading") : t("voice_not_loaded");
   el("voiceBrain").style.color = brain ? "#cfe6da" : llm.state === "loading" ? "#e8d9a8" : "#ffb4b4";
   const pocket = (state.tts || {}).pocket || {};
-  const zonos = (state.tts || {}).zonos3 || {};
-  // Le moteur de lecture de la conversation suit le moteur des reglages au demarrage (Pocket TTS par defaut).
-  const selEng = el("voiceTtsEngine");
-  if (selEng && !state.voice.engInit){
-    const want = state.tts.engine === "magpie" || state.tts.engine === "pocket" ? state.tts.engine : "zonos3";
-    if (Array.from(selEng.options).some((o) => o.value === want)) selEng.value = want;
-    state.voice.engInit = true;
-  }
-  const engine = voiceEngine();
-  const ttsOk = engine === "pocket" ? !!pocket.installed
-    : engine === "zonos3" ? !!zonos.installed : !!magpie.installed;
-  el("voiceTts").textContent = t(ttsOk ? "voice_ready" : "voice_missing");
-  el("voiceTts").style.color = ttsOk ? "#cfe6da" : "#ffb4b4";
-  // Choix des modeles : cerveau (chat), oreilles (dictee), voix (Magpie).
+  el("voiceTts").textContent = t(pocket.installed ? "voice_ready" : "voice_missing");
+  el("voiceTts").style.color = pocket.installed ? "#cfe6da" : "#ffb4b4";
+  // Choix des modeles : cerveau (chat) et oreilles (dictee).
   fillVocabSelect(el("voiceModel"), (state.models || []).map((m) => [m.name, m.label + " · " + m.size_h]), state.model);
   const sttChoices = [["parakeet-tdt-0.6b-v3-int8", "Parakeet TDT 0.6B v3 (CPU)"]];
   const canary = (stt.models || {})["canary-qwen-2.5b"] || {};
   if (canary.installed) sttChoices.push(["canary-qwen-2.5b", "Canary-Qwen-2.5B (English, GPU)"]);
-  const diar = (stt.models || {})["moss-transcribe-diarize"] || {};
-  if (diar.installed) sttChoices.push(["moss-transcribe-diarize", "MOSS-Transcribe-Diarize 0.9B (GPU)"]);
   fillVocabSelect(el("voiceSttModel"), sttChoices, stt.model);
-  el("voicePocketBox").hidden = engine !== "pocket";
-  el("voiceZonosBox").hidden = engine !== "zonos3";
-  if (engine === "pocket" || engine === "zonos3"){
-    const st = engine === "pocket" ? pocket : zonos;
-    const pre = engine === "pocket" ? "voicePocket" : "voiceZonos";
-    const key = engine === "pocket" ? "pocket" : "zonos";
-    if (engine === "pocket"){
-      fillVocabSelect(el("voiceVoice"), [["auto", t("voice_cloned")]], "auto");
-    } else {
-      const voices = [["auto", t("tts_magpie_auto")]].concat((st.voices || []).map((v) => [v, String(v).replace(/_/g, " ")]));
-      fillVocabSelect(el("voiceVoice"), voices, state.voice.zonosVoice || state.tts.zonosVoice || "auto");
-    }
-    const prog = st.progress || {};
-    el(pre + "State").textContent = t(st.installed ? "voice_ready" : "voice_missing");
-    el(pre + "State").style.color = st.installed ? "#cfe6da" : "#ffb4b4";
-    const pct = prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
-    el(pre + "Bar").style.width = st.installed ? "100%" : (prog.scope === "model" && prog.running ? pct + "%" : "0%");
-    const busy = !!prog.running;
-    el(pre + "Inst").disabled = !!st.runtime || busy;
-    el(pre + "Dl").disabled = !!st.model || busy;
-    el(pre + "Hint").textContent = busy
-      ? (prog.stage === "runtime" ? t("moss_progress_runtime", {detail: prog.detail || "..."}) : t("tts_downloading", {pct}))
-      : (!st.installed ? t("voice_ttsllama_missing") : t(engine === "pocket" ? "voice_pocket_hint" : "voice_zonos_hint"));
-    el(pre + "RefName").textContent = state.tts[key + "RefName"] || "";
-    el(pre + "RefClear").hidden = !state.tts[key + "Ref"];
-    el(pre + "RefPick").disabled = busy;
-  } else {
-    const voices = [["auto", t("tts_magpie_auto")]].concat((magpie.voices || []).map((v) => [String(v).toLowerCase(), String(v)]));
-    fillVocabSelect(el("voiceVoice"), voices, state.tts.magpieVoice || "auto");
-  }
+  const prog = pocket.progress || {};
+  el("voicePocketState").textContent = t(pocket.installed ? "voice_ready" : "voice_missing");
+  el("voicePocketState").style.color = pocket.installed ? "#cfe6da" : "#ffb4b4";
+  const pct = prog.total_bytes ? Math.min(100, Math.round((prog.done_bytes || 0) * 100 / prog.total_bytes)) : 0;
+  el("voicePocketBar").style.width = pocket.installed ? "100%" : (prog.scope === "model" && prog.running ? pct + "%" : "0%");
+  const busy = !!prog.running;
+  el("voicePocketInst").disabled = !!pocket.runtime || busy;
+  el("voicePocketDl").disabled = !!pocket.model || busy;
+  el("voicePocketHint").textContent = busy
+    ? (prog.stage === "runtime" ? t("moss_progress_runtime", {detail: prog.detail || "..."}) : t("tts_downloading", {pct}))
+    : (!pocket.installed ? t("voice_ttsllama_missing") : t("voice_pocket_hint"));
+  el("voicePocketRefName").textContent = state.tts.pocketRefName || "";
+  el("voicePocketRefClear").hidden = !state.tts.pocketRef;
+  el("voicePocketRefPick").disabled = busy;
   const autoBox = el("voiceAuto");
   if (autoBox) autoBox.checked = !!state.voice.auto;
+  const webBox = el("voiceWeb");
+  if (webBox) webBox.checked = !!state.voice.web;
   voiceButtons();
 }
-function voiceEngine(){ const s = el("voiceTtsEngine"); const v = s ? s.value : "zonos3"; return v === "pocket" || v === "zonos3" ? v : "zonos3"; }
-// A l'entree dans l'onglet Voix : charge le modele de chat et Magpie s'ils ne le sont pas.
+// A l'entree dans l'onglet Voix : charge le modele de chat s'il ne l'est pas.
 function voiceAutoLoad(){
   const llm = state.llm || {};
   const ready = llm.ready || llm.state === "ready";
   if (!ready && llm.state !== "loading" && llm.state !== "error" && state.model) switchModel(state.model);
-  if (voiceEngine() !== "magpie") return; // Pocket TTS et ZONOS3 se chargent au premier usage.
-  const magpie = state.tts.magpie || {};
-  if (magpie.installed && !magpie.loaded && !magpie.loading){
-    api("/api/tts/magpie/load", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({force: true})}).catch(() => {});
-  }
 }
 async function voiceStart(){
   const v = state.voice;
@@ -5173,7 +4908,7 @@ async function voiceStart(){
       // La conversation reste : seul le bouton Effacer la nettoie.
       // Precharge le moteur de voix pour que la premiere phrase sorte sans attente.
       fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text: "Bonjour.", lang: LANG, voice: voicePick(), engine: voiceEngine()})})
+        body: JSON.stringify({text: "Bonjour.", lang: LANG})})
         .then((res) => { if (res.ok) return res.blob(); }).catch(() => {});
     }
     v.gen++;
@@ -5303,7 +5038,7 @@ function voiceMicStop(){
   else voiceButtons();
   paintVoiceTab();
 }
-// Coupe la voix en cours (Magpie) et la generation du chat.
+// Coupe la voix en cours (Pocket TTS) et la generation du chat.
 function voiceCancelAnswer(){
   const v = state.voice;
   let stopped = false;
@@ -5362,6 +5097,13 @@ function voiceTick(){
       v.speechMs += VOICE_TICK_MS;
       v.afterMs += VOICE_TICK_MS;
       v.lastSound = now;
+      if (rms > v.recMax) v.recMax = rms;
+      if (rms < v.recMin) v.recMin = rms;
+      // Son stable (ventilateur, souffle) : ce n'est pas une voix, on arrete la prise.
+      if (now - v.recAt >= VOICE_FLAT_MS && v.recMax < v.recMin * VOICE_FLAT_RATIO){
+        voiceEndRec(0, true);
+        return;
+      }
     } else {
       v.silentMs += VOICE_TICK_MS;
     }
@@ -5369,11 +5111,11 @@ function voiceTick(){
     if (now - v.lastSound >= gap || now - v.recAt >= VOICE_MAX_MS) voiceEndRec(gap);
   } else if (v.phase === "thinking" || v.phase === "speaking"){
     // L'utilisateur reprend la parole : la reponse est coupee. Le seuil monte
-    // quand le haut-parleur parle, pour ne pas couper sur l'echo de la voix.
-    const bargeRms = voiceBargeThreshold() * (v.audio ? VOICE_BARGE_ECHO_GAIN : 1);
+    // quand le haut-parleur parle (echo) et pendant la reflexion (rien n'est lu).
+    const bargeRms = voiceBargeLevel();
     if (v.mic && rms > bargeRms){
       if (!v.bargeAt) v.bargeAt = now;
-      if (now - v.bargeAt >= VOICE_BARGE_MS) voiceBargeIn();
+      if (now - v.bargeAt >= voiceBargeDelay()) voiceBargeIn();
     } else {
       v.bargeAt = 0;
       voiceFloorTrack(rms);
@@ -5389,7 +5131,7 @@ function voiceBargeIn(){
   v.lastSound = performance.now();
   // Echo possible seulement si la voix de l'assistant etait en train de parler.
   v.bargeParked = v.phase === "speaking";
-  voiceClientLog("coupure detectee (seuil " + Math.round(20 * Math.log10(voiceBargeThreshold() * (v.audio ? VOICE_BARGE_ECHO_GAIN : 1)))
+  voiceClientLog("coupure detectee (seuil " + Math.round(20 * Math.log10(voiceBargeLevel()))
     + " dB, bruit " + Math.round(20 * Math.log10(Math.max(v.noise || 0, 1e-6))) + " dB)");
   voiceBeginRec();
 }
@@ -5454,13 +5196,15 @@ function voiceBeginRec(){
   v.speechMs = 0;
   v.silentMs = 0;
   v.afterMs = 0;
+  v.recMax = 0;
+  v.recMin = 1;
   voicePhase("recording");
 }
-function voiceEndRec(gap){
+function voiceEndRec(gap, noiseOnly){
   const v = state.voice;
   if (!v.rec) return;
   v.rec = false;
-  const echoOnly = v.bargeParked && v.afterMs < VOICE_HUSH_MIN_MS;
+  const echoOnly = !!noiseOnly || (v.bargeParked && v.afterMs < VOICE_HUSH_MIN_MS);
   v.bargeParked = false;
   v.lastMetrics = {silence: Math.round(gap || 0), audio: Math.round(performance.now() - v.recAt), stt: 0,
     speech: Math.round(v.speechMs || 0)};
@@ -5469,7 +5213,7 @@ function voiceEndRec(gap){
   v.pcm = [];
   v.pcmLen = 0;
   if (!blob || !blob.size){
-    // Coupure par l'echo du haut-parleur (ou audio vide) : rien de dit, la reponse reprend.
+    // Coupure par l'echo du haut-parleur, bruit stable (ou audio vide) : rien de dit, la reponse reprend.
     voiceAfterEmpty();
     return;
   }
@@ -5558,7 +5302,7 @@ function voiceSpeaker(gen, onFirstPlay){
       v.ttsCtrl = ctrl;
       try {
         const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({text, lang: LANG, voice: voicePick(), engine: voiceEngine()}), signal: ctrl.signal});
+          body: JSON.stringify({text, lang: LANG}), signal: ctrl.signal});
         if (!res.ok){
           let msg = String(res.status);
           try { const d = await res.json(); msg = d.error || msg; } catch (e) {}
@@ -5762,13 +5506,13 @@ async function voiceChatStream(turn, gen, payload){
     if (v.turn === turn) v.turn = null;
     v.lastSound = performance.now();
     voiceAfterAnswer();
-    setTimeout(loadVoiceMemory, 4000);
+    voiceMemoryLater();
     voiceButtons();
     return;
   }
   if (!turn.speakBuf.trim() && !turn.spokenAny) turn.speakBuf = answer;
   voiceFlush(turn);
-  setTimeout(loadVoiceMemory, 4000);
+  voiceMemoryLater();
   voiceButtons();
 }
 async function voiceAsk(text, gen, metrics){
@@ -5801,7 +5545,7 @@ async function voiceAsk(text, gen, metrics){
       if (v.turn !== turn || !turn.ctrl) turn.ctrl = new AbortController();
       v.ctrl = turn.ctrl;
     }
-    await voiceChatStream(turn, gen, {chat_id: v.chatId, text, mode: "chat", web: false, voice: true});
+    await voiceChatStream(turn, gen, {chat_id: v.chatId, text, mode: "chat", web: !!v.web, voice: true});
   } catch (err){
     if (v.gen !== gen || !v.on) return;
     if (err && err.name === "AbortError") return;
@@ -5815,6 +5559,10 @@ async function voiceAsk(text, gen, metrics){
   }
 }
 /* ------------------------- memoire de la discussion vocale ----------------- */
+// La memoire se met a jour en tache de fond apres la reponse : on recharge plusieurs fois.
+function voiceMemoryLater(){
+  [4000, 10000, 20000, 35000].forEach((ms) => setTimeout(loadVoiceMemory, ms));
+}
 async function loadVoiceMemory(){
   try {
     const data = await api("/api/voice/memory", {cache: "no-store"});
@@ -5865,99 +5613,51 @@ function leaveVoice(){
   voiceStop();
 }
 /* ------------------------------ TTS Studio ------------------------------- */
-const TTSST_LANGS = {
-  zonos3: ["en", "fr", "es", "de", "it", "pt", "ja", "zh"],
-  magpie: ["en", "fr", "es", "de", "it", "vi", "hi", "ar", "ko", "pt"],
-  pocket: ["en", "fr", "es", "de", "it", "pt"]
-};
+const TTSST_LANGS = ["en", "fr", "es", "de", "it", "pt"];
 const TTSST_LANG_NAMES = {en: "English", fr: "Français", es: "Español", de: "Deutsch", it: "Italiano",
-  pt: "Português", ja: "日本語", zh: "中文", vi: "Tiếng Việt", hi: "हिन्दी", ar: "العربية", ko: "한국어"};
-const TTSST_MAGPIE_VOICES = {aria: "Aria", jason: "Jason", john: "John", leo: "Leo", sofia: "Sofia"};
+  pt: "Português"};
 function ttsstState(){
-  const eng = state.ttsst.engine;
-  const all = state.tts || {};
-  return {pocket: all.pocket || {}, zonos3: all.zonos3 || {}, magpie: all.magpie || {}}[eng] || {};
+  return (state.tts || {}).pocket || {};
 }
 function ttsstFill(){
-  const eng = state.ttsst.engine;
-  const langs = TTSST_LANGS[eng] || TTSST_LANGS.zonos3;
+  const langs = TTSST_LANGS;
   const langSel = el("ttsstLang");
-  const lsig = eng + "|" + LANG + "|" + langs.join(",");
-  if (langSel.dataset.sig !== lsig){
+  const sig = LANG + "|" + langs.join(",");
+  if (langSel.dataset.sig !== sig){
     langSel.innerHTML = langs.map((c) => '<option value="' + c + '">' + esc(TTSST_LANG_NAMES[c] || c) + "</option>").join("");
-    langSel.dataset.sig = lsig;
-    langSel.value = state.ttsst.lang[eng] || (langs.includes(LANG) ? LANG : "en");
+    langSel.dataset.sig = sig;
+    langSel.value = state.ttsst.lang.pocket || (langs.includes(LANG) ? LANG : "en");
   }
-  const voiceSel = el("ttsstVoice");
-  let vopts, vcur;
-  if (eng === "zonos3"){
-    vopts = ['<option value="auto">' + esc(t("ttsst_voice_auto")) + "</option>"].concat(
-      (((state.tts || {}).zonos3 || {}).voices || []).map((v) => '<option value="' + esc(v) + '">' + esc(String(v).replace(/_/g, " ")) + "</option>"));
-    vcur = state.ttsst.voice.zonos3 || "auto";
-  } else if (eng === "magpie"){
-    vopts = ['<option value="auto">' + esc(t("ttsst_voice_auto")) + "</option>"].concat(
-      Object.keys(TTSST_MAGPIE_VOICES).map((id) => '<option value="' + id + '">' + TTSST_MAGPIE_VOICES[id] + "</option>"));
-    vcur = state.ttsst.voice.magpie || "auto";
-  } else {
-    vopts = ['<option value="auto">' + esc(t("ttsst_voice_cloned")) + "</option>"];
-    vcur = "auto";
-  }
-  const vsig = eng + "|" + LANG + "|" + vopts.join("");
-  if (voiceSel.dataset.sig !== vsig){ voiceSel.innerHTML = vopts.join(""); voiceSel.dataset.sig = vsig; }
-  voiceSel.value = vcur;
-  el("ttsstEngine").value = eng;
-  el("ttsstVoiceRow").hidden = eng === "pocket";
-  el("ttsstRateRow").hidden = eng !== "magpie";
-  el("ttsstZonosBox").hidden = eng !== "zonos3";
-  el("ttsstRefBox").hidden = eng === "magpie";
-  const req = eng === "pocket";
-  el("ttsstRefLabel").textContent = t(req ? "ttsst_ref_req" : "ttsst_ref_opt");
-  el("ttsstRefHint").textContent = t(req ? "ttsst_ref_hint_req" : "ttsst_ref_hint_opt");
-  const key = eng === "pocket" ? "pocket" : "zonos";
-  el("ttsstRefName").textContent = ((state.tts || {})[key + "RefName"]) || "";
-  el("ttsstRefClear").hidden = !((state.tts || {})[key + "Ref"]);
+  el("ttsstRefName").textContent = (state.tts || {}).pocketRefName || "";
+  el("ttsstRefClear").hidden = !(state.tts || {}).pocketRef;
+  el("ttsstRefHint").textContent = t("ttsst_ref_hint_req");
 }
 function paintTtsStudio(){
   if (!el("ttsStudio")) return;
-  const eng = state.ttsst.engine;
   const st = ttsstState();
   ttsstFill();
-  el("ttsstEngineHint").textContent = t(eng === "zonos3" ? "ttsst_hint_zonos" : eng === "magpie" ? "ttsst_hint_magpie" : "ttsst_hint_pocket");
+  el("ttsstEngineHint").textContent = t("ttsst_hint_pocket");
   const setup = el("ttsstSetup");
   const pill = el("ttsstPill"), pillTxt = el("ttsstPillText");
-  let ready = false, loaded = false, loading = false;
   const p = st.progress || {};
   const pct = p.total_bytes ? Math.min(100, Math.round((p.done_bytes || 0) * 100 / p.total_bytes)) : 0;
-  if (eng === "magpie"){
-    setup.hidden = true;
-    loaded = !!st.loaded; loading = !!st.loading || !!state.ttsst.loading;
-    ready = true;
-  } else {
-    setup.hidden = false;
-    const running = !!p.running;
-    ready = !!st.installed; loaded = !!st.loaded; loading = !!st.loading || running;
-    el("ttsstState").textContent = t(ready ? "ttsst_state_ready" : "ttsst_state_missing");
-    el("ttsstState").style.color = ready ? "#cfe6da" : "#e8d9a8";
-    el("ttsstBar").style.width = ready ? "100%" : (running ? pct + "%" : "0%");
-    el("ttsstInst").disabled = !!st.runtime || running;
-    el("ttsstDl").disabled = !!st.model || running;
-    el("ttsstLoadRow").hidden = true;
-    let ptext = "";
-    if (running) ptext = p.stage === "runtime" ? t("ttsst_progress_runtime", {detail: p.detail || "…"})
-      : t("ttsst_progress_model", {pct: pct, file: p.file || ""});
-    else if (p.stage === "error" && p.error) ptext = t("ttsst_error", {msg: p.error});
-    else if (st.error && !ready) ptext = t("ttsst_error", {msg: st.error});
-    el("ttsstProgressText").textContent = ptext;
-  }
-  if (eng === "magpie"){
-    el("ttsstLoadRow").hidden = false;
-    el("ttsstLoad").disabled = loaded || loading;
-    el("ttsstUnload").disabled = (!loaded && !loading) || state.ttsst.busy;
-  }
+  const running = !!p.running;
+  const ready = !!st.installed, loaded = !!st.loaded, loading = !!st.loading || running;
+  setup.hidden = false;
+  el("ttsstState").textContent = t(ready ? "ttsst_state_ready" : "ttsst_state_missing");
+  el("ttsstState").style.color = ready ? "#cfe6da" : "#e8d9a8";
+  el("ttsstBar").style.width = ready ? "100%" : (running ? pct + "%" : "0%");
+  el("ttsstInst").disabled = !!st.runtime || running;
+  el("ttsstDl").disabled = !!st.model || running;
+  let ptext = "";
+  if (running) ptext = p.stage === "runtime" ? t("ttsst_progress_runtime", {detail: p.detail || "…"})
+    : t("ttsst_progress_model", {pct: pct, file: p.file || ""});
+  else if (p.stage === "error" && p.error) ptext = t("ttsst_error", {msg: p.error});
+  else if (st.error && !ready) ptext = t("ttsst_error", {msg: st.error});
+  el("ttsstProgressText").textContent = ptext;
   pill.className = "pill " + (loaded ? "ready" : (loading || state.ttsst.busy) ? "loading" : "");
-  pillTxt.textContent = loaded ? t("ttsst_state_ready") : loading ? t("voice_loading")
-    : (eng === "magpie" ? t("voice_unloaded") : t("ttsst_state_missing"));
-  el("ttsstGo").disabled = state.ttsst.busy || loading || (eng !== "magpie" && !ready);
+  pillTxt.textContent = loaded ? t("ttsst_state_ready") : loading ? t("voice_loading") : t("ttsst_state_missing");
+  el("ttsstGo").disabled = state.ttsst.busy || loading || !ready;
   el("ttsstRefPick").disabled = state.ttsst.busy || loading;
   el("ttsstGoHint").textContent = state.ttsst.busy ? t("ttsst_speaking") : "";
 }
@@ -5968,8 +5668,8 @@ function pollTtsst(){
     await loadTts();
     paintTtsStudio();
     const st = ttsstState();
-    const busy = !!((st.progress || {}).running) || (state.ttsst.engine === "magpie" && (!!st.loading || !!state.ttsst.loading));
-    if (busy || state.ttsst.busy) pollTtsst();
+    const busy = !!((st.progress || {}).running) || state.ttsst.busy;
+    if (busy) pollTtsst();
   }, 1200);
 }
 async function enterTtsst(){
@@ -5992,54 +5692,25 @@ function ttsstPost(path, body){
 }
 el("modeTts").onclick = () => switchTab("ttsst");
 el("ttsstMic").onclick = () => toggleDictation(el("ttsstMic"), "ttsstText", {status: "ttsstDictHint"});
-el("ttsstEngine").onchange = async () => {
-  state.ttsst.engine = ["magpie", "pocket", "zonos3"].includes(el("ttsstEngine").value) ? el("ttsstEngine").value : "zonos3";
-  paintTtsStudio();
-  await loadTts();
-  paintTtsStudio();
-  pollTtsst();
-};
-el("ttsstLang").onchange = () => { state.ttsst.lang[state.ttsst.engine] = el("ttsstLang").value || "en"; };
-el("ttsstVoice").onchange = () => { state.ttsst.voice[state.ttsst.engine] = el("ttsstVoice").value || "auto"; };
+el("ttsstLang").onchange = () => { state.ttsst.lang.pocket = el("ttsstLang").value || "en"; };
 el("ttsstInst").onclick = async () => {
   try {
-    const data = await ttsstPost("/api/tts/" + state.ttsst.engine + "/install");
+    const data = await ttsstPost("/api/tts/pocket/install");
     if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); return; }
     await loadTts(); paintTtsStudio(); pollTtsst();
   } catch (err) { toast(t("ttsst_error", {msg: err.message}), true); }
 };
 el("ttsstDl").onclick = async () => {
   try {
-    const data = await ttsstPost("/api/tts/" + state.ttsst.engine + "/download");
+    const data = await ttsstPost("/api/tts/pocket/download");
     if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); return; }
     await loadTts(); paintTtsStudio(); pollTtsst();
-  } catch (err) { toast(t("ttsst_error", {msg: err.message}), true); }
-};
-el("ttsstLoad").onclick = async () => {
-  state.ttsst.loading = true;
-  paintTtsStudio();
-  pollTtsst();
-  try {
-    const data = await ttsstPost("/api/tts/magpie/load", {force: true});
-    state.ttsst.loading = false;
-    if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); paintTtsStudio(); return; }
-    await loadTts(); paintTtsStudio(); pollTtsst();
-  } catch (err) { state.ttsst.loading = false; toast(t("ttsst_error", {msg: err.message}), true); paintTtsStudio(); }
-};
-el("ttsstUnload").onclick = async () => {
-  ttsStopSpeak();
-  try {
-    const data = await ttsstPost("/api/tts/magpie/unload");
-    if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); return; }
-    await loadTts(); paintTtsStudio();
   } catch (err) { toast(t("ttsst_error", {msg: err.message}), true); }
 };
 el("ttsstRefPick").onclick = () => el("ttsstRefFile").click();
 el("ttsstRefClear").onclick = async () => {
-  const key = state.ttsst.engine === "pocket" ? "pocket" : "zonos";
-  const patch = {}; patch[key + "_ref"] = ""; patch[key + "_ref_name"] = "";
-  try { await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)}); } catch (e) {}
-  state.tts[key + "Ref"] = ""; state.tts[key + "RefName"] = "";
+  try { await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({pocket_ref: "", pocket_ref_name: ""})}); } catch (e) {}
+  state.tts.pocketRef = ""; state.tts.pocketRefName = "";
   await loadTts(); paintTtsStudio();
 };
 el("ttsstRefFile").onchange = async (event) => {
@@ -6047,14 +5718,12 @@ el("ttsstRefFile").onchange = async (event) => {
   event.target.value = "";
   if (!f) return;
   if (f.size > 25 * 1024 * 1024) { toast(t("moss_ref_too_big"), true); return; }
-  const key = state.ttsst.engine === "pocket" ? "pocket" : "zonos";
   try {
     const data = await uploadRefFile(f, refTrimOn());
     if (data.error){ toast(t("ttsst_error", {msg: data.error}), true); return; }
     const name = data.name || f.name;
-    const patch = {}; patch[key + "_ref"] = data.ref; patch[key + "_ref_name"] = name;
-    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(patch)});
-    state.tts[key + "Ref"] = data.ref; state.tts[key + "RefName"] = name;
+    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({pocket_ref: data.ref, pocket_ref_name: name})});
+    state.tts.pocketRef = data.ref; state.tts.pocketRefName = name;
     paintTtsStudio();
     toast(refSuccessText(data, "ttsst_ref_ok"));
   } catch (err) { toast(t("moss_ref_error"), true); }
@@ -6063,24 +5732,9 @@ el("ttsstGo").onclick = async () => {
   const text = (el("ttsstText").value || "").trim();
   if (!text){ toast(t("ttsst_no_text"), true); return; }
   if (state.ttsst.busy) return;
-  const eng = state.ttsst.engine;
   const lang = el("ttsstLang").value || "en";
-  const payload = {text, lang, engine: eng};
-  const voice = el("ttsstVoice").value;
-  if (eng !== "pocket" && voice && voice !== "auto") payload.voice = voice;
-  if (eng === "pocket" || eng === "zonos3"){
-    const key = eng === "pocket" ? "pocket" : "zonos";
-    if ((state.tts || {})[key + "Ref"]) payload.ref = state.tts[key + "Ref"];
-  }
-  if (eng === "zonos3"){
-    const speed = Number(el("ttsstSpeed").value);
-    if (isFinite(speed) && speed > 0 && Math.abs(speed - 1) > 0.001) payload.speed = speed;
-    if (el("ttsstLoud").value) payload.loudness = Number(el("ttsstLoud").value);
-    const temp = Number(el("ttsstTemp").value);
-    if (isFinite(temp) && temp > 0) payload.temperature = temp;
-    if (el("ttsstSeed").value !== "") payload.seed = Math.max(0, Math.round(Number(el("ttsstSeed").value)));
-  }
-  if (eng === "magpie" && el("ttsstRate").value) payload.sample_rate = Number(el("ttsstRate").value);
+  const payload = {text, lang};
+  if ((state.tts || {}).pocketRef) payload.ref = state.tts.pocketRef;
   state.ttsst.busy = true;
   paintTtsStudio();
   const ctrl = new AbortController();
@@ -6101,7 +5755,7 @@ el("ttsstGo").onclick = async () => {
     player.src = url;
     el("ttsstDownload").href = url;
     const ext = (blob.type || "").includes("mpeg") ? ".mp3" : (blob.type || "").includes("ogg") ? ".ogg" : ".wav";
-    el("ttsstDownload").download = "debridai-" + eng + "-" + Date.now() + ext;
+    el("ttsstDownload").download = "debridai-pocket-" + Date.now() + ext;
     el("ttsstPlayerWrap").hidden = false;
     try { player.play(); } catch (e) {}
     const dur = await new Promise((resolve) => {
@@ -6315,6 +5969,12 @@ el("voiceAuto").onchange = () => {
   }
   paintVoiceTab();
 };
+el("voiceWeb").onchange = () => {
+  const v = state.voice;
+  v.web = !!el("voiceWeb").checked;
+  try { localStorage.setItem("debridai_voice_web", v.web ? "1" : "0"); } catch (e) {}
+  paintVoiceTab();
+};
 el("voiceModel").onchange = (event) => { if (event.target.value) { switchModel(event.target.value); setTimeout(paintVoiceTab, 1200); } };
 el("voiceSttModel").onchange = async (event) => {
   const value = event.target.value;
@@ -6326,39 +5986,25 @@ el("voiceSttModel").onchange = async (event) => {
     paintVoiceTab();
   } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
 };
-el("voiceTtsEngine").onchange = () => {
-  paintVoiceTab();
-  const eng = voiceEngine();
-  // Un seul moteur de voix en memoire : libere la carte graphique.
-  for (const other of ["magpie", "pocket", "zonos3"]){
-    if (other !== eng) api("/api/tts/unload", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({engine: other})}).catch(() => {});
-  }
-  if (eng === "magpie") voiceAutoLoad(); else loadTts().then(paintVoiceTab);
-};
 function pollTtsllama(){
   clearTimeout(state.voice.ttsTimer);
   state.voice.ttsTimer = setTimeout(async () => {
-    const eng = voiceEngine();
-    if (!voiceActive() || (eng !== "pocket" && eng !== "zonos3")) return;
+    if (!voiceActive()) return;
     await loadTts();
     paintVoiceTab();
-    const st = (state.tts[eng] || {});
+    const st = ((state.tts || {}).pocket || {});
     if ((st.progress || {}).running) pollTtsllama();
   }, 1200);
 }
-async function ttsllamaAction(engine, kind){
+async function ttsllamaAction(kind){
   try {
-    const data = await api("/api/tts/" + engine + "/" + kind, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    const data = await api("/api/tts/pocket/" + kind, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
     if (data.error){ toast(t("voice_error", {msg: data.error}), true); return; }
     await loadTts(); paintVoiceTab(); pollTtsllama();
   } catch (err) { toast(t("voice_error", {msg: err.message}), true); }
 }
-["pocket", "zonos3"].forEach((engine) => {
-  const cap = engine === "pocket" ? "Pocket" : "Zonos";
-  el("voice" + cap + "Inst").onclick = () => ttsllamaAction(engine, "install");
-  el("voice" + cap + "Dl").onclick = () => ttsllamaAction(engine, "download");
-});
+el("voicePocketInst").onclick = () => ttsllamaAction("install");
+el("voicePocketDl").onclick = () => ttsllamaAction("download");
 function repaintTtsAll(){ paintVoice(); paintVoiceTab(); paintTtsSettings(); }
 const REF_TRIM_KEY = "debridai_ref_trim";
 function refTrimOn(){
@@ -6421,32 +6067,9 @@ function wireTtsRef(prefix, key){
   };
 }
 wireTtsRef("voicePocket", "pocket");
-wireTtsRef("voiceZonos", "zonos");
 wireTtsRef("sideVoicePocket", "pocket");
-wireTtsRef("sideVoiceZonos", "zonos");
 wireTtsRef("ttsPocket", "pocket");
-wireTtsRef("ttsZonos", "zonos");
 initRefTrim();
-el("voiceVoice").onchange = async (event) => {
-  const value = event.target.value || "auto";
-  if (voiceEngine() === "pocket") return;
-  if (voiceEngine() === "zonos3"){
-    state.voice.zonosVoice = value; state.tts.zonosVoice = value;
-    try {
-      await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({zonos_voice: value})});
-    } catch (e) {}
-    return;
-  }
-  state.tts.magpieVoice = value;
-  try {
-    const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({magpie_voice: value})});
-    if (data.error) { toast(t("save_settings_error", {msg: data.error}), true); return; }
-    loadTts();
-  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); }
-};
-function voicePick(){ const v = el("voiceVoice").value; return v && v !== "auto" ? v : ""; }
 el("voiceMemFacts").addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-id]");
   if (btn) voiceMemoryAction({action: "delete", id: btn.dataset.id});
@@ -7107,7 +6730,7 @@ el("welcomeSheet").addEventListener("mousedown", (event) => {
 });
 /* ------------------------- profil conseille (VRAM/RAM) ------------------- */
 const PROFILE_KEYS = ["ctx", "ngl", "stt_model", "max_steps", "max_sources", "page_chars", "run_timeout"];
-const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB", "canary-qwen-2.5b": "4.4 GB", "moss-transcribe-diarize": "1.8 GB"};
+const WHISPER_SIZE = {"parakeet-tdt-0.6b-v3-int8": "670 MB", "canary-qwen-2.5b": "4.4 GB"};
 async function loadProfile(refresh){
   try {
     const data = await api("/api/profile" + (refresh ? "?refresh=1" : ""), {cache: "no-store"});
@@ -7294,129 +6917,15 @@ function paintTtsButtons(){
   const stop = el("ttsStop");
   if (stop) stop.disabled = !state.tts.audio;
 }
-function magpieVoiceNames(){ return {aria: "Aria", jason: "Jason", john: "John", leo: "Leo", sofia: "Sofia"}; }
-function normTtsEngine(value){ return ["magpie", "pocket", "zonos3"].includes(value) ? value : "kokoro"; }
 function paintVoice(){
   const card = el("voiceCard");
   if (!card) return;
-  const engine = normTtsEngine(state.tts.engine);
-  const isM = engine === "magpie";
-  const isP = engine === "pocket";
-  const isZ = engine === "zonos3";
-  const mg = state.tts.magpie || {};
   const pk = state.tts.pocket || {};
-  const zn = state.tts.zonos3 || {};
-  el("voiceEngine").value = engine;
-  const pick = el("voicePick");
-  let cur;
-  let opts;
-  if (isM){
-    const names = magpieVoiceNames();
-    cur = state.tts.magpieVoice || "auto";
-    opts = ['<option value="auto">' + esc(t("tts_magpie_auto")) + "</option>"].concat(
-      Object.keys(names).map((id) => '<option value="' + esc(id) + '">' + esc(names[id]) + "</option>"));
-  } else if (isP){
-    cur = "auto";
-    opts = ['<option value="auto">' + esc(t("voice_cloned")) + "</option>"];
-  } else if (isZ){
-    cur = state.tts.zonosVoice || "auto";
-    opts = ['<option value="auto">' + esc(t("tts_magpie_auto")) + "</option>"].concat(
-      (zn.voices || []).map((v) => '<option value="' + esc(v) + '">' + esc(String(v).replace(/_/g, " ")) + "</option>"));
-  } else {
-    cur = state.tts.voice || "auto";
-    opts = ['<option value="auto">' + esc(t("tts_voice_auto")) + "</option>"].concat(
-      (state.tts.voices || []).map((v) => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>"));
-  }
-  const sig = (isM ? "m|" : isP ? "p|" : isZ ? "z|" : "k|") + LANG + "|" + opts.join("");
-  if (pick.dataset.sig !== sig){ pick.innerHTML = opts.join(""); pick.dataset.sig = sig; }
-  pick.value = cur;
   const info = el("voiceInfo");
-  const sbP = el("sideVoicePocketRefBox"), sbZ = el("sideVoiceZonosRefBox");
-  if (sbP) sbP.hidden = !isP;
-  if (sbZ) sbZ.hidden = !isZ;
-  if (isP || isZ){
-    const key = isP ? "pocket" : "zonos";
-    const pre = isP ? "sideVoicePocket" : "sideVoiceZonos";
-    el(pre + "RefName").textContent = state.tts[key + "RefName"] || t("voice_ref_none");
-    el(pre + "RefClear").hidden = !state.tts[key + "Ref"];
-  }
-  if (isP || isZ){
-    const st = isP ? pk : zn;
-    const ready = !!st.installed, loaded = !!st.loaded, loading = !!st.loading || !!((st.progress || {}).running);
-    el("voiceBtns").hidden = true;
-    if (!ready){ info.textContent = t("tts_ttsllama_missing"); info.style.color = "var(--warn)"; }
-    else { info.textContent = loading ? t("voice_loading") : t("voice_ready"); info.style.color = "var(--dim)"; }
-  } else if (isM){
-    const ready = !!mg.installed, loaded = !!mg.loaded, loading = !!mg.loading;
-    el("voiceBtns").hidden = false;
-    if (!ready){ info.textContent = t("tts_magpie_auto_install"); info.style.color = "var(--dim)"; }
-    else {
-      info.textContent = loading ? t("voice_loading") : loaded ? t("voice_loaded") : t("voice_unloaded");
-      info.style.color = loaded ? "#cfe6da" : "var(--dim)";
-    }
-    el("voiceLoad").disabled = loading || loaded;
-    el("voiceUnload").disabled = loading || !loaded;
-  } else {
-    el("voiceBtns").hidden = true;
-    const installed = !!state.tts.installed;
-    info.textContent = !installed ? t("voice_not_installed")
-      : (state.tts.kokoroLoaded ? t("voice_loaded") : t("tts_kokoro_ready"));
-    info.style.color = installed ? "var(--dim)" : "var(--warn)";
-  }
-}
-async function voiceSave(patch){
-  try {
-    const data = await api("/api/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(patch)});
-    if (data.error){ toast(data.error, true); await loadTts(); return; }
-    if (patch.tts_engine) state.tts.engine = normTtsEngine(data.values.tts_engine);
-    if (patch.tts_voice) state.tts.voice = data.values.tts_voice || "auto";
-    if (patch.magpie_voice) state.tts.magpieVoice = data.values.magpie_voice || "auto";
-    if (patch.zonos_voice) state.tts.zonosVoice = data.values.zonos_voice || "auto";
-    paintVoice();
-    await loadTts();
-    if (!el("settings").hidden){
-      el("setTtsEngine").value = state.tts.engine;
-      el("setTtsVoice").value = state.tts.voice || "auto";
-      el("setMagpieVoice").value = state.tts.magpieVoice || "auto";
-      paintTtsSettings();
-    }
-  } catch (err) { toast(t("save_settings_error", {msg: err.message}), true); await loadTts(); }
-}
-function pollVoice(n){
-  const tries = n || 0;
-  clearTimeout(state.tts.voiceTimer);
-  state.tts.voiceTimer = setTimeout(async () => {
-    state.tts.voiceTimer = null;
-    await loadTts();
-    const st = state.tts.magpie || {};
-    if (st.loading || (!st.loaded && tries < 240)){ pollVoice(tries + 1); return; }
-    if (st.loaded) toast(t("voice_loaded_note"));
-    else toast(t("voice_load_error"), true);
-  }, 1000);
-}
-async function voiceLoad(){
-  el("voiceLoad").disabled = true;
-  const isM = state.tts.engine === "magpie";
-  try {
-    const data = await api("/api/tts/magpie/load",
-      {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
-    if (data.error){ toast(data.error, true); await loadTts(); return; }
-    state.tts.magpie = Object.assign({}, state.tts.magpie || {}, {loading: true});
-    paintVoice();
-    if (!data.already) pollVoice();
-  } catch (err) { toast(t("voice_error", {msg: err.message}), true); await loadTts(); }
-}
-async function voiceUnload(){
-  el("voiceUnload").disabled = true;
-  ttsStopSpeak();
-  const isM = state.tts.engine === "magpie";
-  try {
-    const data = await api("/api/tts/magpie/unload",
-      {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
-    if (data.error){ toast(data.error, true); await loadTts(); return; }
-    await loadTts();
-    toast(t(data.already ? "voice_unloaded" : "voice_unloaded_note"));
-  } catch (err) { toast(t("voice_error", {msg: err.message}), true); await loadTts(); }
+  el("sideVoicePocketRefName").textContent = state.tts.pocketRefName || t("voice_ref_none");
+  el("sideVoicePocketRefClear").hidden = !state.tts.pocketRef;
+  if (!pk.installed){ info.textContent = t("tts_ttsllama_missing"); info.style.color = "var(--warn)"; }
+  else { info.textContent = pk.loading ? t("voice_loading") : t("voice_ready"); info.style.color = "var(--dim)"; }
 }
 function reportTtsError(msg){
   try {
@@ -7464,13 +6973,12 @@ async function ttsPlay(text, opts){
   ttsStopSpeak();
   const chunks = ttsSplitText(text);
   if (!chunks.length) return;
-  const voice = opts.voice || "";
   const queue = {stop: false, urls: []};
   state.tts.queue = queue;
   const fail = (msg) => toast(t("tts_test_err", {msg}), true);
   const blobFor = async (i) => {
     const res = await fetch("/api/tts/speak", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text: chunks[i], lang: LANG, voice})});
+      body: JSON.stringify({text: chunks[i], lang: LANG})});
     if (!res.ok){
       let msg = String(res.status);
       try { const data = await res.json(); msg = data.error || msg; } catch (e) {}
@@ -7565,26 +7073,11 @@ async function loadTts(){
 }
 function applyTts(data){
   state.tts.on = !!data.enabled;
-  state.tts.installed = !!data.installed;
-  state.tts.voices = data.voices || [];
-  state.tts.fit = data.fit || null;
-  state.tts.size = data.size_mb || 354;
-  state.tts.engine = normTtsEngine(data.engine);
-  state.tts.voice = data.voice || "auto";
   state.tts.pocket = data.pocket || state.tts.pocket || null;
-  state.tts.zonos3 = data.zonos3 || state.tts.zonos3 || null;
   state.tts.pocketRef = data.pocket_ref || ""; state.tts.pocketRefName = data.pocket_ref_name || "";
-  state.tts.zonosRef = data.zonos_ref || ""; state.tts.zonosRefName = data.zonos_ref_name || "";
-  state.tts.zonosVoice = data.zonos_voice || "auto";
-  state.tts.magpieVoice = data.magpie_voice || "auto";
-  state.tts.magpie = data.magpie || state.tts.magpie || null;
-  state.tts.kokoroLoaded = !!data.loaded;
-  const kp = data.progress || {};
-  if (kp.running){ state.tts.progress = kp; if (!state.tts.timer) pollTts(); }
+  state.tts.fit = data.fit || null;
   const pkp = ((data.pocket || {}).progress) || {};
-  const znp = ((data.zonos3 || {}).progress) || {};
-  if ((pkp.running || znp.running) && !state.tts.timer){
-    state.tts.dlKind = pkp.running ? "pocket" : "zonos3";
+  if (pkp.running && !state.tts.timer){
     state.tts.toasted = false;
     pollTts();
   }
@@ -7596,10 +7089,7 @@ function applyTts(data){
   if (!el("ttsSheet").hidden) paintTtsSheet();
 }
 function ttsVoiceReady(){
-  if (state.tts.engine === "magpie") return true;
-  if (state.tts.engine === "pocket") return !!((state.tts.pocket || {}).installed);
-  if (state.tts.engine === "zonos3") return !!((state.tts.zonos3 || {}).installed);
-  return !!state.tts.installed;
+  return !!((state.tts.pocket || {}).installed);
 }
 function ttsPct(p){
   return p && p.total_bytes ? Math.min(100, Math.round((p.done_bytes || 0) * 100 / p.total_bytes)) : 0;
@@ -7611,115 +7101,48 @@ function ttsProgressText(p, kind){
 function paintTtsSettings(){
   const status = el("ttsSetStatus");
   if (!status) return;
-  const mb = state.tts.size || 354;
-  const isM = state.tts.engine === "magpie";
-  const isP = state.tts.engine === "pocket";
-  const isZ = state.tts.engine === "zonos3";
-  const mbox = el("ttsMagpieBox");
-  if (mbox) mbox.hidden = !isM;
-  const mrow = el("ttsMagpieVoiceRow");
-  if (mrow) mrow.hidden = !isM;
-  const pbox = el("ttsPocketBox");
-  if (pbox) pbox.hidden = !isP;
-  const zbox = el("ttsZonosBox");
-  if (zbox) zbox.hidden = !isZ;
-  if (isP || isZ){
-    const st = state.tts[isP ? "pocket" : "zonos3"] || {};
-    const p = st.progress || {};
-    const running = !!p.running;
-    const smb = st.mb || 0;
-    el("setTtsVoice").disabled = true;
-    status.textContent = running
-      ? (p.stage === "runtime" ? t("moss_progress_runtime", {detail: p.detail || "..."}) : t("tts_downloading", {pct: ttsPct(p)}))
-      : t(st.installed ? "tts_ttsllama_status_on" : "tts_ttsllama_status_off", {mb: smb});
-    el("ttsSetBarWrap").hidden = !running || p.stage === "runtime" || p.scope === "runtime";
-    el("ttsSetBar").style.width = ttsPct(p) + "%";
-    el("ttsSetDl").hidden = !!st.installed;
-    el("ttsSetDl").disabled = running;
-    el("ttsSetDl").textContent = t("tts_ttsllama_dl", {mb: smb});
-    el("ttsSetTest").disabled = !st.installed;
-    const key = isP ? "pocket" : "zonos";
-    const pre = isP ? "ttsPocket" : "ttsZonos";
-    el(pre + "RefName").textContent = state.tts[key + "RefName"] || t("voice_ref_none");
-    el(pre + "RefClear").hidden = !state.tts[key + "Ref"];
-    return;
-  }
-  if (isM){
-    const mg = state.tts.magpie || {};
-    el("setTtsVoice").disabled = true;
-    status.textContent = mg.loaded ? t("tts_magpie_status_on") : t("tts_magpie_status_off");
-    el("ttsSetBarWrap").hidden = true;
-    el("ttsSetDl").hidden = true;
-    el("ttsSetTest").disabled = false;
-    return;
-  }
-  el("setTtsVoice").disabled = false;
-  const p = state.tts.progress || {};
-  const pct = ttsPct(p);
-  const kr = !!p.running;
-  status.textContent = kr ? t("tts_downloading", {pct})
-    : t(state.tts.installed ? "tts_status_on" : "tts_status_off", {mb});
-  el("ttsSetBarWrap").hidden = !kr;
-  el("ttsSetBar").style.width = pct + "%";
-  el("ttsSetDl").hidden = state.tts.installed;
-  el("ttsSetDl").disabled = kr;
-  el("ttsSetDl").textContent = t("tts_download", {mb});
-  el("ttsSetTest").disabled = !state.tts.installed;
+  const st = state.tts.pocket || {};
+  const p = st.progress || {};
+  const running = !!p.running;
+  const smb = st.mb || 0;
+  status.textContent = running
+    ? (p.stage === "runtime" ? t("moss_progress_runtime", {detail: p.detail || "..."}) : t("tts_downloading", {pct: ttsPct(p)}))
+    : t(st.installed ? "tts_ttsllama_status_on" : "tts_ttsllama_status_off", {mb: smb});
+  el("ttsSetBarWrap").hidden = !running || p.stage === "runtime" || p.scope === "runtime";
+  el("ttsSetBar").style.width = ttsPct(p) + "%";
+  el("ttsSetDl").hidden = !!st.installed;
+  el("ttsSetDl").disabled = running;
+  el("ttsSetDl").textContent = t("tts_ttsllama_dl", {mb: smb});
+  el("ttsSetTest").disabled = !st.installed;
+  el("ttsPocketRefName").textContent = state.tts.pocketRefName || t("voice_ref_none");
+  el("ttsPocketRefClear").hidden = !state.tts.pocketRef;
 }
 function pollTts(){
   clearTimeout(state.tts.timer);
   state.tts.timer = setTimeout(async () => {
     state.tts.timer = null;
-    const kind = state.tts.dlKind;
-    if (kind === "pocket" || kind === "zonos3"){
-      await loadTts();
-      const p = ((state.tts[kind] || {}).progress) || {};
-      if (p.running){
-        paintTtsSettings();
-        if (!el("ttsSheet").hidden) paintTtsSheet();
-        pollTts();
-        return;
-      }
-      if (p.stage === "done" && !state.tts.toasted){ state.tts.toasted = true; toast(t("tts_download_done")); }
-      if (p.stage === "error") toast(t("tts_download_fail", {msg: p.error || ""}), true);
-      paintTtsSettings();
-      paintVoiceTab();
-      return;
-    }
-    let p = null;
-    try { p = await api("/api/tts/progress", {cache: "no-store"}); }
-    catch (err) { p = state.tts.progress; }
-    p = p || {};
-    state.tts.progress = p;
-    if (p.running) {
+    await loadTts();
+    const p = ((state.tts.pocket || {}).progress) || {};
+    if (p.running){
       paintTtsSettings();
       if (!el("ttsSheet").hidden) paintTtsSheet();
       pollTts();
       return;
     }
-    if (p.stage === "done"){
-      if (!state.tts.toasted){ state.tts.toasted = true; toast(t("tts_download_done")); }
-      await loadTts();
-    }
-    paintTtsSettings();
-    if (!el("ttsSheet").hidden) paintTtsSheet();
+    if (p.stage === "done" && !state.tts.toasted){ state.tts.toasted = true; toast(t("tts_download_done")); }
     if (p.stage === "error") toast(t("tts_download_fail", {msg: p.error || ""}), true);
+    paintTtsSettings();
+    paintVoiceTab();
   }, 700);
 }
 function paintTtsSheet(){
   if (el("ttsSheet").hidden) return;
-  const fit = state.tts.fit || {can: true, ram_gb: 0, cpus: 0, nvidia: false, vram_gb: 0};
-  const mb = state.tts.size || 354;
+  const fit = state.tts.fit || {can: true, ram_gb: 0, cpus: 0};
   const ram = fit.ram_gb ? Math.round(fit.ram_gb) : "?";
   el("ttsFit").textContent = fit.can ? t("tts_fit_ok", {ram, cpus: fit.cpus || "?"}) : t("tts_fit_disabled", {ram});
-  const vram = Number(fit.vram_gb || 0);
-  const zOk = !!fit.can && !!fit.nvidia && vram >= 6;
-  el("ttsZonos").disabled = !zOk;
-  el("ttsZonosMeta").textContent = zOk ? t("tts_zonos_meta", {vram: Math.round(vram)}) : t("tts_zonos_no_gpu");
-  el("ttsKokoro").disabled = !fit.can;
-  el("ttsKokoroMeta").textContent = t("tts_size", {mb});
-  el("ttsRecZonos").hidden = !zOk;
-  el("ttsRec").hidden = !(fit.can && !zOk);
+  el("ttsPocket").disabled = !fit.can;
+  el("ttsPocketMeta").textContent = t("tts_pocket_size");
+  el("ttsRec").hidden = !fit.can;
   el("ttsRecNo").hidden = fit.can;
   if (state.tts.sheetMode !== "download"){
     el("ttsChoose").hidden = false;
@@ -7727,13 +7150,13 @@ function paintTtsSheet(){
     el("ttsDlClose").hidden = true;
     return;
   }
-  const eng = state.tts.engine === "zonos3" ? "zonos3" : "kokoro";
-  const p = eng === "zonos3" ? (((state.tts.zonos3 || {}).progress) || {}) : (state.tts.progress || {});
-  const done = eng === "zonos3" ? !!((state.tts.zonos3 || {}).installed) : !!state.tts.installed;
+  const st = state.tts.pocket || {};
+  const p = st.progress || {};
+  const done = !!st.installed;
   el("ttsChoose").hidden = true;
   el("ttsDl").hidden = false;
   el("ttsDlClose").hidden = false;
-  el("ttsDlTitle").textContent = t(eng === "zonos3" ? "tts_zonos_t" : "tts_kokoro_t");
+  el("ttsDlTitle").textContent = t("tts_pocket_t");
   const pct = done ? 100 : ttsPct(p);
   el("ttsBar").style.width = pct + "%";
   el("ttsDlPct").textContent = done ? "" : pct + "%";
@@ -7749,50 +7172,28 @@ async function openTtsSheet(){
   paintTtsSheet();
 }
 async function startVoiceDownload(){
-  const kind = state.tts.dlKind === "pocket" ? "pocket" : state.tts.dlKind === "zonos3" ? "zonos3" : "kokoro";
-  if (kind === "pocket" || kind === "zonos3"){
-    try {
-      const data = await api("/api/tts/" + kind + "/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-      if (data.error && !data.status){ toast(t("tts_download_fail", {msg: data.error}), true); return false; }
-      await loadTts();
-      paintTtsSettings();
-      if (!el("ttsSheet").hidden) paintTtsSheet();
-      pollTts();
-      return true;
-    } catch (err) { toast(t("tts_download_fail", {msg: err.message}), true); return false; }
-  }
   try {
-    const data = await api("/api/tts/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-    if (data.error && !data.progress){ toast(t("tts_download_fail", {msg: data.error}), true); return false; }
-    state.tts.progress = data.progress || {};
+    const data = await api("/api/tts/pocket/download", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (data.error && !data.status){ toast(t("tts_download_fail", {msg: data.error}), true); return false; }
+    await loadTts();
     paintTtsSettings();
     if (!el("ttsSheet").hidden) paintTtsSheet();
     pollTts();
     return true;
   } catch (err) { toast(t("tts_download_fail", {msg: err.message}), true); return false; }
 }
-async function finishTtsChoice(enable, engine){
+async function finishTtsChoice(enable){
   markTtsChosen();
   if (!enable){ el("ttsSheet").hidden = true; return; }
-  engine = engine === "zonos3" ? "zonos3" : "kokoro";
-  state.tts.engine = engine;
-  state.tts.dlKind = engine;
   state.tts.sheetMode = "download";
   state.tts.toasted = false;
-  state.tts.progress = {};
   paintTtsSheet();
-  try {
-    // La voix reste desactivee par defaut : l'utilisateur l'active avec le bouton.
-    await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({tts_engine: engine})});
-  } catch (err) {}
   paintTtsButtons();
   await startVoiceDownload();
   paintTtsSheet();
 }
 el("ttsNo").onclick = () => finishTtsChoice(false);
-el("ttsZonos").onclick = () => { if (!el("ttsZonos").disabled) finishTtsChoice(true, "zonos3"); };
-el("ttsKokoro").onclick = () => { if (!el("ttsKokoro").disabled) finishTtsChoice(true, "kokoro"); };
+el("ttsPocket").onclick = () => { if (!el("ttsPocket").disabled) finishTtsChoice(true); };
 el("ttsDlClose").onclick = () => {
   el("ttsSheet").hidden = true;
   state.tts.sheetMode = "choose";
@@ -7800,31 +7201,6 @@ el("ttsDlClose").onclick = () => {
   onboardNext();
 };
 el("ttsStop").onclick = ttsStopSpeak;
-el("voiceLoad").onclick = voiceLoad;
-el("voiceUnload").onclick = voiceUnload;
-el("voiceEngine").addEventListener("change", async () => {
-  const engine = normTtsEngine(el("voiceEngine").value);
-  if (engine === state.tts.engine){ paintVoice(); return; }
-  ttsStopSpeak();
-  clearTimeout(state.tts.voiceTimer);
-  state.tts.voiceTimer = null;
-  state.tts.engine = engine;
-  paintVoice();
-  await voiceSave({tts_engine: engine});
-});
-el("voicePick").addEventListener("change", async () => {
-  const value = el("voicePick").value || "auto";
-  if (state.tts.engine === "magpie"){
-    state.tts.magpieVoice = value;
-    await voiceSave({magpie_voice: value});
-  } else if (state.tts.engine === "zonos3"){
-    state.tts.zonosVoice = value;
-    await voiceSave({zonos_voice: value});
-  } else if (state.tts.engine !== "pocket"){
-    state.tts.voice = value;
-    await voiceSave({tts_voice: value});
-  }
-});
 async function toggleTts(){
   const next = !state.tts.on;
   try {
@@ -7835,10 +7211,9 @@ async function toggleTts(){
     paintTtsButtons();
     if (!state.tts.on){ ttsStopSpeak(); }
     if (state.tts.on && !ttsVoiceReady()){
-      state.tts.dlKind = state.tts.engine === "pocket" ? "pocket" : state.tts.engine === "zonos3" ? "zonos3" : "kokoro";
-      toast(t((state.tts.engine === "pocket" || state.tts.engine === "zonos3") ? "tts_ttsllama_missing" : "tts_need_dl"));
+      toast(t("tts_ttsllama_missing"));
       state.tts.toasted = false;
-      if (state.tts.engine !== "magpie") await startVoiceDownload();
+      await startVoiceDownload();
     }
     if (!el("settings").hidden){
       el("setTtsOn").checked = state.tts.on;
@@ -7849,25 +7224,13 @@ async function toggleTts(){
 el("ttsToggle").onclick = toggleTts;
 el("voiceToggle").onclick = toggleTts;
 el("ttsSetDl").onclick = () => {
-  state.tts.dlKind = state.tts.engine === "pocket" ? "pocket" : state.tts.engine === "zonos3" ? "zonos3" : "kokoro";
   state.tts.toasted = false;
   startVoiceDownload();
 };
 el("ttsSetTest").onclick = () => {
   if (!ttsVoiceReady()){ toast(t("tts_not_ready"), true); return; }
-  let voice = "";
-  if (state.tts.engine === "magpie"){
-    const mv = el("setMagpieVoice").value;
-    if (mv && mv !== "auto") voice = mv;
-  } else if (el("setTtsVoice").value !== "auto"){
-    voice = el("setTtsVoice").value;
-  }
-  ttsPlay(t("tts_test_text"), {test: true, voice});
+  ttsPlay(t("tts_test_text"), {test: true});
 };
-el("setTtsEngine").addEventListener("change", () => {
-  state.tts.engine = normTtsEngine(el("setTtsEngine").value);
-  paintTtsSettings();
-});
 function paintLangSheet(){
   document.querySelectorAll("#langList .lang-opt").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.lang === LANG);
