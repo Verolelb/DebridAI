@@ -46,9 +46,9 @@ TTS Studio tab: Pocket TTS speech studio:
 - **Local dictation** included in the app (Parakeet TDT 0.6B v3, int8, CPU, 25 languages). Settings also offer Canary-Qwen-2.5B (English, GPU). Dictate with the 🎙 button; the `⏎ auto` button sends the message as soon as the dictation is ready.
 - **Spoken answers (optional)**: DebridAI reads its answers out loud with **Pocket TTS** (CPU or GPU, about 1.6 GB for 6 language packs; cloning from a reference audio). A mute button stops the reading, and a pronunciation list fixes tech words (React, useEffect, Next.js, kubectl, Postgres…). Markdown and code blocks are not read.
 - **Discussion tab (voice conversation)**: talk to the model with your microphone; the turn ends after silence, the model answers, and you hear it with the chosen voice engine. The answer is read once. You can interrupt while it writes or reads: your new words are recorded. If nothing is said for two seconds after an accidental cut, the answer resumes. The microphone threshold follows the background noise, and the sound analysis keeps only the speech band (250–3400 Hz) to ignore rumble and low noise. A clear phrase ends the turn after about 1.3 s of silence (2 s if you pause inside the phrase). You pick the ears (dictation model), the brain (chat model), the voice (Pocket TTS) and the microphone sensitivity. The level meter in the left panel shows your voice. The **Memory** panel on the right keeps durable facts about you (name, work, tastes, projects…) and a short summary of recent voice talks, so the model remembers them from one conversation to the next. It updates by itself after each exchange, and you can add, remove or clear facts. Say « retiens que… » or « oublie que… » (in French) to change it by voice. Everything stays in `studio\data\voice_memory.json`.
-- **TTS Studio tab (optional)**: a dedicated speech studio, separate from the chat, with **Pocket TTS** (CPU or GPU, about 1.6 GB for the 6 language packs: English, French, Spanish, German, Italian, Portuguese): voice cloning from a reference audio is required. Files go in `models\tts\pocket` and `models\tts\llama-tts`. PersonaPlex and Qwen3-TTS are no longer included.
+- **TTS Studio tab (optional)**: a dedicated speech studio, separate from the chat, with **Pocket TTS** (CPU or GPU, about 1.6 GB for the 6 language packs: English, French, Spanish, German, Italian, Portuguese): a default reference voice is included, and you can clone your own voice from a reference audio. Files go in `models\tts\pocket` and `models\tts\llama-tts`. PersonaPlex and Qwen3-TTS are no longer included.
 - **Phone access on Wi-Fi (optional)**: in Settings > Phone (Wi-Fi), turn on "Allow my phone". The page shows the address to open on the phone (for example `http://192.168.1.20:9950`) and a 6-digit access code to type once. The server accepts the phone only on the local network and only with that code.
-- **Guided first launch**: a welcome guide, a recommended profile for your PC, llama-server installation in one click, a language chooser (English, French, Spanish, Chinese) that applies right away, a "Download your first model" panel with two suggested uncensored models, and a "Read answers out loud?" choice. That choice proposes **Pocket TTS**, which runs on the CPU or the graphics card (it installs the engine and downloads the models).
+- **One-click first launch**: pick your language (English, French, Spanish, Chinese), then one guided screen detects your PC and shows three steps: **llama-server** for your graphics card, a **recommended uncensored model** that fits your memory, and (optional) the **voice**. Click **Install everything and chat**: DebridAI applies the recommended profile, installs llama-server, downloads the model and loads it. With the voice, it also adds **Pocket TTS** (a default reference voice is included) and Parakeet dictation. One progress bar shows the percentage, the speed and the time left; after a network cut, **Resume** continues where it stopped. **Without voice** skips the optional step, and **Choose myself** keeps the manual steps.
 - **Recommended profile for your PC**: DebridAI reads your GPU, VRAM, RAM and CPU and proposes settings that fit (context size, GPU layers, dictation model, agent steps, Web sources). One click applies them.
 - **One-click llama-server install**: DebridAI detects your graphics card and downloads the right llama.cpp build (CUDA, Vulkan or CPU) from GitHub.
 - **Hugging Face model downloader**: paste a repository address, pick a `.gguf` variant (and the `mmproj` file for vision), and DebridAI downloads it with a progress bar and a disk space check. Each download goes into its own subfolder of the models folder.
@@ -74,11 +74,9 @@ TTS Studio tab: Pocket TTS speech studio:
 2. Run it. The wizard installs DebridAI as `DebridAI.exe` in your user folder (`%LOCALAPPDATA%\Programs\DebridAI`), with no administrator rights. It creates the `models\` and `llama-prism\` folders, Start menu shortcuts and an optional desktop shortcut.
 3. Start **DebridAI** from the Start menu.
 4. On first launch, follow the guide:
-   - the **welcome guide** presents the main buttons;
-   - the **recommended profile** adapts the settings to your PC;
-   - if `llama-server.exe` is missing, click **Install now**;
-   - in the **Model** card, click **Download a model**, paste a Hugging Face repository address, pick a variant, then click **Load**;
-   - for spoken answers, pick **Pocket TTS** and choose a reference voice.
+   - choose your language;
+   - on the guided screen, click **Install everything and chat**: DebridAI installs llama-server, downloads and loads the recommended uncensored model, and adds the voice (Pocket TTS with a built-in reference voice, plus Parakeet dictation).
+   - If you prefer to choose yourself, click **Choose myself**: the welcome guide, the recommended profile, the manual llama-server install and the **Download a model** panel stay available.
 
 ### Option 2 — Portable executable
 
@@ -112,7 +110,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 | Engine | Where | Size | Notes |
 | --- | --- | --- | --- |
-| Pocket TTS | `models\tts\pocket` + `models\tts\llama-tts` | about 1.6 GB | Only voice engine. CPU or GPU. 6 language packs (en, fr, es, de, it, pt). Voice cloning from a reference audio |
+| Pocket TTS | `models\tts\pocket` + `models\tts\llama-tts` | about 1.6 GB | Only voice engine. CPU or GPU. 6 language packs (en, fr, es, de, it, pt). A default reference voice is included; you can clone your own voice from a reference audio |
 
 Dictation models (Settings and Discussion tab): Parakeet TDT 0.6B v3 (int8, CPU, default) and Canary-Qwen-2.5B (English, GPU).
 

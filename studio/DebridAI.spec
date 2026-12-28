@@ -16,6 +16,7 @@ APP_VERSION = re.search(r'^APP_VERSION = "([^"]+)"',
                         re.M).group(1)
 
 datas = [("ui.html", "."), ("assets/debridai.ico", "assets"),
+         ("assets/voice_sample.mp3", "assets"),
          ("canary_worker.py", "."),
          ("../models/README.md", "templates/models"),
          ("../llama-prism/README.md", "templates/llama-prism")]

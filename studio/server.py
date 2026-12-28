@@ -1588,6 +1588,40 @@ def profile_apply(apply=True):
             "reload_stt": before["stt_model"] != values["stt_model"], **payload}
 
 
+def guided_snapshot():
+    """Etat du PC pour le premier lancement guide (un seul bouton)."""
+    prof = profile_payload()
+    cat = llama_catalog()
+    gpu = detect_gpu()
+    tts = tts_status()
+    pocket = tts.get("pocket") or {}
+    stt = stt_status()
+    model = get_model()
+    return {
+        "hardware": prof.get("hardware") or {},
+        "tier": prof.get("tier") or "",
+        "profile_done": bool(prof.get("done")),
+        "llama": {"installed": bool(cat.get("installed")),
+                  "package": gpu.get("recommended") or "cpu",
+                  "packages": {p["key"]: {"label": p["label"],
+                                           "size": p["size"] + p.get("cudart_size", 0)}
+                               for p in cat.get("packages") or []},
+                  "progress": cat.get("progress") or {}},
+        "voice": {"installed": bool(pocket.get("installed")),
+                  "runtime": bool(pocket.get("runtime")),
+                  "model": bool(pocket.get("model")),
+                  "progress": pocket.get("progress") or {},
+                  "ref": tts.get("pocket_ref") or "",
+                  "ref_name": tts.get("pocket_ref_name") or ""},
+        "stt": {"installed": bool(stt.get("installed")),
+                "progress": stt.get("progress") or {},
+                "model": stt.get("model") or ""},
+        "has_model": bool(find_models()),
+        "model": (model or {}).get("name") or "",
+        "llm": llm_state(),
+    }
+
+
 def should_autoload():
     return not NO_AUTOLOAD and bool(current_settings().get("autoload", False))
 
@@ -3494,6 +3528,7 @@ def tts_clean_text(text, lang="en"):
 
 # Audios de reference pour le clonage de voix (Pocket TTS).
 VOICE_REFS_DIR = DATA / "voice_refs"
+VOICE_REF_MAX = 25 * 1024 * 1024
 
 
 def voice_refs_dir():
@@ -3616,6 +3651,48 @@ def voice_ref_resolve(rid):
         if path.suffix.lower() != ".json" and path.is_file():
             return path, name
     return None, name
+
+
+DEFAULT_VOICE_REF_NAME = "Voix DebridAI.mp3"
+_DEFAULT_VOICE_LOCK = threading.Lock()
+
+
+def default_voice_sample():
+    """Echantillon de voix livre avec l'application (studio/assets/voice_sample.mp3)."""
+    for path in (BUNDLE_DIR / "assets" / "voice_sample.mp3", APP_DIR / "assets" / "voice_sample.mp3"):
+        try:
+            if path.is_file() and path.stat().st_size > 1000:
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def ensure_default_voice_ref():
+    """Sans audio de reference, Pocket TTS ne peut pas lire : on installe la voix fournie
+    quand l'utilisateur n'en a pas choisi. Renvoie l'identifiant de la voix."""
+    global POCKET_REF, POCKET_REF_NAME
+    with _DEFAULT_VOICE_LOCK:
+        if POCKET_REF and voice_ref_resolve(POCKET_REF)[0]:
+            return POCKET_REF
+        sample = default_voice_sample()
+        if not sample:
+            return ""
+        try:
+            raw = base64.b64encode(sample.read_bytes()).decode("ascii")
+        except OSError:
+            return ""
+        res, error = voice_save_ref(DEFAULT_VOICE_REF_NAME, raw, False)
+        if error or not res:
+            return ""
+        POCKET_REF = res["ref"]
+        POCKET_REF_NAME = str(res.get("name") or DEFAULT_VOICE_REF_NAME)
+        try:
+            write_settings({"pocket_ref": POCKET_REF, "pocket_ref_name": POCKET_REF_NAME})
+        except Exception:
+            pass
+        log("voix : audio de reference par defaut installe (" + POCKET_REF + ")")
+        return POCKET_REF
 
 
 # --------------------------------------------------------------------------- #
@@ -4095,6 +4172,10 @@ def _ttsllama_install_worker():
 
 
 def _ttsllama_download_worker():
+    try:
+        ensure_default_voice_ref()
+    except Exception as exc:
+        log("voix : voix de reference par defaut impossible " + repr(exc))
     jobs = _ttsllama_models()
     folder = pocket_dir()
     done0 = 0
@@ -4270,6 +4351,26 @@ def stt_download_model():
             except OSError:
                 pass
         raise
+
+
+def start_stt_download():
+    """Telecharge le modele de dictee Parakeet (~670 Mo) sans attendre la premiere dictee."""
+    if stt_installed():
+        return {"ok": True, "installed": True, "progress": stt_snapshot()}
+    with _stt["lock"]:
+        busy = _stt["progress"].get("stage") == "download"
+        if not busy:
+            _stt["progress"].update({"stage": "download", "done_bytes": 0,
+                                     "total_bytes": sum(size for _, size in STT_FILES),
+                                     "error": ""})
+    if not busy:
+        def _job():
+            try:
+                stt_download_model()
+            except Exception as exc:
+                log("dictee : echec du telechargement " + repr(exc))
+        threading.Thread(target=_job, daemon=True, name="stt-download").start()
+    return {"ok": True, "installed": False, "progress": stt_snapshot()}
 
 
 def stt_unload():
@@ -5954,6 +6055,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(payload)
             return
 
+        if path == "/api/guided":
+            self.send_json(guided_snapshot())
+            return
         if path == "/api/models/suggested":
             self.send_json(suggested_models())
             return
@@ -6407,6 +6511,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": error}, 409 if "cours" in error else 400)
                 return
             self.send_json({"ok": True, "status": pocket_status()})
+            return
+        if path == "/api/stt/download":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            self.send_json(start_stt_download())
             return
         if path == "/api/backup":
             try:

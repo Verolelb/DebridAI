@@ -302,6 +302,37 @@
   .footnote{max-width:800px;margin:8px auto 0;text-align:center;font-size:10.5px;color:#4d5356}
   .footnote .donate{display:inline-block;margin-top:5px;padding:7px 14px;border-radius:10px;background:#72a4f2;color:#fff;font-weight:700;font-size:12px;text-decoration:none;border:0;cursor:pointer}
   .footnote .donate:hover{background:#5b93e8;color:#fff}
+  /* ------------------------ premier lancement guide ----------------------- */
+  #guidedSheet .sheet-box{width:min(720px,100%)}
+  .gd-head{display:flex;align-items:center;gap:12px}
+  .gd-logo{width:38px;height:38px;flex:0 0 38px;border-radius:11px;display:grid;place-items:center;font-size:18px;background:#132b22;border:1px solid #265b45}
+  .gd-prof{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;background:#0f1f19;border:1px solid #1f5c42;margin:11px 0 10px}
+  .gd-prof .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px #49d69baa;flex:0 0 8px}
+  .gd-prof b{font-size:12.5px;font-weight:600;color:#c9f4e1}
+  .gd-prof span{margin-left:auto;font-size:11px;color:#8fb9a7;text-align:right}
+  .gd-steps{display:flex;flex-direction:column}
+  .gd-step{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+  .gd-step:last-child{border-bottom:0}
+  .gd-ic{width:28px;height:28px;flex:0 0 28px;border-radius:9px;display:grid;place-items:center;font-size:13px;background:var(--panel2);border:1px solid var(--line2)}
+  .gd-step.done .gd-ic{background:#132b22;border-color:#265b45}
+  .gd-step.run .gd-ic{background:#182636;border-color:#2d4e75}
+  .gd-body{flex:1;min-width:0}
+  .gd-top{display:flex;align-items:baseline;gap:8px}
+  .gd-top b{font-size:12.5px;font-weight:500}
+  .gd-tag{margin-left:auto;font-size:10.5px;white-space:nowrap;color:var(--dim);font-family:var(--mono)}
+  .gd-step.run .gd-tag{color:#8ab9ea}
+  .gd-step.done .gd-tag{color:var(--accent)}
+  .gd-step.err .gd-tag{color:var(--err)}
+  .gd-step.off{opacity:.55}
+  .gd-body p{margin:1px 0 0;font-size:11px;color:var(--muted);line-height:1.45}
+  .gd-opt{font:10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:2px 5px;margin-left:6px;vertical-align:1px}
+  .gd-step .gd-track{display:none;margin:7px 0 0}
+  .gd-step.run .gd-track{display:block}
+  .gd-glob{margin:10px 0 2px;padding:10px 12px;border-radius:11px;background:var(--panel2);border:1px solid var(--line2)}
+  .gd-gtop{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:6px}
+  .gd-gtop b{color:#cfd4d5;font-weight:500}
+  .gd-gfoot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-top:6px}
+  .gd-note{display:block;padding:4px 0 8px;line-height:1.5}
   .toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50}
   .toast{
     background:#1a1d1e;border:1px solid var(--line2);border-left:3px solid var(--accent);
@@ -1425,6 +1456,45 @@
     </div>
   </div>
 </div>
+<div class="sheet" id="guidedSheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" data-i18n-aria="gd_title" aria-label="Welcome to DebridAI">
+    <div class="sheet-h">
+      <div class="gd-head"><div class="gd-logo">✦</div>
+        <div><b data-i18n="gd_title">Welcome to DebridAI</b><span data-i18n="gd_sub">I looked at your PC: everything is ready to install. You have nothing to set.</span></div></div>
+      <button class="sheet-x" id="gdClose" data-i18n-title="close" title="Close">×</button>
+    </div>
+    <div class="sheet-b">
+      <div class="prof-hw" id="gdHw"></div>
+      <div class="gd-prof"><span class="dot"></span><b id="gdProfName"></b><span id="gdProfWhy"></span></div>
+      <div class="gd-steps">
+        <div class="gd-step" id="gdStepLlama"><div class="gd-ic">⚙</div><div class="gd-body">
+          <div class="gd-top"><b id="gdLlamaTitle"></b><span class="gd-tag" id="gdLlamaTag"></span></div>
+          <p data-i18n="gd_llama_d">The engine that runs the models. Chosen for your graphics card.</p>
+          <div class="ll-bar gd-track"><i id="gdLlamaFill"></i></div></div></div>
+        <div class="gd-step" id="gdStepModel"><div class="gd-ic">🧠</div><div class="gd-body">
+          <div class="gd-top"><b id="gdModelTitle"></b><span class="gd-tag" id="gdModelTag"></span></div>
+          <p id="gdModelDesc"></p>
+          <div class="ll-bar gd-track"><i id="gdModelFill"></i></div></div></div>
+        <div class="gd-step" id="gdStepVoice"><div class="gd-ic">🔊</div><div class="gd-body">
+          <div class="gd-top"><b><span data-i18n="gd_voice_t">Voice: Pocket TTS + Parakeet dictation</span><span class="gd-opt" data-i18n="gd_opt">optional</span></b><span class="gd-tag" id="gdVoiceTag"></span></div>
+          <p data-i18n="gd_voice_d">Reads answers out loud with the built-in voice · dictation in 25 languages</p>
+          <div class="ll-bar gd-track"><i id="gdVoiceFill"></i></div></div></div>
+      </div>
+      <div class="gd-glob" id="gdGlob" hidden>
+        <div class="gd-gtop"><b id="gdGlobLabel"></b><span id="gdGlobPct"></span></div>
+        <div class="ll-bar" style="margin:0"><i id="gdGlobFill"></i></div>
+        <div class="gd-gfoot"><span id="gdGlobDetail"></span><span id="gdGlobLeft"></span></div>
+      </div>
+      <div class="ll-err" id="gdErr" hidden></div>
+      <div class="hint gd-note" data-i18n="gd_note">One time only: next launches go straight to the chat. Everything can be changed later in ⚙ Settings.</div>
+    </div>
+    <div class="sheet-f">
+      <button class="mini pri" id="gdGo" data-i18n="gd_go">⬇ Install everything and chat</button>
+      <button class="mini" id="gdManual" data-i18n="gd_manual">Choose myself</button>
+      <button class="mini" id="gdNoVoice" data-i18n="gd_novoice">Without voice</button>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="firstModelSheet" hidden>
   <div class="sheet-box" style="width:min(600px,100%)" role="dialog" aria-modal="true" data-i18n-aria="fm_title" aria-label="Download your first model">
     <div class="sheet-h">
@@ -1593,6 +1663,24 @@ const I18N = {
     lan_gate_t: "Access code", lan_gate_ph: "000000", lan_gate_btn: "Open",
     lan_gate_d: "Type the 6-digit code shown in Settings on the computer.", lan_gate_bad: "Wrong code. Try again.",
     language: "Interface language", buy_coffee: "Support me on Ko-fi",
+    gd_title: "Welcome to DebridAI", gd_sub: "I looked at your PC: everything is ready to install. You have nothing to set.",
+    gd_llama_t: "llama-server ({label})", gd_llama_d: "The engine that runs the models. Chosen for your graphics card.",
+    gd_model_t: "Recommended model: {name}", gd_model_wait: "Looking for the recommended model…",
+    gd_model_none: "No recommendation (Hugging Face did not answer)",
+    gd_model_d: "{size} · uncensored · fits in your memory", gd_model_loading: "Loading the model…",
+    gd_model_done_t: "Model ready: {name}",
+    gd_model_load_fail: "The model is downloaded, but it did not load. Check the log, then click Resume.",
+    gd_voice_t: "Voice: Pocket TTS + Parakeet dictation", gd_opt: "optional",
+    gd_voice_d: "Reads answers out loud with the built-in voice · dictation in 25 languages",
+    gd_go: "⬇ Install everything and chat", gd_ready: "Start chatting", gd_busy: "Installing…", gd_resume: "▶ Resume",
+    gd_manual: "Choose myself", gd_novoice: "Without voice",
+    gd_note: "One time only: next launches go straight to the chat. Everything can be changed later in ⚙ Settings.",
+    gd_done: "Installation complete ✓  DebridAI is ready.",
+    gd_tag_done: "installed", gd_tag_skip: "skipped", gd_tag_err: "stopped",
+    gd_glob: "Installing…", gd_glob_err: "Stopped: nothing is lost, click Resume.",
+    gd_err: "Installation stopped: {msg}",
+    gd_err_net: "No answer from Hugging Face: check your internet connection, then click Resume.",
+    gd_left: "about {t} left",
     folders: "Folders", app_folder: "App", models_folder: "Models",
     open_app_tip: "Open the installation folder", open_models_tip: "Open the models folder",
     open_app: "Open app folder", open_models: "Open models folder",
@@ -2002,6 +2090,24 @@ moss_ref_pick: "Choose an audio file",
     lan_gate_t: "Code d'accès", lan_gate_ph: "000000", lan_gate_btn: "Ouvrir",
     lan_gate_d: "Saisis le code à 6 chiffres affiché dans les Réglages de l'ordinateur.", lan_gate_bad: "Code incorrect. Réessaie.",
     language: "Langue de l'interface", buy_coffee: "Soutenir sur Ko-fi",
+    gd_title: "Bienvenue dans DebridAI", gd_sub: "J'ai regardé votre PC : tout est prêt à s'installer. Vous n'avez rien à régler.",
+    gd_llama_t: "llama-server ({label})", gd_llama_d: "Le moteur qui fait tourner les modèles. Choisi pour votre carte graphique.",
+    gd_model_t: "Modèle conseillé : {name}", gd_model_wait: "Recherche du modèle conseillé…",
+    gd_model_none: "Pas de recommandation (Hugging Face n'a pas répondu)",
+    gd_model_d: "{size} · non censuré · tient dans votre mémoire", gd_model_loading: "Chargement du modèle…",
+    gd_model_done_t: "Modèle prêt : {name}",
+    gd_model_load_fail: "Le modèle est téléchargé, mais il n'a pas pu se charger. Vérifiez le journal, puis cliquez sur Reprendre.",
+    gd_voice_t: "Voix : Pocket TTS + dictée Parakeet", gd_opt: "option",
+    gd_voice_d: "Lit les réponses à voix haute avec la voix fournie · dictée en 25 langues",
+    gd_go: "⬇ Tout installer et discuter", gd_ready: "Commencer à discuter", gd_busy: "Installation en cours…", gd_resume: "▶ Reprendre",
+    gd_manual: "Choisir moi-même", gd_novoice: "Sans la voix",
+    gd_note: "Une seule fois : les prochains démarrages arrivent directement sur le chat. Tout se change ensuite dans ⚙ Réglages.",
+    gd_done: "Installation terminée ✓  DebridAI est prêt.",
+    gd_tag_done: "installé", gd_tag_skip: "ignoré", gd_tag_err: "arrêté",
+    gd_glob: "Installation en cours…", gd_glob_err: "Arrêté : rien n'est perdu, cliquez sur Reprendre.",
+    gd_err: "Installation arrêtée : {msg}",
+    gd_err_net: "Pas de réponse de Hugging Face : vérifiez votre connexion, puis cliquez sur Reprendre.",
+    gd_left: "environ {t} restantes",
     folders: "Dossiers", app_folder: "Appli", models_folder: "Modèles",
     open_app_tip: "Ouvrir le dossier d'installation", open_models_tip: "Ouvrir le dossier des modèles",
     open_app: "Ouvrir le dossier d'installation", open_models: "Ouvrir le dossier des modèles",
@@ -2411,6 +2517,24 @@ moss_ref_pick: "Choisir un audio",
     lan_gate_t: "Código de acceso", lan_gate_ph: "000000", lan_gate_btn: "Abrir",
     lan_gate_d: "Escribe el código de 6 cifras que aparece en Ajustes en el ordenador.", lan_gate_bad: "Código incorrecto. Inténtalo de nuevo.",
     language: "Idioma de la interfaz", buy_coffee: "Apóyame en Ko-fi",
+    gd_title: "Bienvenido a DebridAI", gd_sub: "He mirado tu PC: todo está listo para instalarse. No tienes que configurar nada.",
+    gd_llama_t: "llama-server ({label})", gd_llama_d: "El motor que ejecuta los modelos. Elegido para tu tarjeta gráfica.",
+    gd_model_t: "Modelo recomendado: {name}", gd_model_wait: "Buscando el modelo recomendado…",
+    gd_model_none: "Sin recomendación (Hugging Face no respondió)",
+    gd_model_d: "{size} · sin censura · cabe en tu memoria", gd_model_loading: "Cargando el modelo…",
+    gd_model_done_t: "Modelo listo: {name}",
+    gd_model_load_fail: "El modelo está descargado, pero no se cargó. Revisa el registro y pulsa Reanudar.",
+    gd_voice_t: "Voz: Pocket TTS + dictado Parakeet", gd_opt: "opcional",
+    gd_voice_d: "Lee las respuestas en voz alta con la voz incluida · dictado en 25 idiomas",
+    gd_go: "⬇ Instalar todo y chatear", gd_ready: "Empezar a chatear", gd_busy: "Instalando…", gd_resume: "▶ Reanudar",
+    gd_manual: "Elegir yo mismo", gd_novoice: "Sin voz",
+    gd_note: "Solo una vez: los próximos inicios abren el chat directamente. Todo se cambia después en ⚙ Ajustes.",
+    gd_done: "Instalación terminada ✓  DebridAI está listo.",
+    gd_tag_done: "instalado", gd_tag_skip: "omitido", gd_tag_err: "detenido",
+    gd_glob: "Instalando…", gd_glob_err: "Detenido: no se pierde nada, pulsa Reanudar.",
+    gd_err: "Instalación detenida: {msg}",
+    gd_err_net: "Sin respuesta de Hugging Face: comprueba tu conexión y pulsa Reanudar.",
+    gd_left: "quedan {t}",
     folders: "Carpetas", app_folder: "App", models_folder: "Modelos",
     open_app_tip: "Abrir la carpeta de instalación", open_models_tip: "Abrir la carpeta de modelos",
     open_app: "Abrir carpeta de instalación", open_models: "Abrir carpeta de modelos",
@@ -2820,6 +2944,24 @@ moss_ref_pick: "Elegir un audio",
     lan_gate_t: "访问代码", lan_gate_ph: "000000", lan_gate_btn: "打开",
     lan_gate_d: "输入电脑设置中显示的 6 位数字代码。", lan_gate_bad: "代码错误，请重试。",
     language: "界面语言", buy_coffee: "在 Ko-fi 上支持我",
+    gd_title: "欢迎使用 DebridAI", gd_sub: "我看过你的电脑：一切都可以自动安装，你不需要设置。",
+    gd_llama_t: "llama-server（{label}）", gd_llama_d: "运行模型的引擎，按你的显卡选择。",
+    gd_model_t: "推荐模型：{name}", gd_model_wait: "正在寻找推荐模型…",
+    gd_model_none: "没有推荐（Hugging Face 没有响应）",
+    gd_model_d: "{size} · 无审查 · 适合你的内存", gd_model_loading: "正在加载模型…",
+    gd_model_done_t: "模型就绪：{name}",
+    gd_model_load_fail: "模型已下载，但没有加载成功。请看日志，然后点击继续。",
+    gd_voice_t: "语音：Pocket TTS + Parakeet 听写", gd_opt: "可选",
+    gd_voice_d: "用内置声音朗读回答 · 支持 25 种语言的听写",
+    gd_go: "⬇ 全部安装并开始聊天", gd_ready: "开始聊天", gd_busy: "正在安装…", gd_resume: "▶ 继续",
+    gd_manual: "我自己选择", gd_novoice: "不要语音",
+    gd_note: "只需一次：以后启动直接进入聊天。之后可在 ⚙ 设置中更改。",
+    gd_done: "安装完成 ✓  DebridAI 已就绪。",
+    gd_tag_done: "已安装", gd_tag_skip: "已跳过", gd_tag_err: "已停止",
+    gd_glob: "正在安装…", gd_glob_err: "已停止：没有丢失任何东西，点击继续。",
+    gd_err: "安装停止：{msg}",
+    gd_err_net: "Hugging Face 没有响应：请检查网络，然后点击继续。",
+    gd_left: "还剩{t}",
     folders: "文件夹", app_folder: "应用", models_folder: "模型",
     open_app_tip: "打开安装文件夹", open_models_tip: "打开模型文件夹",
     open_app: "打开安装文件夹", open_models: "打开模型文件夹",
@@ -6704,6 +6846,7 @@ async function loadLlama(){
   if (!(state.llama.status || {}).installed && !prog.running && !state.llama.noticeShown
       && !state.llama.open && !state.llama.firstOpen && el("welcomeSheet").hidden
       && el("profileSheet").hidden && el("langSheet").hidden && el("firstModelSheet").hidden
+      && el("guidedSheet").hidden
       && el("portableSheet").hidden && !(state.portable && state.portable.portable && !state.portable.configured)){
     state.llama.noticeShown = true;
     openFirstLlama();
@@ -6841,8 +6984,359 @@ async function browsePortable(which){
   } catch (err) { toast(t("portable_error", {msg: err.message}), true); }
   if (btn) btn.disabled = false;
 }
+/* --------------------------- premier lancement guide -------------------- */
+const GD = {
+  open: false, busy: false, voice: true, error: "", allDone: false,
+  snap: null, sg: null, sgError: "", modelLoading: false,
+  st: {llama: "pending", model: "pending", voice: "pending"},
+  frac: {llama: 0, model: 0, voice: 0},
+  size: {llama: 0, model: 0, voice: 0},
+  rate: {llama: {t: 0, b: 0, s: 0}, model: {t: 0, b: 0, s: 0}, voice: {t: 0, b: 0, s: 0}, stt: {t: 0, b: 0, s: 0}},
+};
+function guidedSeen(){
+  try {
+    const v = localStorage.getItem("debridai.guided");
+    if (v !== null) return v === "1";
+    // Deja passe par l'ancien accueil : pas de guide une deuxieme fois.
+    return localStorage.getItem("debridai.welcome") === "1";
+  } catch (e) { return true; }
+}
+function markGuided(v){ try { localStorage.setItem("debridai.guided", v || "1"); } catch (e) {} }
+function gdSleep(ms){ return new Promise((done) => setTimeout(done, ms)); }
+function gdRate(r, done, total){
+  const now = performance.now();
+  if (r.t && now > r.t && done >= r.b){
+    const inst = (done - r.b) / Math.max(0.2, (now - r.t) / 1000);
+    if (inst > 0) r.s = r.s ? r.s * 0.6 + inst * 0.4 : inst;
+  }
+  r.t = now; r.b = done;
+  return total ? Math.min(1, done / total) : 0;
+}
+async function gdPost(url){
+  let res = {};
+  try {
+    res = await api(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  } catch (err) { res = {error: err.message}; }
+  if (res && res.error && !/cours/i.test(res.error)) throw new Error(res.error);
+  return res;
+}
+async function gdTts(){
+  try { return await api("/api/tts/status", {cache: "no-store"}); } catch (err) { return {}; }
+}
+function gdStepTag(key){
+  const state = key === "voice" && !GD.voice ? "off" : GD.st[key];
+  if (state === "done") return (GD.size[key] ? dlSize(GD.size[key]) + " · " : "") + t("gd_tag_done");
+  if (state === "run"){
+    if (key === "model" && GD.modelLoading) return t("gd_model_loading");
+    const pct = Math.round((GD.frac[key] || 0) * 100) + " %";
+    const speed = (GD.rate[key] || {}).s ? " · " + dlSize(GD.rate[key].s) + "/s" : "";
+    return pct + speed;
+  }
+  if (state === "err") return Math.round((GD.frac[key] || 0) * 100) + " % · " + t("gd_tag_err");
+  if (state === "off") return t("gd_tag_skip");
+  return GD.size[key] ? dlSize(GD.size[key]) : "";
+}
+function paintGuided(){
+  if (!GD.open) return;
+  const s = GD.snap;
+  if (s){
+    el("gdHw").innerHTML = profChips(s.hardware);
+    el("gdProfName").textContent = s.tier ? t("profile_t_" + s.tier) : "";
+    el("gdProfWhy").textContent = s.tier ? t("profile_w_" + s.tier) : "";
+    const pkgKey = ((s.llama || {}).package) || "cpu";
+    const pkg = (((s.llama || {}).packages || {})[pkgKey]) || {};
+    el("gdLlamaTitle").textContent = t("gd_llama_t", {label: pkg.label || pkgKey});
+    if (!GD.size.llama) GD.size.llama = pkg.size || 0;
+  }
+  const item = GD.sg && (GD.sg.items || [])[0];
+  const rec = item && item.recommend;
+  if (GD.st.model === "done" && !rec){
+    const cur = (state.models || []).find((m) => m.name === state.model) || (state.models || [])[0] || null;
+    el("gdModelTitle").textContent = t("gd_model_done_t", {name: (cur && (cur.label || cur.name)) || state.model || ""});
+    el("gdModelDesc").textContent = "";
+  } else {
+    el("gdModelTitle").textContent = rec
+      ? t("gd_model_t", {name: String(rec.model || "").replace(/\.gguf$/i, "")})
+      : (GD.sgError ? t("gd_model_none") : t("gd_model_wait"));
+    el("gdModelDesc").textContent = rec ? t("gd_model_d", {size: item.size_h || ""}) : "";
+  }
+  if (item && item.size) GD.size.model = GD.size.model || item.size;
+  for (const key of ["llama", "model", "voice"]){
+    const cap = key[0].toUpperCase() + key.slice(1);
+    const step = el("gdStep" + cap);
+    if (!step) continue;
+    const state = key === "voice" && !GD.voice ? "off" : GD.st[key];
+    step.className = "gd-step" + (state === "pending" ? "" : " " + state);
+    el("gd" + cap + "Tag").textContent = gdStepTag(key);
+    el("gd" + cap + "Fill").style.width = Math.round((GD.frac[key] || 0) * 100) + "%";
+  }
+  el("gdGlob").hidden = !(GD.busy || GD.error);
+  if (GD.busy || GD.error){
+    const weights = {llama: 0.08, model: 0.80, voice: GD.voice ? 0.12 : 0};
+    let wsum = 0, f = 0, total = 0, speed = 0;
+    for (const key of ["llama", "model", "voice"]){
+      const w = weights[key];
+      if (!w) continue;
+      wsum += w;
+      const state = GD.st[key];
+      f += w * (state === "done" ? 1 : (GD.frac[key] || 0));
+      total += GD.size[key] || 0;
+      if (state === "run") speed += (GD.rate[key] || {}).s || 0;
+    }
+    f = wsum ? Math.min(1, f / wsum) : 0;
+    const pct = Math.round(f * 100);
+    el("gdGlobLabel").textContent = GD.error ? t("gd_glob_err") : t("gd_glob");
+    el("gdGlobPct").textContent = pct + " %";
+    el("gdGlobFill").style.width = (f * 100).toFixed(1) + "%";
+    const doneBytes = total * f;
+    const eta = speed > 0 ? Math.max(0, (total - doneBytes) / speed) : 0;
+    el("gdGlobDetail").textContent = total
+      ? (speed > 0 ? t("llama_prog", {done: dlSize(doneBytes), total: dlSize(total), eta: llamaEta(eta)})
+                   : t("llama_prog_wait", {done: dlSize(doneBytes), total: dlSize(total)}))
+      : "";
+    el("gdGlobLeft").textContent = (speed > 0 && !GD.error) ? t("gd_left", {t: llamaEta(eta)}) : "";
+  }
+  const go = el("gdGo");
+  go.disabled = GD.busy;
+  go.textContent = GD.busy ? t("gd_busy") : GD.error ? t("gd_resume") : GD.allDone ? t("gd_ready") : t("gd_go");
+  el("gdManual").disabled = !!GD.busy;
+  el("gdClose").disabled = !!GD.busy;
+  el("gdNoVoice").hidden = !!GD.busy || !GD.voice || GD.st.voice !== "pending";
+  const err = el("gdErr");
+  if (GD.error){ err.hidden = false; err.textContent = GD.error; }
+  else { err.hidden = true; err.textContent = ""; }
+}
+async function guidedSuggest(){
+  if (GD.sg && (GD.sg.items || []).length) return GD.sg.items[0];
+  let data = {};
+  try { data = await api("/api/models/suggested", {cache: "no-store"}); }
+  catch (err) { throw new Error(t("gd_err_net")); }
+  if (!data || !(data.items || []).length) throw new Error(t("gd_err_net"));
+  GD.sg = data; GD.sgError = "";
+  return data.items[0];
+}
+function guidedPickModel(modelName, folder){
+  const list = state.models || [];
+  const f = String(folder || "").toLowerCase();
+  const inFolder = (m) => {
+    const p = String(m.path || "").toLowerCase();
+    return !!f && (p.includes("\\" + f + "\\") || p.includes("/" + f + "/"));
+  };
+  return list.find((m) => m.name === modelName && inFolder(m)) || list.find((m) => m.name === modelName)
+    || list.find(inFolder) || null;
+}
+async function guidedLlama(){
+  GD.st.llama = "run"; GD.error = ""; paintGuided();
+  const pkg = ((GD.snap || {}).llama || {}).package || "cpu";
+  let res = {};
+  try {
+    res = await api("/api/llama/install", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({package: pkg})});
+  } catch (err) { res = {error: err.message}; }
+  if (res && res.error && !/cours/i.test(res.error)) throw new Error(res.error);
+  for (;;){
+    await gdSleep(700);
+    let p = {};
+    try { p = await api("/api/llama/progress", {cache: "no-store"}); } catch (err) {}
+    if (p.total_bytes){
+      GD.size.llama = p.total_bytes;
+      GD.frac.llama = Math.max(GD.frac.llama, gdRate(GD.rate.llama, p.done_bytes || 0, p.total_bytes));
+    }
+    if (p.running){ paintGuided(); continue; }
+    if (p.installed){ GD.st.llama = "done"; GD.frac.llama = 1; break; }
+    if (p.stage === "cancelled") throw new Error(t("gd_glob_err"));
+    throw new Error(p.error || "llama-server");
+  }
+  paintGuided();
+}
+async function guidedModel(){
+  GD.st.model = "run"; GD.error = ""; paintGuided();
+  const item = await guidedSuggest();
+  const rec = item.recommend || {};
+  const repo = item.repo, model = rec.model;
+  if (!repo || !model) throw new Error(t("gd_err_net"));
+  GD.size.model = item.size || 0;
+  try { localStorage.setItem("debridai.dlUsed", "1"); } catch (e) {}
+  let res = {};
+  try {
+    res = await api("/api/models/download", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({repo, model})});
+  } catch (err) { res = {error: err.message}; }
+  if (res && res.error && !/cours/i.test(res.error)) throw new Error(res.error);
+  let folder = "";
+  for (;;){
+    await gdSleep(800);
+    let p = {};
+    try { p = await api("/api/models/download/progress", {cache: "no-store"}); } catch (err) {}
+    if (p.folder) folder = p.folder;
+    if (p.total_bytes){
+      GD.size.model = p.total_bytes;
+      GD.frac.model = Math.max(GD.frac.model, gdRate(GD.rate.model, p.done_bytes || 0, p.total_bytes));
+    }
+    if (p.running){ paintGuided(); continue; }
+    if (p.stage === "done") break;
+    if (p.stage === "error") throw new Error(p.error || "download");
+    if (p.stage === "cancelled") throw new Error(t("gd_glob_err"));
+    break;
+  }
+  GD.frac.model = 1; GD.modelLoading = true; paintGuided();
+  await loadStatus();
+  const chosen = guidedPickModel(model, folder);
+  if (!chosen){ GD.modelLoading = false; throw new Error(t("gd_model_load_fail")); }
+  await switchModel(chosen.name);
+  for (let i = 0; i < 300; i++){
+    await gdSleep(1500);
+    await loadStatus();
+    const llm = state.llm || {};
+    if (llm.ready) break;
+    if (llm.state === "error"){ GD.modelLoading = false; throw new Error(t("gd_model_load_fail")); }
+  }
+  GD.modelLoading = false; GD.st.model = "done"; paintGuided();
+}
+async function guidedVoice(){
+  GD.st.voice = "run"; GD.error = ""; paintGuided();
+  GD.frac.voice = Math.max(GD.frac.voice, 0.02);
+  let st = await gdTts();
+  let pk = st.pocket || {};
+  if (!pk.runtime){
+    await gdPost("/api/tts/pocket/install");
+    for (;;){
+      await gdSleep(1200);
+      st = await gdTts(); pk = st.pocket || {};
+      const p = pk.progress || {};
+      GD.frac.voice = Math.max(GD.frac.voice, 0.03);
+      if (!p.running && pk.runtime) break;
+      if (!p.running) throw new Error(p.error || "Pocket TTS");
+      paintGuided();
+    }
+  }
+  if (!pk.installed){
+    await gdPost("/api/tts/pocket/download");
+    for (;;){
+      await gdSleep(1200);
+      st = await gdTts(); pk = st.pocket || {};
+      const p = pk.progress || {};
+      if (p.total_bytes && p.stage === "model"){
+        GD.size.voice = p.total_bytes;
+        GD.frac.voice = Math.max(GD.frac.voice, 0.04 + 0.70 * gdRate(GD.rate.voice, p.done_bytes || 0, p.total_bytes));
+      }
+      if (pk.installed) break;
+      if (!p.running) throw new Error(p.error || "Pocket TTS");
+      paintGuided();
+    }
+  }
+  GD.frac.voice = Math.max(GD.frac.voice, 0.75);
+  let sttOk = false;
+  try { const s = await api("/api/status", {cache: "no-store"}); sttOk = !!((s.stt || {}).installed); } catch (err) {}
+  if (!sttOk){
+    await gdPost("/api/stt/download");
+    for (;;){
+      await gdSleep(1200);
+      let s = {};
+      try { s = await api("/api/status", {cache: "no-store"}); } catch (err) {}
+      const stt = s.stt || {};
+      if (stt.installed) break;
+      const p = stt.progress || {};
+      if (p.total_bytes){
+        GD.frac.voice = Math.max(GD.frac.voice, 0.75 + 0.25 * gdRate(GD.rate.stt, p.done_bytes || 0, p.total_bytes));
+      }
+      if (p.stage === "error") throw new Error(p.error || "Parakeet");
+      paintGuided();
+    }
+  }
+  GD.frac.voice = 1; GD.st.voice = "done";
+  paintGuided();
+}
+async function guidedRun(){
+  if (GD.busy || !GD.snap) return;
+  if (GD.allDone){ guidedFinish(); return; }
+  GD.busy = true; GD.error = ""; paintGuided();
+  try {
+    if (!(state.profile.data && state.profile.data.done)){
+      const pr = await api("/api/profile", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({apply: true})});
+      if (pr && pr.error) throw new Error(pr.error);
+      if (pr && pr.hardware) state.profile.data = pr;
+      loadProfile();
+    }
+    if (GD.st.llama !== "done") await guidedLlama();
+    if (GD.st.model !== "done") await guidedModel();
+    if (GD.voice && GD.st.voice !== "done") await guidedVoice();
+  } catch (err) {
+    GD.busy = false; GD.modelLoading = false;
+    GD.error = String((err && err.message) || err || "?");
+    for (const key of ["llama", "model", "voice"]) if (GD.st[key] === "run") GD.st[key] = "err";
+    paintGuided();
+    return;
+  }
+  GD.busy = false;
+  guidedFinish();
+}
+function guidedFinish(){
+  markGuided("1");
+  for (const key of ["debridai.welcome", "debridai.firstModel", "debridai.ttsChosen", "debridai.langChosen"]){
+    try { localStorage.setItem(key, "1"); } catch (e) {}
+  }
+  GD.open = false; GD.allDone = false;
+  el("guidedSheet").hidden = true;
+  loadStatus().then(() => { loadTts(); paintVoice(); }).catch(() => {});
+  loadProfile();
+  toast(t("gd_done"));
+}
+function guidedManual(){
+  if (GD.busy) return;
+  markGuided("1");
+  GD.open = false;
+  el("guidedSheet").hidden = true;
+  bootOnboarding();
+}
+async function openGuided(){
+  GD.open = true;
+  GD.error = ""; GD.allDone = false; GD.busy = false; GD.voice = true;
+  GD.modelLoading = false; GD.snap = null; GD.sg = null; GD.sgError = "";
+  GD.st = {llama: "pending", model: "pending", voice: "pending"};
+  GD.frac = {llama: 0, model: 0, voice: 0};
+  GD.size = {llama: 0, model: 0, voice: 0};
+  GD.rate = {llama: {t: 0, b: 0, s: 0}, model: {t: 0, b: 0, s: 0}, voice: {t: 0, b: 0, s: 0}, stt: {t: 0, b: 0, s: 0}};
+  el("guidedSheet").hidden = false;
+  paintGuided();
+  try {
+    GD.snap = await api("/api/guided", {cache: "no-store"});
+  } catch (err) {
+    GD.snap = {hardware: {}, tier: "", llama: {installed: false, package: "cpu", packages: {}}, voice: {}, stt: {}};
+    GD.error = t("gd_err", {msg: err.message});
+  }
+  if (!GD.open) return;
+  const s = GD.snap;
+  if ((s.llama || {}).installed){ GD.st.llama = "done"; GD.frac.llama = 1; }
+  if (s.has_model){ GD.st.model = "done"; GD.frac.model = 1; }
+  if ((s.voice || {}).installed && (s.stt || {}).installed){ GD.st.voice = "done"; GD.frac.voice = 1; }
+  GD.allDone = GD.st.llama === "done" && GD.st.model === "done" && GD.st.voice === "done";
+  paintGuided();
+  if (GD.st.model !== "done" && !GD.sg){
+    api("/api/models/suggested", {cache: "no-store"}).then((sg) => {
+      if (!GD.open) return;
+      if (sg && (sg.items || []).length){ GD.sg = sg; GD.sgError = ""; }
+      else GD.sgError = t("gd_err_net");
+      paintGuided();
+    }).catch(() => { GD.sgError = t("gd_err_net"); paintGuided(); });
+  }
+}
+el("gdGo").onclick = () => guidedRun();
+el("gdManual").onclick = guidedManual;
+el("gdClose").onclick = guidedManual;
+el("gdNoVoice").onclick = () => {
+  if (GD.busy || !GD.voice || GD.st.voice !== "pending") return;
+  GD.voice = false;
+  paintGuided();
+};
+el("guidedSheet").addEventListener("mousedown", (event) => {
+  if (event.target === el("guidedSheet") && !GD.busy) guidedManual();
+});
 async function bootOnboarding(){
   await loadProfile();
+  if (!langChosen()) { openLangSheet(); return; }
+  if (!guidedSeen()) { openGuided(); return; }
   if (!welcomeSeen()) { openWelcome(); return; }
   if (state.profile.data && !state.profile.data.done) { openProfileFirst(); return; }
   loadLlama();
@@ -6879,8 +7373,10 @@ function onboardingPending(){
 }
 function onboardNext(){
   if (!el("welcomeSheet").hidden || !el("profileSheet").hidden || !el("firstLlamaSheet").hidden
-      || !el("llamaSheet").hidden || !el("dlSheet").hidden || !el("ttsSheet").hidden) return;
+      || !el("llamaSheet").hidden || !el("dlSheet").hidden || !el("ttsSheet").hidden
+      || !el("guidedSheet").hidden) return;
   if (!langChosen()) { openLangSheet(); return; }
+  if (!guidedSeen()) { openGuided(); return; }
   if (!firstModelSeen() && !state.models.length) { openFirstModel(); return; }
   if (!ttsChosen()) openTtsSheet();
 }
