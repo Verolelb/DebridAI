@@ -92,6 +92,7 @@ PORTABLE_CONFIGURED = bool(not PORTABLE or (_PORTABLE_CFG.get("prism_dir") and _
 DATA = APP_DIR / "data"
 CHATS_DIR = DATA / "chats"
 VOICE_MEM_FILE = DATA / "voice_memory.json"
+VOICE_SELECT_FILE = DATA / "voice_selected.json"
 EXPORTS_DIR = DATA / "exports"
 BACKUP_DIR = Path.home() / "Documents" / "DebridAI-Backups"
 BACKUP_KEEP = 10
@@ -1676,23 +1677,25 @@ def new_chat_id():
     return time.strftime("%Y%m%d-%H%M%S") + "-" + os.urandom(2).hex()
 
 
-def voice_chat_latest():
-    """Derniere conversation de l'onglet Discussion (vocale), pour la retrouver
-    apres une mise a jour ou une reinstallation. Les conversations vocales plus
-    anciennes n'ont pas de marque : on prend alors la plus recente."""
-    rows = []
-    for path in CHATS_DIR.glob("*.json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if not isinstance(data, dict) or not (data.get("messages") or []):
-            continue
-        rows.append(data)
-    if not rows:
-        return {"chat": None}
-    rows.sort(key=lambda d: d.get("updated") or 0, reverse=True)
-    conv = next((d for d in rows if d.get("voice")), rows[0])
+def voice_selected_read():
+    """Conversation choisie dans l'onglet Discussion. None = jamais choisie."""
+    try:
+        data = json.loads(VOICE_SELECT_FILE.read_text(encoding="utf-8"))
+        return str(data.get("chat_id") or "")
+    except Exception:
+        return None
+
+
+def voice_selected_write(chat_id):
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        VOICE_SELECT_FILE.write_text(
+            json.dumps({"chat_id": chat_id or ""}, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def voice_chat_payload(conv):
     messages = []
     for msg in conv.get("messages") or []:
         role = msg.get("role")
@@ -1702,8 +1705,37 @@ def voice_chat_latest():
         if not text:
             continue
         messages.append({"role": role, "text": text})
-    return {"chat": {"id": conv.get("id"), "title": conv.get("title") or "",
-                     "updated": conv.get("updated") or 0, "messages": messages}}
+    return {"id": conv.get("id"), "title": conv.get("title") or "",
+            "updated": conv.get("updated") or 0, "messages": messages}
+
+
+def voice_chat_latest():
+    """Conversation de l'onglet Discussion choisie par l'utilisateur, ou la
+    derniere conversation vocale si aucun choix n'est enregistre."""
+    rows = []
+    for path in CHATS_DIR.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict) or not (data.get("messages") or []):
+            continue
+        if not data.get("id"):
+            data["id"] = path.stem
+        rows.append(data)
+    selected = voice_selected_read()
+    if selected is not None:
+        if not selected:
+            return {"chat": None}
+        conv = next((d for d in rows if d.get("id") == selected), None)
+        if conv is None:
+            return {"chat": None}
+        return {"chat": voice_chat_payload(conv)}
+    if not rows:
+        return {"chat": None}
+    rows.sort(key=lambda d: d.get("updated") or 0, reverse=True)
+    conv = next((d for d in rows if d.get("voice")), rows[0])
+    return {"chat": voice_chat_payload(conv)}
 
 
 def list_chats():
@@ -6605,6 +6637,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json({"ok": True, "restored": restored})
             return
+        if path == "/api/voice/chat":
+            body = self.read_json()
+            chat_id = str((body or {}).get("chat_id") or "").strip()
+            if chat_id:
+                conv = load_chat(chat_id)
+                if not conv:
+                    self.send_json({"error": "conversation introuvable"}, 404)
+                    return
+                chat_id = conv.get("id") or chat_id
+            voice_selected_write(chat_id)
+            self.send_json({"ok": True, "chat_id": chat_id})
+            return
         if path == "/api/voice/memory":
             body = self.read_json()
             mem, error = voice_memory_edit(body if isinstance(body, dict) else {})
@@ -6636,6 +6680,8 @@ class Handler(BaseHTTPRequestHandler):
             target = chat_file(chat_id)
             if target.exists():
                 target.unlink()
+            if voice_selected_read() == chat_id:
+                voice_selected_write("")
             self.send_json({"ok": True})
             return
 
@@ -6763,6 +6809,7 @@ class Handler(BaseHTTPRequestHandler):
             conv["mode"] = mode
             if voice:
                 conv["voice"] = True
+                voice_selected_write(conv["id"])
             if len(conv["messages"]) == 1:
                 conv["title"] = clean_text(text, 70)
             save_chat(conv)

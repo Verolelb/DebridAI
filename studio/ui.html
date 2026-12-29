@@ -965,7 +965,8 @@
         <div class="side-card moss-card">
           <div class="moss-actions" style="margin-top:0;margin-bottom:8px">
             <b data-i18n="voice_session">Conversation</b>
-            <button class="mini" id="voiceClear" data-i18n="voice_clear">Clear</button>
+            <select id="voiceChatSel" class="voice-sel" data-i18n-title="voice_chat_pick_tip" title="Choose a conversation"></select>
+            <button class="mini pri" id="voiceNewChat" data-i18n="voice_new_chat" data-i18n-title="voice_new_chat_tip" title="Start a new conversation">+ New conversation</button>
           </div>
           <div class="voice-log" id="voiceLog"><div class="hint" data-i18n="voice_empty">No message yet.</div></div>
         </div>
@@ -1983,6 +1984,8 @@ moss_ref_pick: "Choose an audio file",
     voice_idle: "Stopped", voice_listening: "Listening…", voice_recording: "Recording…",
     voice_transcribing: "Transcribing…", voice_thinking: "Thinking…", voice_speaking: "Speaking…",
     voice_session: "Conversation", voice_clear: "Clear", voice_empty: "No message yet.",
+    voice_chat_new_opt: "New conversation", voice_chat_pick_tip: "Choose a conversation",
+    voice_new_chat: "+ New conversation", voice_new_chat_tip: "Start a new conversation",
     voice_mem: "Memory", voice_mem_hint: "What the assistant keeps in mind about you between voice conversations. It updates by itself after each exchange.", voice_mem_empty: "No fact yet.", voice_mem_add: "Add", voice_mem_ph: "Add a fact…", voice_mem_summary: "Recent context", voice_mem_sum_empty: "No summary yet.",     voice_mem_clear_q: "Clear all memory (facts and summary)?",
     backup_label: "Backups", backup_now: "Save now", backup_open: "Folder", backup_restore: "Restore", backup_none: "None", backup_restore_tip: "Backups, newest first", backup_done: "Backup saved.", backup_error: "Backup failed: {msg}", backup_restored: "Restored {chats} conversation(s).", backup_restore_q: "Restore this backup? Chats with the same name are overwritten.", backup_hint: "One automatic backup per day. Last 10 kept.", backup_open_tip: "Open the backups folder", side_split_tip: "Drag up or down to resize the conversation list. Double-click to reset.",
     voice_interrupted: "Answer interrupted.",
@@ -2416,6 +2419,8 @@ moss_ref_pick: "Choisir un audio",
     voice_idle: "Arrêté", voice_listening: "Écoute…", voice_recording: "Enregistrement…",
     voice_transcribing: "Transcription…", voice_thinking: "Réflexion…", voice_speaking: "Lecture…",
     voice_session: "Conversation", voice_clear: "Effacer", voice_empty: "Aucun message pour l'instant.",
+    voice_chat_new_opt: "Nouvelle conversation", voice_chat_pick_tip: "Choisir une conversation",
+    voice_new_chat: "+ Nouvelle conversation", voice_new_chat_tip: "Démarrer une nouvelle conversation",
     voice_mem: "Mémoire", voice_mem_hint: "Ce que l'assistant retient de vous entre les discussions vocales. La fiche se met à jour toute seule après chaque échange.", voice_mem_empty: "Aucun fait pour l'instant.", voice_mem_add: "Ajouter", voice_mem_ph: "Ajouter un fait…", voice_mem_summary: "Contexte récent", voice_mem_sum_empty: "Aucun résumé pour l'instant.",     voice_mem_clear_q: "Effacer toute la mémoire (faits et résumé) ?",
     backup_label: "Sauvegardes", backup_now: "Sauvegarder", backup_open: "Dossier", backup_restore: "Restaurer", backup_none: "Aucune", backup_restore_tip: "Sauvegardes, de la plus récente à la plus ancienne", backup_done: "Sauvegarde créée.", backup_error: "Sauvegarde impossible : {msg}", backup_restored: "{chats} conversation(s) restaurée(s).", backup_restore_q: "Restaurer cette sauvegarde ? Les conversations du même nom sont remplacées.", backup_hint: "Une sauvegarde automatique par jour. Les 10 dernières sont gardées.", backup_open_tip: "Ouvrir le dossier des sauvegardes", side_split_tip: "Glisse vers le haut ou le bas pour changer la taille de la liste des conversations. Double-clic pour réinitialiser.",
     voice_interrupted: "Réponse interrompue.",
@@ -2849,6 +2854,8 @@ moss_ref_pick: "Elegir un audio",
     voice_idle: "Detenido", voice_listening: "Escuchando…", voice_recording: "Grabando…",
     voice_transcribing: "Transcribiendo…", voice_thinking: "Pensando…", voice_speaking: "Hablando…",
     voice_session: "Conversación", voice_clear: "Borrar", voice_empty: "Sin mensajes todavía.",
+    voice_chat_new_opt: "Nueva conversación", voice_chat_pick_tip: "Elegir una conversación",
+    voice_new_chat: "+ Nueva conversación", voice_new_chat_tip: "Iniciar una nueva conversación",
     voice_mem: "Memoria", voice_mem_hint: "Lo que el asistente recuerda de ti entre las conversaciones de voz. Se actualiza solo después de cada intercambio.", voice_mem_empty: "Aún no hay datos.", voice_mem_add: "Añadir", voice_mem_ph: "Añadir un dato…", voice_mem_summary: "Contexto reciente", voice_mem_sum_empty: "Aún no hay resumen.",     voice_mem_clear_q: "¿Borrar toda la memoria (datos y resumen)?",
     backup_label: "Copias de seguridad", backup_now: "Guardar ahora", backup_open: "Carpeta", backup_restore: "Restaurar", backup_none: "Ninguna", backup_restore_tip: "Copias, de la más reciente a la más antigua", backup_done: "Copia guardada.", backup_error: "Error al guardar la copia: {msg}", backup_restored: "Restauradas {chats} conversación(es).", backup_restore_q: "¿Restaurar esta copia? Las conversaciones con el mismo nombre se sobrescriben.", backup_hint: "Una copia automática al día. Se guardan las 10 últimas.", backup_open_tip: "Abrir la carpeta de copias", side_split_tip: "Arrastra hacia arriba o abajo para cambiar el tamaño de la lista de conversaciones. Doble clic para restablecer.",
     voice_interrupted: "Respuesta interrumpida.",
@@ -3282,6 +3289,8 @@ moss_ref_pick: "选择音频文件",
     voice_idle: "已停止", voice_listening: "正在聆听…", voice_recording: "正在录音…",
     voice_transcribing: "正在转写…", voice_thinking: "正在思考…", voice_speaking: "正在朗读…",
     voice_session: "对话", voice_clear: "清空", voice_empty: "暂无消息。",
+    voice_chat_new_opt: "新对话", voice_chat_pick_tip: "选择对话",
+    voice_new_chat: "+ 新对话", voice_new_chat_tip: "开始新对话",
     voice_mem: "记忆", voice_mem_hint: "语音对话之间助手记住的关于你的信息。每次交流后会自动更新。", voice_mem_empty: "暂无信息。", voice_mem_add: "添加", voice_mem_ph: "添加一条信息…", voice_mem_summary: "最近上下文", voice_mem_sum_empty: "暂无摘要。",     voice_mem_clear_q: "清空全部记忆（信息和摘要）？",
     backup_label: "备份", backup_now: "立即备份", backup_open: "文件夹", backup_restore: "恢复", backup_none: "无", backup_restore_tip: "备份列表，最新在前", backup_done: "备份已保存。", backup_error: "备份失败：{msg}", backup_restored: "已恢复 {chats} 个对话。", backup_restore_q: "恢复此备份？同名对话将被覆盖。", backup_hint: "每天自动备份一次，保留最近 10 份。", backup_open_tip: "打开备份文件夹", side_split_tip: "上下拖动可调整对话列表大小。双击重置。",
     voice_interrupted: "回答已中断。",
@@ -3341,7 +3350,7 @@ function setLang(lang){
   el("langSel").value = lang;
   applyI18n();
   if ((state.tab || "chat") === "ttsst") { paintTtsStudio(); }
-  else if ((state.tab || "chat") === "voice") { paintVoiceTab(); }
+  else if ((state.tab || "chat") === "voice") { paintVoiceTab(); loadVoiceChats(); }
   else setMode(state.mode, true);
   paintLlm(); paintAutosend(); paintWorkspace(); paintUpdate(); loadChats(); loadBackups();
   paintLlamaCard(); if (state.llama.open) paintLlamaSheet();
@@ -3368,7 +3377,7 @@ const state = {
   voice: {on: false, mic: false, auto: true, web: false, phase: "idle", stream: null, ctx: null, analyser: null, samples: null,
           proc: null, pcm: null, pcmLen: 0, pcmRate: 0, rec: false, afterMs: 0, bargeParked: false,
           speechAt: 0, lastSound: 0, recAt: 0, bargeAt: 0, cooldownUntil: 0, chatId: null, ctrl: null, turn: null,
-          histDone: false, histLoading: false,
+          histDone: false, histLoading: false, chats: [],
           audio: null, url: "", ttsCtrl: null, gen: 0, loop: 0, statusTimer: 0, noise: null,
           pauses: 0, speechMs: 0, silentMs: 0, lastMetrics: null},
   dl: {open: false, step: 1, data: null, model: "", mmproj: "", useMmproj: true,
@@ -3865,6 +3874,11 @@ function paintChats(chats){
       event.stopPropagation();
       await fetch("/api/chats/" + chat.id, {method:"DELETE"});
       if (chat.id === state.chatId) newChat();
+      if (chat.id === state.voice.chatId){
+        state.voice.chatId = null;
+        if (!state.voice.turn) voiceLogEmpty();
+        paintVoiceChats();
+      }
       loadChats();
     };
     box.appendChild(node);
@@ -5040,14 +5054,98 @@ async function voiceHistoryRestore(){
     const msgs = chat.messages || [];
     if (!msgs.length) return;
     v.chatId = chat.id;
-    box.innerHTML = "";
-    msgs.forEach((msg) => {
-      const user = msg.role === "user";
-      voiceLog(user ? "user" : "bot", user ? msg.text : voicePlain(msg.text));
-    });
+    voiceShowChat(chat);
+    paintVoiceChats();
   } catch (e) {
   } finally {
     v.histLoading = false;
+  }
+}
+// Affiche une conversation dans le fil de l'onglet Discussion.
+function voiceShowChat(chat){
+  const box = el("voiceLog");
+  box.innerHTML = "";
+  const msgs = (chat && chat.messages) || [];
+  let shown = 0;
+  msgs.forEach((msg) => {
+    const user = msg.role === "user";
+    const text = String(msg.text || msg.content || "").trim();
+    if (!text) return;
+    voiceLog(user ? "user" : "bot", user ? text : voicePlain(text));
+    shown++;
+  });
+  if (!shown) voiceLogEmpty();
+  box.scrollTop = box.scrollHeight;
+}
+// Liste des conversations dans l'onglet Discussion (meme liste que le chat).
+function paintVoiceChats(){
+  const sel = el("voiceChatSel");
+  if (!sel) return;
+  const v = state.voice;
+  const options = [["", t("voice_chat_new_opt")]].concat(
+    (v.chats || []).map((chat) => [chat.id, chat.title || "Conversation"]));
+  const sig = LANG + "|" + JSON.stringify(options);
+  if (sel.dataset.sig !== sig){
+    sel.innerHTML = options.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>").join("");
+    sel.dataset.sig = sig;
+  }
+  const want = v.chatId || "";
+  sel.value = Array.from(sel.options).some((o) => o.value === want) ? want : "";
+}
+async function loadVoiceChats(){
+  try {
+    const data = await api("/api/chats", {cache: "no-store"});
+    state.voice.chats = data.chats || [];
+    paintVoiceChats();
+  } catch (e) {}
+}
+// Coupe le tour en cours avant de changer de conversation.
+function voiceParkTurn(){
+  const v = state.voice;
+  if (v.turn){
+    voiceCancelAnswer();
+    v.gen++;
+    v.turn = null;
+    if (v.on && v.auto && v.mic) voicePhase("listening");
+    else if (v.on) voiceStop();
+  }
+  voiceButtons();
+}
+// Nouvelle conversation dans l'onglet Discussion : le prochain message cree un chat.
+async function voiceNewChat(){
+  const v = state.voice;
+  voiceParkTurn();
+  try { if (v.chatId) localStorage.setItem("debridai.voiceSkip", v.chatId); } catch (e) {}
+  v.chatId = null;
+  v.histDone = true;
+  voiceLogEmpty();
+  paintVoiceChats();
+  voiceButtons();
+  try {
+    await api("/api/voice/chat", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({chat_id: ""})});
+  } catch (e) {}
+}
+// Revenir sur une conversation existante dans l'onglet Discussion.
+async function voiceOpenChat(id){
+  const v = state.voice;
+  if (!id) { voiceNewChat(); return; }
+  if (id === v.chatId){ paintVoiceChats(); return; }
+  try {
+    const conv = await api("/api/chats/" + id, {cache: "no-store"});
+    if (!conv || conv.error) return;
+    voiceParkTurn();
+    v.chatId = conv.id || id;
+    v.histDone = true;
+    try { localStorage.removeItem("debridai.voiceSkip"); } catch (e) {}
+    voiceShowChat(conv);
+    paintVoiceChats();
+    voiceButtons();
+    await api("/api/voice/chat", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({chat_id: v.chatId})});
+  } catch (err) {
+    toast(t("chat_unreadable"), true);
+    paintVoiceChats();
   }
 }
 // Affiche la reponse dans le fil des qu'elle commence a arriver, et la met a jour.
@@ -5070,6 +5168,7 @@ function voiceBotDone(turn){
   if (!turn || turn.chats) return;
   turn.chats = true;
   loadChats();
+  loadVoiceChats();
 }
 // Texte lisible dans le fil de la conversation : sans les symboles Markdown.
 function voicePlain(text){
@@ -5140,6 +5239,7 @@ function paintVoiceTab(){
   if (autoBox) autoBox.checked = !!state.voice.auto;
   const webBox = el("voiceWeb");
   if (webBox) webBox.checked = !!state.voice.web;
+  paintVoiceChats();
   voiceButtons();
 }
 // A l'entree dans l'onglet Voix : charge le modele de chat s'il ne l'est pas.
@@ -5735,7 +5835,11 @@ async function voiceChatStream(turn, gen, payload){
       }
       let data = {};
       try { data = lines.length ? JSON.parse(lines.join("\n")) : {}; } catch (e) { continue; }
-      if (event === "chat" && data.id) v.chatId = data.id;
+      if (event === "chat" && data.id){
+        const fresh = v.chatId !== data.id;
+        v.chatId = data.id;
+        if (fresh) loadVoiceChats();
+      }
       else if (event === "delta"){
         turn.answer += data.text || "";
         turn.speakBuf += data.text || "";
@@ -5859,6 +5963,7 @@ function enterVoice(){
   paintVoiceMem();
   loadVoiceMemory();
   voiceHistoryRestore();
+  loadVoiceChats();
   paintVoiceTab();
   loadStatus().then(() => { paintVoiceTab(); if (voiceActive()) voiceAutoLoad(); });
   loadTts();
@@ -6349,20 +6454,11 @@ el("voiceMemInput").addEventListener("keydown", (event) => {
 el("voiceMemClear").onclick = () => {
   if (confirm(t("voice_mem_clear_q"))) voiceMemoryAction({action: "clear"});
 };
-el("voiceClear").onclick = () => {
-  const v = state.voice;
-  if (v.turn){
-    voiceCancelAnswer();
-    v.gen++;
-    v.turn = null;
-    if (v.on && v.auto && v.mic) voicePhase("listening");
-    else if (v.on) voiceStop();
-  }
-  try { if (v.chatId) localStorage.setItem("debridai.voiceSkip", v.chatId); } catch (e) {}
-  v.chatId = null;
-  v.histDone = true;
-  voiceLogEmpty();
-  voiceButtons();
+el("voiceNewChat").onclick = voiceNewChat;
+el("voiceChatSel").onchange = (event) => {
+  const id = event.target.value;
+  if (!id) voiceNewChat();
+  else voiceOpenChat(id);
 };
 el("send").onclick = send;
 el("stopBtn").onclick = stopRun;
