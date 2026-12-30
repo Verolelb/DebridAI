@@ -5735,6 +5735,8 @@ function voiceSpeaker(gen, onFirstPlay){
         prefetched = null;
         if (!live() || (err && err.name === "AbortError")){ active = false; return; }
         const errMsg = (err && err.message) || "?";
+        // Morceau sans rien a dire (emoji, code, Markdown) : on passe au suivant.
+        if (errMsg === "Rien a lire."){ continue; }
         voiceClientLog("erreur voix : " + errMsg);
         voiceLog("sys", t("voice_tts_error", {msg: errMsg}));
         active = false;

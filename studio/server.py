@@ -3894,8 +3894,22 @@ def tts_status():
             "pocket": pocket_status()}
 
 
+# Emojis, pictogrammes et caracteres invisibles : la voix ne doit pas les lire.
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"   # emoticones, pictogrammes, drapeaux, symboles
+    "\u2600-\u27BF"           # symboles divers, dingbats (coeur, etoile, coche...)
+    "\u2B00-\u2BFF"           # fleches et etoiles supplementaires
+    "\u2300-\u23FF"           # symboles techniques
+    "\u2190-\u21FF"           # fleches
+    "\uFE00-\uFE0F"           # selecteurs de variation
+    "\u200B-\u200D\u20E3\u2060\u00AD"   # largeur nulle, liant, touche, trait d'union mou
+    "]"
+)
+
+
 def tts_clean_text(text, lang="en"):
-    """Texte lisible a voix haute : sans Markdown, sans code, mots techniques adaptes."""
+    """Texte lisible a voix haute : sans Markdown, sans code, sans emoji, mots techniques adaptes."""
     text = str(text or "")
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
@@ -3907,7 +3921,9 @@ def tts_clean_text(text, lang="en"):
     text = re.sub(r"^\s{0,3}[-*+]\s+", "", text, flags=re.M)
     text = re.sub(r"^\s*\d+[.)]\s+", "", text, flags=re.M)
     text = re.sub(r"(\*\*|__|\*|_|~~|\||#)", " ", text)
+    text = re.sub(r"</?[A-Za-z][^<>]{0,200}>", " ", text)
     text = htmllib.unescape(text)
+    text = _EMOJI_RE.sub("", text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\s*\n\s*", ". ", text)
     code_lang = lang if lang in _TTS_LEXICON else "en"
@@ -3915,8 +3931,10 @@ def tts_clean_text(text, lang="en"):
         text = re.sub(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
                       say, text, flags=re.I)
     text = re.sub(r"\s+([.,;:!?])", r"\1", text)
+    # Saut de ligne apres "!" ou "?" : pas de point en double ("Bonjour !." -> "Bonjour !").
+    text = re.sub(r"([.!?…])\s*\.(?=\s|$)", r"\1", text)
     text = re.sub(r"(\.\s*){2,}", ". ", text)
-    text = text.strip(" .")
+    text = text.strip(" .,;:–—-")
     if len(text) > TTS_MAX_CHARS:
         cut = text[:TTS_MAX_CHARS]
         pos = max(cut.rfind(mark) for mark in (".", "!", "?", "。", "！", "？"))
@@ -4489,6 +4507,66 @@ def _wav_lufs(payload):
 
 
 POCKET_SPEECH_MIN_LUFS = -58.0
+# Duree d'un son fort et continu (bourdonnement, souffle fort, voyelle tenue) au-dela
+# de laquelle la prise est inutilisable : la parole change de niveau a chaque syllabe.
+POCKET_DRONE_SECONDS = 0.9
+
+
+def _tts_drone(wav):
+    """Repere un bourdonnement (genre bruit d'autoroute) dans une prise Pocket TTS.
+
+    Une prise ratee contient un son fort et presque constant : le niveau monte ou
+    reste stable, sans pauses ni syllabes, pendant plus de POCKET_DRONE_SECONDS.
+    Renvoie (vrai/faux, duree du son tenu en secondes).
+    """
+    try:
+        with wave.open(io.BytesIO(wav), "rb") as w:
+            if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
+                return False, 0.0
+            rate = w.getframerate()
+            channels = w.getnchannels()
+            samples = array.array("h")
+            samples.frombytes(w.readframes(w.getnframes()))
+        if channels > 1:
+            samples = array.array("h", samples[::channels])
+        n = len(samples)
+        win = max(1, int(rate * 0.05))    # trames de 50 ms
+        if n < win * 4:
+            return False, 0.0
+        levels = []
+        for i in range(0, n - win + 1, win):
+            seg = samples[i:i + win]
+            ms = sum(v * v for v in seg) / len(seg)
+            levels.append(20 * math.log10(max(math.sqrt(ms) / 32768.0, 1e-6)))
+        loud_at = max(-36.0, max(levels) - 30.0)   # un son audible, pas un silence
+        frame_s = win / float(rate)
+        run = best = 0.0
+        prev = None
+        for level in levels:
+            if level >= loud_at:
+                if prev is not None and abs(level - prev) <= 2.5:
+                    run += frame_s
+                else:
+                    run = frame_s
+            else:
+                run = 0.0
+            prev = level
+            if run > best:
+                best = run
+        return best >= POCKET_DRONE_SECONDS, best
+    except Exception:
+        return False, 0.0
+
+
+def _pocket_take_state(wav, spoken):
+    """Etat d'une prise : (valide, LUFS, raison si invalide)."""
+    lufs = _wav_lufs(wav)
+    if lufs < POCKET_SPEECH_MIN_LUFS:
+        return False, lufs, "souffle au lieu de parole (%.1f LUFS)" % lufs
+    drone, held = _tts_drone(wav)
+    if drone:
+        return False, lufs, "bourdonnement (%.1f s tenues, %.1f LUFS)" % (held, lufs)
+    return True, lufs, ""
 
 
 def _pocket_ref_b64(ref_path):
@@ -4512,21 +4590,31 @@ def pocket_synthesize(text, lang="en", ref_path=None):
     wav, error = _ttsllama_request(lang, base)
     if error:
         return None, error
-    best, best_l = wav, _wav_lufs(wav)
-    if best_l < POCKET_SPEECH_MIN_LUFS:
-        # Phrases tres courtes : le modele sort parfois un simple souffle. On reessaie
-        # avec un peu plus de temperature et des graines differentes.
+    best = wav
+    ok, best_l, reason = _pocket_take_state(wav, spoken)
+    if not ok:
+        # Prise inutilisable : souffle trop faible (phrase courte) ou bourdonnement
+        # fort mais sans paroles (genre bruit d'autoroute). On reessaie avec un peu
+        # plus de temperature et des graines differentes ; la premiere prise valide gagne.
+        first_reason = reason
+        tries = 0
         for temp, seed in ((1.3, 1), (1.5, 2), (1.5, 3), (1.6, 5), (1.6, 8)):
             body = dict(base, temperature=temp, seed=seed)
             w2, e2 = _ttsllama_request(lang, body)
             if e2 or not w2:
                 continue
-            l2 = _wav_lufs(w2)
-            if l2 > best_l:
-                best, best_l = w2, l2
-            if best_l >= POCKET_SPEECH_MIN_LUFS:
+            tries += 1
+            ok2, l2, reason2 = _pocket_take_state(w2, spoken)
+            if ok2:
+                best, ok, best_l, reason = w2, True, l2, ""
                 break
-        log("pocket-tts : phrase courte, souffle au lieu de parole (%.1f LUFS) -> reessais : %.1f LUFS" % (_wav_lufs(wav), best_l))
+            if l2 > best_l:
+                best, best_l, reason = w2, l2, reason2
+        log("pocket-tts : %s -> %s apres %d reessai(s)" % (
+            first_reason,
+            ("prise valide (%.1f LUFS)" % best_l) if ok else
+            ("toujours inutilisable (%.1f LUFS, %s)" % (best_l, reason)),
+            tries))
     return _tts_normalize_wav(best), ""
 
 
