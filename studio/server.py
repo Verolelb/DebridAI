@@ -3111,37 +3111,56 @@ def llm_stream(messages, on_delta, on_reasoning=None, temperature=0.6,
                "top_p": 0.95, "top_k": 20, "min_p": 0.05, "repeat_penalty": 1.0,
                "max_tokens": max_tokens, "stream": True}
     chunks = []
+    finished = threading.Event()
     with requests.post(f"{LLM_URL}/v1/chat/completions", json=payload,
                        stream=True, timeout=(10, 900)) as resp:
         if resp.status_code != 200:
             raise RuntimeError(f"llama-server a repondu HTTP {resp.status_code}")
-        for raw in resp.iter_lines():
-            if cancelled is not None and cancelled.is_set():
-                break
-            if not raw:
-                continue
-            line = raw.decode("utf-8", "replace").strip()
-            if line.startswith("data:"):
-                line = line[5:].strip()
-            if line == "[DONE]":
-                break
-            try:
-                chunk = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(chunk, dict) and chunk.get("error"):
-                raise RuntimeError(str(chunk["error"])[:300])
-            for choice in chunk.get("choices") or []:
-                reason = choice.get("finish_reason")
-                if reason and finish is not None:
-                    finish["reason"] = reason
-                delta = choice.get("delta") or {}
-                if delta.get("reasoning_content") and on_reasoning:
-                    on_reasoning(delta["reasoning_content"])
-                piece = delta.get("content") or ""
-                if piece:
-                    chunks.append(piece)
-                    on_delta(piece)
+        if cancelled is not None:
+            # Ferme la connexion des que l'arret est demande, meme pendant la reflexion
+            # (le serveur n'envoie rien tant qu'il n'a pas commence a ecrire).
+            def watch_cancel():
+                while not finished.is_set():
+                    if cancelled.wait(0.15):
+                        try:
+                            resp.close()
+                        except Exception:
+                            pass
+                        return
+            threading.Thread(target=watch_cancel, daemon=True).start()
+        try:
+            for raw in resp.iter_lines():
+                if cancelled is not None and cancelled.is_set():
+                    break
+                if not raw:
+                    continue
+                line = raw.decode("utf-8", "replace").strip()
+                if line.startswith("data:"):
+                    line = line[5:].strip()
+                if line == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(chunk, dict) and chunk.get("error"):
+                    raise RuntimeError(str(chunk["error"])[:300])
+                for choice in chunk.get("choices") or []:
+                    reason = choice.get("finish_reason")
+                    if reason and finish is not None:
+                        finish["reason"] = reason
+                    delta = choice.get("delta") or {}
+                    if delta.get("reasoning_content") and on_reasoning:
+                        on_reasoning(delta["reasoning_content"])
+                    piece = delta.get("content") or ""
+                    if piece:
+                        chunks.append(piece)
+                        on_delta(piece)
+        except Exception:
+            if cancelled is None or not cancelled.is_set():
+                raise
+        finally:
+            finished.set()
     return strip_think("".join(chunks))
 
 
@@ -5765,7 +5784,10 @@ def model_vision():
 # --------------------------------------------------------------------------- #
 
 CANCEL = {}
+RUNNING = {}   # chat_id -> evenement pose quand le tour a fini d'enregistrer son texte
 CANCEL_LOCK = threading.Lock()
+RESUME_PROMPT = ("Continue ta reponse exactement la ou elle s'est arretee. "
+                 "Ne repete pas ce qui precede et ne recommence pas : enchainement direct.")
 
 
 # Question d'actualite : la recherche web s'active toute seule.
@@ -7044,10 +7066,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "; ".join(errors) or "message vide"}, 400)
             return
         if resume:
-            # Reprise : le debut de la reponse est deja connu, le modele le continue.
-            text = ("Continue ta reponse exactement la ou elle s'est arretee. "
-                    "Ne repete pas ce qui precede et ne recommence pas : enchainement direct.")
-        if not text:
+            # Un tour precedent est peut-etre encore en train de s'arreter : on attend
+            # qu'il enregistre son texte (ou qu'il libere le chat) avant de reprendre.
+            if body.get("chat_id"):
+                with CANCEL_LOCK:
+                    prev_cancel = CANCEL.get(body["chat_id"])
+                    prev_done = RUNNING.get(body["chat_id"])
+                if prev_cancel is not None:
+                    prev_cancel.set()
+                if prev_done is not None:
+                    prev_done.wait(6)
+        if not resume and not text:
             text = "Analyse la piece jointe." if docs else "Decris cette image."
         mode = "chat" if resume else ("code" if body.get("mode") == "code" else "chat")
         voice = bool(body.get("voice")) and mode == "chat" and not resume
@@ -7055,33 +7084,52 @@ class Handler(BaseHTTPRequestHandler):
         auto_web = False
         if not resume and not web and mode == "chat" and auto_web_wanted(text):
             web, auto_web = True, True
-        log(f"message [{mode}{' + web' if web else ''}] {len(text)} caracteres"
-            + (f", {len(docs)} document(s)" if docs else "")
-            + (f", {len(images)} image(s)" if images else ""))
-        stored = [{"name": doc["name"], "kind": "document", "chars": doc["chars"],
-                   "text": doc["text"]} for doc in docs] + \
-                 [{"name": image["name"], "kind": "image"} for image in images]
 
         conv = load_chat(body.get("chat_id")) or {
             "id": new_chat_id(), "title": clean_text(text, 70), "mode": mode,
             "created": time.time(), "messages": [],
         }
-        resume_prefix = ""
+        continue_prefix = None
+        stored = []
         if resume:
             msgs = conv["messages"]
-            if not msgs or msgs[-1].get("role") != "assistant":
+            if msgs and msgs[-1].get("role") == "assistant":
+                continue_prefix = str(msgs[-1].get("content") or "")
+                msgs.pop()
+                if not continue_prefix.strip():
+                    continue_prefix = ""
+            if continue_prefix:
+                # Reprise : le debut de la reponse est deja connu, le modele le continue.
+                text = RESUME_PROMPT
+                conv["mode"] = "chat"
+                msgs.append({"role": "assistant", "content": continue_prefix, "_resume": True})
+                msgs.append({"role": "user", "content": text, "attachments": [], "_resume": True})
+                save_chat(conv)
+            elif msgs and msgs[-1].get("role") == "user":
+                # Rien n'a encore ete ecrit (arret pendant la reflexion) : on relance
+                # simplement la derniere question.
+                prev = msgs.pop()
+                text = str(prev.get("content") or "")
+                stored = prev.get("attachments") or []
+                docs = [{"name": a.get("name") or "document", "kind": "document",
+                         "chars": a.get("chars") or len(a.get("text") or ""),
+                         "text": a.get("text") or ""}
+                        for a in stored if a.get("kind") == "document" and a.get("text")]
+                images = []
+                conv["mode"] = "chat"
+                msgs.append({"role": "user", "content": text, "attachments": stored})
+                save_chat(conv)
+            else:
                 self.send_json({"error": "Rien a reprendre."}, 400)
                 return
-            resume_prefix = str(msgs[-1].get("content") or "")
-            msgs.pop()
-            if not resume_prefix.strip():
-                self.send_json({"error": "Rien a reprendre."}, 400)
-                return
-            conv["mode"] = "chat"
-            msgs.append({"role": "assistant", "content": resume_prefix, "_resume": True})
-            msgs.append({"role": "user", "content": text, "attachments": [], "_resume": True})
-            save_chat(conv)
-        else:
+        if not resume:
+            stored = [{"name": doc["name"], "kind": "document", "chars": doc["chars"],
+                       "text": doc["text"]} for doc in docs] + \
+                     [{"name": image["name"], "kind": "image"} for image in images]
+        log(f"message [{mode}{' + web' if web else ''}] {len(text)} caracteres"
+            + (f", {len(docs)} document(s)" if docs else "")
+            + (f", {len(images)} image(s)" if images else ""))
+        if not resume:
             if body.get("regenerate") and conv["messages"]:
                 # Relance la derniere demande : la reponse precedente est remplacee.
                 msgs = conv["messages"]
@@ -7108,8 +7156,10 @@ class Handler(BaseHTTPRequestHandler):
 
         chat_id = conv["id"]
         cancelled = threading.Event()
+        finished = threading.Event()
         with CANCEL_LOCK:
             CANCEL[chat_id] = cancelled
+            RUNNING[chat_id] = finished
 
         steps, sources, answer_parts, reasoning_parts = [], [], [], []
 
@@ -7160,25 +7210,34 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         finally:
             with CANCEL_LOCK:
-                CANCEL.pop(chat_id, None)
-            answer = "".join(answer_parts).strip()
-            if resume:
-                conv["messages"] = [m for m in conv["messages"] if not m.get("_resume")]
+                # Un tour plus recent a pu reprendre ce chat : dans ce cas on n'enregistre
+                # pas un texte perime par-dessus.
+                owner = CANCEL.get(chat_id) is cancelled
+                if owner:
+                    CANCEL.pop(chat_id, None)
+                if RUNNING.get(chat_id) is finished:
+                    RUNNING.pop(chat_id, None)
+            if owner:
+                answer = "".join(answer_parts).strip()
+                if resume:
+                    conv["messages"] = [m for m in conv["messages"] if not m.get("_resume")]
+                    if continue_prefix:
+                        if answer:
+                            sep = ""
+                            if not continue_prefix[-1:].isspace() \
+                                    and not answer[:1].isspace() and answer[:1] not in ".,;:!?…)":
+                                sep = " "
+                            answer = continue_prefix + sep + answer
+                        else:
+                            answer = continue_prefix
                 if answer:
-                    sep = ""
-                    if resume_prefix and not resume_prefix[-1:].isspace() \
-                            and not answer[:1].isspace() and answer[:1] not in ".,;:!?…)":
-                        sep = " "
-                    answer = resume_prefix + sep + answer
-                else:
-                    answer = resume_prefix
-            if answer:
-                conv["messages"].append({
-                    "role": "assistant", "content": answer, "steps": steps,
-                    "sources": take_sources(sources),
-                    "reasoning": clean_text("".join(reasoning_parts), 700) or None,
-                })
-                save_chat(conv)
+                    conv["messages"].append({
+                        "role": "assistant", "content": answer, "steps": steps,
+                        "sources": take_sources(sources),
+                        "reasoning": clean_text("".join(reasoning_parts), 700) or None,
+                    })
+                    save_chat(conv)
+            finished.set()
             self.close_connection = True
 
 
