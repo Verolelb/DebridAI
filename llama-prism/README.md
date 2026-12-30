@@ -27,4 +27,6 @@ DebridAI looks for `llama-prism\llama-server.exe` next to the app automatically.
 
 For **Qwen 4** models (`qwen4exp` architecture), create a second folder `llama-qwen4\` next to this one and put a `llama-server.exe` that supports Qwen 4 inside it.
 
+**Muse Glimmer / Muse Spark** models (`muse-glimmer`, `muse-spark` architectures) are not supported by this fork yet. DebridAI downloads the official `llama.cpp` build into a third folder, `llama-muse\`, the first time you load such a model. You can also put that build there yourself.
+
 Nothing in this folder is saved to Git (only this README is tracked).

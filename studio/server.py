@@ -238,6 +238,31 @@ BUNDLED_BIN = Path(_PORTABLE_CFG.get("prism_dir") or (ROOT / "llama-prism"))
 DEFAULT_BIN = Path(r"C:\llama-prism-b12128-d7b2896-bin-win-cuda-13.3-x64")
 # Second binaire, dedie aux modeles Qwen4 (arch qwen4exp : table PLE + MoE).
 QWEN4_BIN = ROOT / "llama-qwen4"
+# Troisieme binaire : modeles Muse Glimmer / Muse Spark (arch muse-glimmer,
+# muse-spark), que le fork PrismML ne connait pas. Build officiel de llama.cpp,
+# telecharge dans llama-muse\ au premier chargement d'un tel modele.
+MUSE_BIN = ROOT / "llama-muse"
+MUSE_ARCHS = ("muse-glimmer", "muse-spark")
+MUSE_REPO = "ggml-org/llama.cpp"
+MUSE_TAG = "b13810"
+MUSE_DL = f"https://github.com/{MUSE_REPO}/releases/download/{MUSE_TAG}"
+MUSE_BUILD = f"llama-{MUSE_TAG}"
+MUSE_PACKAGES = {
+    "cuda": {
+        "file": f"{MUSE_BUILD}-bin-win-cuda-12.4-x64.zip",
+        "size": 393076277,
+        "cudart": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+        "cudart_size": 391443627,
+    },
+    "vulkan": {
+        "file": f"{MUSE_BUILD}-bin-win-vulkan-x64.zip",
+        "size": 31227762,
+    },
+    "cpu": {
+        "file": f"{MUSE_BUILD}-bin-win-cpu-x64.zip",
+        "size": 27823194,
+    },
+}
 SERVER_BAT = ROOT / "Start_Bonsai_25_27B_Heretic.bat"
 OPEN_BROWSER = os.environ.get("DEBRIDAI_NO_BROWSER") != "1"
 NO_AUTOLOAD = os.environ.get("DEBRIDAI_NO_AUTOLOAD") == "1"
@@ -727,6 +752,61 @@ def _llama_worker(package, need_cudart):
             _LLAMA_STATE.update({"running": False, "stage": "error",
                                  "error": str(exc) or exc.__class__.__name__})
         log("llama-server : echec " + repr(exc))
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def muse_installed():
+    return (MUSE_BIN / "llama-server.exe").is_file()
+
+
+def install_muse_engine():
+    """Telecharge le build officiel de llama.cpp dans llama-muse\ (bloquant :
+    a appeler dans le thread de chargement). True si llama-server.exe est pret."""
+    if muse_installed():
+        return True
+    package = detect_gpu().get("recommended") or "cpu"
+    info = MUSE_PACKAGES.get(package) or MUSE_PACKAGES["cpu"]
+    tmpdir = Path(tempfile.mkdtemp(prefix="debridai-muse-"))
+    try:
+        MUSE_BIN.mkdir(parents=True, exist_ok=True)
+        need_cudart = bool(info.get("cudart")) and not any(MUSE_BIN.glob("cudart64_*.dll"))
+        names = [info["file"]] + ([info["cudart"]] if need_cudart else [])
+        archives = []
+        for name in names:
+            target = tmpdir / name
+            log("llama-muse : telechargement de " + name)
+            with requests.get(f"{MUSE_DL}/{name}", stream=True, timeout=(10, 60),
+                              headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                total = int(resp.headers.get("Content-Length") or 0)
+                done = 0
+                with open(target, "wb") as handle:
+                    for chunk in resp.iter_content(262144):
+                        if STOP_ALL.is_set():
+                            log("llama-muse : installation annulee")
+                            return False
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        done += len(chunk)
+                        if total:
+                            with LLM_LOCK:
+                                LLM["detail"] = f"installation du moteur llama-muse ({done * 100 // total} %)"
+            archives.append(target)
+        for archive in archives:
+            _llama_extract(archive, MUSE_BIN)
+            try:
+                archive.unlink()
+            except OSError:
+                pass
+        if not muse_installed():
+            raise RuntimeError("llama-server.exe absent apres extraction")
+        log("llama-muse installe dans " + str(MUSE_BIN))
+        return True
+    except Exception as exc:
+        log("llama-muse : echec " + repr(exc))
+        return False
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -2183,7 +2263,7 @@ def find_llama_bin():
         return Path(cached) if cached and Path(cached).is_file() else None
     found = None
     for path in ROOT.glob("**/llama-server.exe"):
-        if QWEN4_BIN in path.parents:
+        if QWEN4_BIN in path.parents or MUSE_BIN in path.parents:
             continue
         if path.is_file():
             found = path
@@ -2278,11 +2358,16 @@ def gguf_arch(path):
 
 
 def server_binary(model):
-    """Binaire adapte au modele : llama-qwen4 pour qwen4exp, sinon llama-prism."""
-    if model and (model.get("arch") or "") == "qwen4exp":
+    """Binaire adapte au modele : llama-qwen4 pour qwen4exp, llama-muse pour
+    muse-glimmer / muse-spark, sinon llama-prism."""
+    arch = (model or {}).get("arch") or ""
+    if arch == "qwen4exp":
         candidate = QWEN4_BIN / "llama-server.exe"
         if candidate.is_file():
             return candidate
+    if arch in MUSE_ARCHS:
+        candidate = MUSE_BIN / "llama-server.exe"
+        return candidate if candidate.is_file() else None
     return find_llama_bin()
 
 
@@ -2363,7 +2448,7 @@ def find_models(extra_dirs=None):
             "mtp": bool(re.search(r"[-_.]mtp", path.name, re.I)),
             "vision": bool(find_mmproj(path)),
             "arch": arch,
-            "engine": "qwen4" if arch == "qwen4exp" else "llama",
+            "engine": "muse" if arch in MUSE_ARCHS else ("qwen4" if arch == "qwen4exp" else "llama"),
         })
     return models
 
@@ -2519,7 +2604,7 @@ def cleanup_orphans():
     if os.name != "nt":
         return
     llama_roots = set()
-    for folder in (ROOT, BUNDLED_BIN, QWEN4_BIN):
+    for folder in (ROOT, BUNDLED_BIN, QWEN4_BIN, MUSE_BIN):
         try:
             llama_roots.add(os.path.normcase(os.path.abspath(str(folder))))
         except OSError:
@@ -2655,11 +2740,24 @@ def _start_model(name, reason="demande"):
             LLM.update({"state": "error", "error": "Aucun fichier .gguf trouve.",
                         "detail": "aucun modele"})
         return False
+    arch = model.get("arch") or ""
+    if arch in MUSE_ARCHS and not muse_installed():
+        with LLM_LOCK:
+            LLM.update({"state": "loading", "detail": "installation du moteur llama-muse",
+                        "model": model["name"], "error": None})
+        log("muse : installation du moteur llama-muse")
+        install_muse_engine()
     binary = server_binary(model)
     if not binary:
         with LLM_LOCK:
-            LLM.update({"state": "error", "detail": "llama-server introuvable",
-                        "error": "llama-server.exe introuvable (DEBRIDAI_LLAMA_BIN)."})
+            if arch in MUSE_ARCHS:
+                LLM.update({"state": "error", "detail": "moteur llama-muse absent",
+                            "error": "Le moteur llama-muse n'a pas pu etre installe "
+                                     "(telechargement de llama.cpp " + MUSE_TAG +
+                                     "). Detail dans studio\\data\\studio.log."})
+            else:
+                LLM.update({"state": "error", "detail": "llama-server introuvable",
+                            "error": "llama-server.exe introuvable (DEBRIDAI_LLAMA_BIN)."})
         return False
 
     with LLM_LOCK:
