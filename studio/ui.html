@@ -4853,7 +4853,6 @@ const VOICE_BARGE_THINK_GAIN = 2.5; // seuil plus haut pendant la reflexion : la
 const VOICE_BARGE_THINK_MS = 900;   // son continu plus long pendant la reflexion = vraie interruption
 const VOICE_FLAT_MS = 1500;     // prise de parole au son stable (bruit) : on l'arrete sans l'envoyer
 const VOICE_FLAT_RATIO = 1.8;   // variation minimale du niveau pour croire a une voix
-const VOICE_HUSH_MIN_MS = 250;  // apres une coupure, parole reelle minimale pour valider
 const VOICE_PREROLL = 0.7;      // secondes d'audio gardees avant la detection de parole
 // Un moteur de voix peut inventer des mots sur une phrase tres courte : on ne lit
 // jamais un morceau plus court seul, on le colle a la phrase suivante.
@@ -4903,6 +4902,21 @@ const VOICE_STOP = new Set(["les", "des", "une", "est", "que", "qui", "pas", "po
   "bien", "the", "and", "for", "that", "this", "with", "you", "are", "was", "were", "have", "has",
   "had", "not", "but", "from", "they", "what", "which", "will", "would", "can", "could", "should",
   "there", "their", "your", "our", "its", "los", "las", "por", "para", "que", "con", "como"]);
+// Ordres d'arret dits a voix haute pour couper la lecture en cours.
+const VOICE_STOP_WORDS = new Set(["stop", "stops", "stoppe", "stoppez", "halte", "halt", "arret",
+  "arrete", "arretes", "arretez", "chut", "silence", "tais", "taisez", "coupe", "coupez", "basta",
+  "para", "parad", "silencio", "callate", "quiet", "shut", "suffit", "assez"]);
+// Vrai si le texte entendu est un ordre d'arret ("stop", "arrete"...) et pas l'echo du texte lu.
+function voiceStopCommand(text, spoken){
+  const low = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const raw = low(text);
+  if (/停|住口|安静|别说了/.test(raw)) return true;
+  const all = raw.replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (!all.length || !all.some((w) => VOICE_STOP_WORDS.has(w))) return false;
+  const said = new Set(low(spoken).replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean));
+  // Echo pur de la voix de l'assistant (tous les mots entendus viennent du texte lu) : pas un ordre.
+  return all.some((w) => !said.has(w));
+}
 // Compare un texte entendu au texte deja lu : vrai si c'est surtout l'echo du haut-parleur.
 function voiceEchoLike(text, spoken){
   const low = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -5815,7 +5829,10 @@ function voiceEndRec(gap, noiseOnly){
   const v = state.voice;
   if (!v.rec) return;
   v.rec = false;
-  const echoOnly = !!noiseOnly || (v.bargeParked && v.afterMs < VOICE_HUSH_MIN_MS);
+  // Pendant une coupure, on transcrit toujours ce qui a ete dit (meme bref : "stop"
+  // dure moins d'une demi-seconde). C'est la dictee qui decide ensuite : ordre d'arret,
+  // vraie question ou simple echo de la voix (la reponse reprend).
+  const echoOnly = !!noiseOnly;
   v.bargeParked = false;
   v.lastMetrics = {silence: Math.round(gap || 0), audio: Math.round(performance.now() - v.recAt), stt: 0,
     speech: Math.round(v.speechMs || 0)};
@@ -5847,7 +5864,17 @@ async function voiceTranscribe(blob){
     if (!text){ voiceAfterEmpty(); return; }
     // Bruit trop court : le STT invente parfois un mot ("Thank you.") sur un souffle.
     if (!parked && typeof m.speech === "number" && m.speech < 200){ voiceAfterEmpty(); return; }
-    if (parked && voiceEchoLike(text, (parked.spokenText || "") + " " + (parked.answer || ""))){
+    const spokenAll = (parked ? (parked.spokenText || "") + " " + (parked.answer || "") : "");
+    if (parked && voiceStopCommand(text, spokenAll)){
+      // "Stop", "arrete"... : la lecture et la generation s'arretent tout de suite.
+      voiceClientLog("ordre d'arret entendu (" + text.slice(0, 40) + ") : lecture coupee");
+      voiceDropTurn(parked);
+      v.lastSound = performance.now();
+      v.cooldownUntil = performance.now() + 800;
+      voiceAfterAnswer();
+      return;
+    }
+    if (parked && voiceEchoLike(text, spokenAll)){
       // C'est la voix de l'assistant entendue par le micro : la reponse continue.
       voiceClientLog("echo de la voix ignore, la reponse reprend");
       voiceAfterEmpty();
