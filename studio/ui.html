@@ -204,6 +204,12 @@
   .spin{display:inline-block;width:8px;height:8px;border-radius:50%;
     border:1.5px solid var(--warn);border-top-color:transparent;animation:sp .7s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
+  .think{margin:0 0 10px;border:1px solid var(--line);border-left:2px solid var(--accent-dim);border-radius:7px;background:#0f1112}
+  .think summary{cursor:pointer;list-style:none;display:flex;gap:6px;align-items:center;padding:5px 9px;font-size:11.5px;color:var(--dim);user-select:none}
+  .think summary::-webkit-details-marker{display:none}
+  .think summary::before{content:"▸";font-size:10px}
+  .think[open] summary::before{content:"▾"}
+  .think-body{padding:0 10px 8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow-y:auto;font-size:12px;line-height:1.5;color:#a9b2b3}
   .body{font-size:13.8px;line-height:1.68;word-wrap:break-word;overflow-wrap:anywhere}
   .body > *:first-child{margin-top:0}
   .body > *:last-child{margin-bottom:0}
@@ -1773,6 +1779,7 @@ const I18N = {
     open_folder_first: "Open a folder in the left panel first",
     describe_image: "Describe this image.", analyze_attachment: "Analyze the attachment.",
     need_folder_code: "Open a folder before using Code mode", thinking: "thinking…",
+    reasoning_title: "Model thinking", reasoning_chars: "{n} characters",
     bad_response: "invalid server response", error_prefix: "Error:", no_answer: "No answer.",
     allow: "Allow", deny: "Deny", allowed: "✓ allowed", denied: "✕ denied",
     unknown_error: "Unknown error", interrupted: "Answer interrupted.",
@@ -2220,6 +2227,7 @@ moss_ref_pick: "Choose an audio file",
     open_folder_first: "Ouvre d'abord un dossier dans le panneau de gauche",
     describe_image: "Décris cette image.", analyze_attachment: "Analyse la pièce jointe.",
     need_folder_code: "Ouvre un dossier avant d'utiliser le mode Code", thinking: "réflexion…",
+    reasoning_title: "Réflexion du modèle", reasoning_chars: "{n} caractères",
     bad_response: "réponse invalide du serveur", error_prefix: "Erreur :", no_answer: "Aucune réponse.",
     allow: "Autoriser", deny: "Refuser", allowed: "✓ autorisé", denied: "✕ refusé",
     unknown_error: "Erreur inconnue", interrupted: "Réponse interrompue.",
@@ -2667,6 +2675,7 @@ moss_ref_pick: "Choisir un audio",
     open_folder_first: "Abre primero una carpeta en el panel izquierdo",
     describe_image: "Describe esta imagen.", analyze_attachment: "Analiza el archivo adjunto.",
     need_folder_code: "Abre una carpeta antes de usar el modo Código", thinking: "pensando…",
+    reasoning_title: "Razonamiento del modelo", reasoning_chars: "{n} caracteres",
     bad_response: "respuesta no válida del servidor", error_prefix: "Error:", no_answer: "Sin respuesta.",
     allow: "Permitir", deny: "Denegar", allowed: "✓ permitido", denied: "✕ denegado",
     unknown_error: "Error desconocido", interrupted: "Respuesta interrumpida.",
@@ -3114,6 +3123,7 @@ moss_ref_pick: "Elegir un audio",
     open_folder_first: "请先在左侧面板打开一个文件夹",
     describe_image: "描述这张图片。", analyze_attachment: "分析这个附件。",
     need_folder_code: "使用代码模式前请先打开一个文件夹", thinking: "思考中…",
+    reasoning_title: "模型的思考", reasoning_chars: "{n} 个字符",
     bad_response: "服务器响应无效", error_prefix: "错误：", no_answer: "没有回答。",
     allow: "允许", deny: "拒绝", allowed: "✓ 已允许", denied: "✕ 已拒绝",
     unknown_error: "未知错误", interrupted: "回答已中断。",
@@ -4099,6 +4109,41 @@ async function send(opts){
   let answer = "";
   let pending = false;
   let aborted = false;
+  // Reflexion du modele : affichee en direct dans un bloc repliable au-dessus de la reponse.
+  let think = "";
+  let thinkNode = null;
+  let thinkTimer = null;
+  const paintThink = () => {
+    thinkTimer = null;
+    if (!thinkNode) return;
+    const box = thinkNode.querySelector(".think-body");
+    const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    box.textContent = think;
+    if (stick) box.scrollTop = box.scrollHeight;
+    thinkNode.querySelector(".ttl").textContent = t("reasoning_title") + " · " +
+      t("reasoning_chars", {n: think.length});
+    if (followBottom) scrollDown();
+  };
+  const addThink = (piece) => {
+    think += piece || "";
+    if (!think) return;
+    if (!thinkNode){
+      thinkNode = document.createElement("details");
+      thinkNode.className = "think";
+      thinkNode.open = true;
+      thinkNode.innerHTML = '<summary><span class="spin"></span><span class="ttl"></span></summary>' +
+        '<div class="think-body"></div>';
+      body.parentNode.insertBefore(thinkNode, body);
+    }
+    if (!thinkTimer) thinkTimer = setTimeout(paintThink, 80);
+  };
+  const finalizeThink = () => {
+    if (thinkTimer){ clearTimeout(thinkTimer); thinkTimer = null; }
+    if (!thinkNode) return;
+    const spin = thinkNode.querySelector(".spin");
+    if (spin) spin.remove();
+    paintThink();
+  };
   // Arret (Stop / Tout arreter) : eteint les spinners et remplace « reflexion... ».
   const showInterrupted = () => {
     if (!answer.trim()) body.innerHTML = "";
@@ -4165,6 +4210,7 @@ async function send(opts){
     state.ctrl = null;
     el("stopBtn").disabled = true;
     body.classList.remove("cursor");
+    finalizeThink();
     if (aborted && !answer.trim()) {
       // Tout arreter / Stop : on remplace « reflexion... » par une note d'arret.
       showInterrupted();
@@ -4204,8 +4250,12 @@ async function send(opts){
         }
       }
       scrollDown();
+    } else if (event === "reasoning") {
+      addThink(data.text || "");
     } else if (event === "delta") {
       if (body.querySelector(".notice")) body.innerHTML = "";
+      // La reponse commence : on replie la reflexion (un clic la rouvre).
+      if (thinkNode && thinkNode.open) thinkNode.open = false;
       answer += data.text || "";
       if (!pending) { pending = true; setTimeout(paintBody, 60); }
     } else if (event === "answer_start") {
@@ -4242,6 +4292,8 @@ async function send(opts){
       paintWorkspace();
     } else if (event === "done") {
       if (typeof data.answer === "string" && !answer) answer = data.answer;
+      if (!think && data.reasoning) addThink(data.reasoning);
+      finalizeThink();
       const thread = el("thread");
       const keep = followBottom ? null : thread.scrollTop;
       body.innerHTML = md(answer);

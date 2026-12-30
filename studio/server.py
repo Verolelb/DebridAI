@@ -6216,8 +6216,14 @@ def chat_turn(text, conv, mode, web, emit, cancelled, docs=None, images=None, vo
     emit("answer_start")
     reasoning = []
     finish = {}
+
+    def on_reason(piece):
+        # Reflexion du modele envoyee en direct (onglet Chat) pendant qu'il reflechit.
+        reasoning.append(piece)
+        emit("reasoning", text=piece)
+
     answer = llm_stream(messages, lambda piece: emit("delta", text=piece),
-                        on_reasoning=lambda piece: reasoning.append(piece),
+                        on_reasoning=on_reason,
                         temperature=0.6, max_tokens=MAX_ANSWER_TOKENS, cancelled=cancelled,
                         finish=finish)
     end_step(emit, step, f"{len(answer)} caracteres")
