@@ -238,31 +238,18 @@ BUNDLED_BIN = Path(_PORTABLE_CFG.get("prism_dir") or (ROOT / "llama-prism"))
 DEFAULT_BIN = Path(r"C:\llama-prism-b12128-d7b2896-bin-win-cuda-13.3-x64")
 # Second binaire, dedie aux modeles Qwen4 (arch qwen4exp : table PLE + MoE).
 QWEN4_BIN = ROOT / "llama-qwen4"
-# Troisieme binaire : modeles Muse Glimmer / Muse Spark (arch muse-glimmer,
-# muse-spark), que le fork PrismML ne connait pas. Build officiel de llama.cpp,
-# telecharge dans llama-muse\ au premier chargement d'un tel modele.
+# Troisieme binaire : build officiel de llama.cpp (ggml-org), telecharge dans
+# llama-muse\ quand le fork PrismML ne reconnait pas un modele (architectures
+# muse-glimmer / muse-spark, ou toute architecture, tokenizer ou vision plus
+# recente que le fork). Les architectures reconnues une fois sont retenues
+# dans engine_map.json pour aller directement au bon moteur.
 MUSE_BIN = ROOT / "llama-muse"
 MUSE_ARCHS = ("muse-glimmer", "muse-spark")
 MUSE_REPO = "ggml-org/llama.cpp"
+# Build de reference si l'API GitHub ne repond pas (telechargement hors ligne).
 MUSE_TAG = "b13810"
 MUSE_DL = f"https://github.com/{MUSE_REPO}/releases/download/{MUSE_TAG}"
 MUSE_BUILD = f"llama-{MUSE_TAG}"
-MUSE_PACKAGES = {
-    "cuda": {
-        "file": f"{MUSE_BUILD}-bin-win-cuda-12.4-x64.zip",
-        "size": 393076277,
-        "cudart": "cudart-llama-bin-win-cuda-12.4-x64.zip",
-        "cudart_size": 391443627,
-    },
-    "vulkan": {
-        "file": f"{MUSE_BUILD}-bin-win-vulkan-x64.zip",
-        "size": 31227762,
-    },
-    "cpu": {
-        "file": f"{MUSE_BUILD}-bin-win-cpu-x64.zip",
-        "size": 27823194,
-    },
-}
 SERVER_BAT = ROOT / "Start_Bonsai_25_27B_Heretic.bat"
 OPEN_BROWSER = os.environ.get("DEBRIDAI_NO_BROWSER") != "1"
 NO_AUTOLOAD = os.environ.get("DEBRIDAI_NO_AUTOLOAD") == "1"
@@ -760,23 +747,111 @@ def muse_installed():
     return (MUSE_BIN / "llama-server.exe").is_file()
 
 
-def install_muse_engine():
+def official_build_number():
+    """Numero de build du moteur officiel installe dans llama-muse (0 si absent)."""
+    binary = MUSE_BIN / "llama-server.exe"
+    if not binary.is_file():
+        return 0
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.run([str(binary), "--version"], capture_output=True, text=True,
+                             timeout=15, creationflags=flags, env=clean_child_env())
+        match = re.search(r"build\s+(\d+)", (out.stdout or "") + (out.stderr or ""))
+        return int(match.group(1)) if match else 0
+    except Exception:
+        return 0
+
+
+_OFFICIAL_RELEASE = {"time": 0.0, "data": None}
+
+
+def official_engine_latest():
+    """Derniere release officielle de llama.cpp : tag, numero de build et liste
+    des fichiers. Cache 10 minutes ; None si l'API GitHub ne repond pas."""
+    now = time.time()
+    if now - _OFFICIAL_RELEASE["time"] < 600:
+        return _OFFICIAL_RELEASE["data"]
+    data = None
+    try:
+        resp = requests.get(
+            f"https://api.github.com/repos/{MUSE_REPO}/releases/latest",
+            headers={"User-Agent": f"DebridAI/{APP_VERSION}",
+                     "Accept": "application/vnd.github+json"},
+            timeout=10)
+        if resp.status_code == 200:
+            rel = resp.json()
+            tag = str(rel.get("tag_name") or "").strip()
+            number = re.search(r"(\d+)", tag)
+            assets = {str(a.get("name") or ""): a for a in rel.get("assets") or []}
+            if tag and number and assets:
+                data = {"tag": tag, "build": int(number.group(1)), "assets": assets}
+    except Exception as exc:
+        log("llama.cpp officiel : version introuvable (" + repr(exc) + ")")
+    _OFFICIAL_RELEASE.update({"time": now, "data": data})
+    return data
+
+
+def official_package(assets, package):
+    """Fichiers Windows du build officiel pour un paquet (cuda, vulkan, cpu).
+    Si la release n'est pas connue, retombe sur le build de reference."""
+    suffix = {"cuda": "-bin-win-cuda-12.4-x64.zip",
+              "vulkan": "-bin-win-vulkan-x64.zip",
+              "cpu": "-bin-win-cpu-x64.zip"}.get(package)
+    if not suffix:
+        return None
+    main = None
+    for name, asset in (assets or {}).items():
+        if name.startswith("llama-") and name.endswith(suffix):
+            main = asset
+            break
+    if main is not None:
+        out = {"file": main.get("name"), "url": main.get("browser_download_url")}
+        if package == "cuda":
+            cudart = (assets or {}).get("cudart-llama-bin-win-cuda-12.4-x64.zip")
+            if cudart:
+                out.update({"cudart": cudart.get("name"),
+                            "cudart_url": cudart.get("browser_download_url")})
+        return out
+    # Pas d'API : build de reference connu (b13810).
+    pin = {"cuda": "cuda-12.4", "vulkan": "vulkan", "cpu": "cpu"}[package]
+    name = f"{MUSE_BUILD}-bin-win-{pin}-x64.zip"
+    out = {"file": name, "url": f"{MUSE_DL}/{name}"}
+    if package == "cuda":
+        cname = "cudart-llama-bin-win-cuda-12.4-x64.zip"
+        out.update({"cudart": cname, "cudart_url": f"{MUSE_DL}/{cname}"})
+    return out
+
+
+def install_muse_engine(force_latest=False):
     """Telecharge le build officiel de llama.cpp dans llama-muse\ (bloquant :
-    a appeler dans le thread de chargement). True si llama-server.exe est pret."""
-    if muse_installed():
-        return True
+    a appeler dans le thread de chargement).
+    - Sans force_latest : ne fait rien si un moteur est deja installe.
+    - Avec force_latest : n'installe que si la derniere release officielle est
+      plus recente que le moteur installe (ou s'il est absent).
+    Retourne True si llama-server.exe est pret."""
+    installed = official_build_number()
+    latest = official_engine_latest()
+    if installed:
+        if not force_latest:
+            return True
+        if not latest or latest["build"] <= installed:
+            return True
     package = detect_gpu().get("recommended") or "cpu"
-    info = MUSE_PACKAGES.get(package) or MUSE_PACKAGES["cpu"]
+    info = official_package((latest or {}).get("assets") or {}, package)
+    if not info:
+        info = official_package({}, "cpu")
     tmpdir = Path(tempfile.mkdtemp(prefix="debridai-muse-"))
     try:
         MUSE_BIN.mkdir(parents=True, exist_ok=True)
         need_cudart = bool(info.get("cudart")) and not any(MUSE_BIN.glob("cudart64_*.dll"))
-        names = [info["file"]] + ([info["cudart"]] if need_cudart else [])
+        files = [(info["file"], info["url"])]
+        if need_cudart:
+            files.append((info["cudart"], info["cudart_url"]))
         archives = []
-        for name in names:
+        for name, url in files:
             target = tmpdir / name
             log("llama-muse : telechargement de " + name)
-            with requests.get(f"{MUSE_DL}/{name}", stream=True, timeout=(10, 60),
+            with requests.get(url, stream=True, timeout=(10, 60),
                               headers={"User-Agent": f"DebridAI/{APP_VERSION}"}) as resp:
                 resp.raise_for_status()
                 total = int(resp.headers.get("Content-Length") or 0)
@@ -2357,15 +2432,46 @@ def gguf_arch(path):
     return arch
 
 
+_ENGINE_MAP = None
+
+
+def engine_map():
+    """Architectures deja reconnues comme non supportees par llama-prism :
+    {"muse-glimmer": "muse", ...} (fichier studio\\data\\engine_map.json)."""
+    global _ENGINE_MAP
+    if _ENGINE_MAP is None:
+        try:
+            data = json.loads((DATA / "engine_map.json").read_text(encoding="utf-8"))
+            _ENGINE_MAP = {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+        except Exception:
+            _ENGINE_MAP = {}
+    return _ENGINE_MAP
+
+
+def engine_map_set(arch, engine):
+    if not arch or engine_map().get(arch) == engine:
+        return
+    engine_map()[arch] = engine
+    try:
+        (DATA / "engine_map.json").write_text(json.dumps(engine_map(), indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def wants_official_engine(arch):
+    return arch in MUSE_ARCHS or engine_map().get(arch) == "muse"
+
+
 def server_binary(model):
-    """Binaire adapte au modele : llama-qwen4 pour qwen4exp, llama-muse pour
-    muse-glimmer / muse-spark, sinon llama-prism."""
+    """Binaire adapte au modele : llama-qwen4 pour qwen4exp, moteur officiel
+    llama-muse pour les architectures non reconnues par le fork PrismML,
+    sinon llama-prism."""
     arch = (model or {}).get("arch") or ""
     if arch == "qwen4exp":
         candidate = QWEN4_BIN / "llama-server.exe"
         if candidate.is_file():
             return candidate
-    if arch in MUSE_ARCHS:
+    if wants_official_engine(arch):
         candidate = MUSE_BIN / "llama-server.exe"
         return candidate if candidate.is_file() else None
     return find_llama_bin()
@@ -2715,64 +2821,30 @@ def tail_log(lines=14):
     return "\n".join(rows[-lines:])[-1200:]
 
 
-def start_model(name, reason="demande"):
-    """Demarre le modele demande (bloquant : a appeler dans un thread)."""
-    STOP_ALL.clear()
-    with START_LOCK:
-        if STOP_ALL.is_set():
-            with LLM_LOCK:
-                LLM.update({"state": "idle", "detail": "", "error": None})
-            return False
-        return _start_model(name, reason)
-
-
-def _start_model(name, reason="demande"):
-    if EXTERNAL_LLM:
-        ready = llm_ready()
-        with LLM_LOCK:
-            LLM.update({"state": "ready" if ready else "error",
-                        "detail": "serveur externe", "model": name,
-                        "error": None if ready else f"Aucun serveur sur {LLM_URL}"})
-        return ready
-    model = get_model(name)
-    if not model:
-        with LLM_LOCK:
-            LLM.update({"state": "error", "error": "Aucun fichier .gguf trouve.",
-                        "detail": "aucun modele"})
+def _llm_unsupported_log():
+    """Vrai si le journal llama-server montre que le moteur ne connait pas
+    l'architecture, le tokenizer ou la vision du modele (modele plus recent
+    que le moteur)."""
+    try:
+        text = LLAMA_LOG.read_text(encoding="utf-8", errors="replace").lower()
+    except OSError:
         return False
-    arch = model.get("arch") or ""
-    if arch in MUSE_ARCHS and not muse_installed():
-        with LLM_LOCK:
-            LLM.update({"state": "loading", "detail": "installation du moteur llama-muse",
-                        "model": model["name"], "error": None})
-        log("muse : installation du moteur llama-muse")
-        install_muse_engine()
-    binary = server_binary(model)
-    if not binary:
-        with LLM_LOCK:
-            if arch in MUSE_ARCHS:
-                LLM.update({"state": "error", "detail": "moteur llama-muse absent",
-                            "error": "Le moteur llama-muse n'a pas pu etre installe "
-                                     "(telechargement de llama.cpp " + MUSE_TAG +
-                                     "). Detail dans studio\\data\\studio.log."})
-            else:
-                LLM.update({"state": "error", "detail": "llama-server introuvable",
-                            "error": "llama-server.exe introuvable (DEBRIDAI_LLAMA_BIN)."})
+    markers = ("unknown model architecture", "unsupported model architecture",
+               "unknown architecture", "unknown pre-tokenizer", "unknown tokenizer",
+               "failed to load clip model")
+    return any(marker in text for marker in markers)
+
+
+def _is_official_binary(binary):
+    try:
+        return Path(binary).resolve().parent == MUSE_BIN.resolve()
+    except OSError:
         return False
 
-    with LLM_LOCK:
-        if LLM["proc"] is not None and LLM["model"] == model["name"] and llm_ready():
-            LLM.update({"state": "ready", "detail": model["label"]})
-            return True
-        LLM.update({"state": "loading", "detail": "arret du modele precedent",
-                    "model": model["name"], "error": None})
 
-    stop_llm()
-    with LLM_LOCK:
-        LLM.update({"state": "loading", "detail": "demarrage de llama-server",
-                    "model": model["name"], "started": time.time()})
-
-    log(f"chargement de {model['name']} ({reason})")
+def _try_model_binary(binary, model):
+    """Essaie 'normal' puis 'minimal' avec ce binaire. True si le modele
+    repond ; sinon LLM passe en erreur avec la fin du journal."""
     for attempt in ("normal", "minimal"):
         proc, alias = spawn_llm(binary, model, minimal=(attempt == "minimal"))
         deadline = time.time() + 300
@@ -2815,6 +2887,106 @@ def _start_model(name, reason="demande"):
                             "model": model["name"]})
             log("echec du chargement du modele")
             return False
+    return False
+
+
+def start_model(name, reason="demande"):
+    """Demarre le modele demande (bloquant : a appeler dans un thread)."""
+    STOP_ALL.clear()
+    with START_LOCK:
+        if STOP_ALL.is_set():
+            with LLM_LOCK:
+                LLM.update({"state": "idle", "detail": "", "error": None})
+            return False
+        return _start_model(name, reason)
+
+
+def _start_model(name, reason="demande"):
+    if EXTERNAL_LLM:
+        ready = llm_ready()
+        with LLM_LOCK:
+            LLM.update({"state": "ready" if ready else "error",
+                        "detail": "serveur externe", "model": name,
+                        "error": None if ready else f"Aucun serveur sur {LLM_URL}"})
+        return ready
+    model = get_model(name)
+    if not model:
+        with LLM_LOCK:
+            LLM.update({"state": "error", "error": "Aucun fichier .gguf trouve.",
+                        "detail": "aucun modele"})
+        return False
+    arch = model.get("arch") or ""
+    if wants_official_engine(arch) and not muse_installed():
+        with LLM_LOCK:
+            LLM.update({"state": "loading", "detail": "installation du moteur llama-muse",
+                        "model": model["name"], "error": None})
+        log("muse : installation du moteur llama-muse")
+        install_muse_engine()
+    binary = server_binary(model)
+    if not binary:
+        with LLM_LOCK:
+            if wants_official_engine(arch):
+                LLM.update({"state": "error", "detail": "moteur llama-muse absent",
+                            "error": "Le moteur officiel llama.cpp (llama-muse) n'a pas pu "
+                                     "etre installe. Detail dans studio\\data\\studio.log."})
+            else:
+                LLM.update({"state": "error", "detail": "llama-server introuvable",
+                            "error": "llama-server.exe introuvable (DEBRIDAI_LLAMA_BIN)."})
+        return False
+
+    with LLM_LOCK:
+        if LLM["proc"] is not None and LLM["model"] == model["name"] and llm_ready():
+            LLM.update({"state": "ready", "detail": model["label"]})
+            return True
+        LLM.update({"state": "loading", "detail": "arret du modele precedent",
+                    "model": model["name"], "error": None})
+
+    stop_llm()
+    with LLM_LOCK:
+        LLM.update({"state": "loading", "detail": "demarrage de llama-server",
+                    "model": model["name"], "started": time.time()})
+
+    log(f"chargement de {model['name']} ({reason})")
+    if _try_model_binary(binary, model):
+        return True
+    if STOP_ALL.is_set() or not _llm_unsupported_log():
+        return False
+    # Le moteur utilise ne reconnait pas le modele (architecture, tokenizer ou
+    # vision plus recents) : basculer sur le build officiel de llama.cpp.
+    official = MUSE_BIN / "llama-server.exe"
+    if _is_official_binary(binary):
+        # Build officiel deja en place : le mettre a jour s'il est plus ancien.
+        latest = official_engine_latest()
+        if latest and latest["build"] > official_build_number():
+            log(f"modele non reconnu par llama-muse : mise a jour du moteur officiel")
+            with LLM_LOCK:
+                LLM.update({"state": "loading", "detail": "mise a jour du moteur llama-muse",
+                            "model": model["name"], "started": time.time(), "error": None})
+            install_muse_engine(force_latest=True)
+            log(f"chargement de {model['name']} avec le nouveau llama-muse")
+            if _try_model_binary(official, model):
+                return True
+        return False
+    log(f"modele non reconnu par {Path(binary).parent.name} : bascule sur llama-muse")
+    with LLM_LOCK:
+        LLM.update({"state": "loading", "detail": "installation du moteur officiel llama.cpp",
+                    "model": model["name"], "error": None})
+    install_muse_engine(force_latest=True)
+    if not official.is_file():
+        log("llama-muse : installation impossible")
+        with LLM_LOCK:
+            LLM.update({"state": "error", "detail": "moteur officiel absent",
+                        "error": "Le moteur officiel llama.cpp (llama-muse) n'a pas pu "
+                                 "etre installe. Detail dans studio\\data\\studio.log.",
+                        "model": model["name"]})
+        return False
+    with LLM_LOCK:
+        LLM.update({"state": "loading", "detail": "demarrage de llama-muse",
+                    "model": model["name"], "started": time.time(), "error": None})
+    log(f"chargement de {model['name']} avec llama-muse")
+    if _try_model_binary(official, model):
+        engine_map_set(arch, "muse")
+        return True
     return False
 
 

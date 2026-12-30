@@ -43,7 +43,7 @@ Rules:
 - **Multi-part models** (`...-000001-of-000002.gguf`): keep all parts in the same folder.
 - **Draft head (MTP)**: if the file name contains `-mtp`, DebridAI enables speculative decoding.
 - **Qwen 4** (`qwen4exp` architecture): also install the dedicated `llama-server.exe` in `llama-qwen4\` (next to this folder).
-- **Muse Glimmer / Muse Spark** (`muse-glimmer`, `muse-spark` architectures): no manual step. DebridAI downloads the official `llama.cpp` build into `llama-muse\` the first time you load the model.
+- **New architectures** (for example `muse-glimmer` / `muse-spark`): no manual step. If `llama-prism` does not recognise a model, DebridAI downloads or updates the official `llama.cpp` build into `llama-muse\` the first time you load it, then remembers the architecture.
 - Models are loaded on demand from the interface. The previous model unloads when you switch.
 
 Nothing in this folder is saved to Git (only this README is tracked).

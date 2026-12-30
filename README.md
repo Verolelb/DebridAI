@@ -101,7 +101,7 @@ DebridAI can run **any GGUF model** that your `llama-server` build supports. Put
 
 - **Google Gemma** (Gemma 2, Gemma 3, Gemma 4): yes, as GGUF. For image input, put the matching `mmproj` file next to the model.
 - **Qwen**: Qwen 2.5, Qwen 3 and similar models work with `llama-prism\`. Models with the `qwen4exp` architecture (Qwen 4) use a separate binary in `llama-qwen4\`.
-- **Muse Glimmer / Muse Spark** (`muse-glimmer`, `muse-spark` architectures): these models need a recent official `llama.cpp` build, which the PrismML fork does not have yet. The first time you load one, DebridAI downloads the official build (`b13810`) into `llama-muse\` by itself and then starts the model. Put the matching `mmproj` file next to the model for images.
+- **New architectures (automatic fallback)**: when `llama-prism` does not know a model (unknown architecture, tokenizer or vision file, like Muse Glimmer / Muse Spark), DebridAI downloads or updates the official `llama.cpp` build into `llama-muse\`, retries with it and remembers that architecture in `studio\data\engine_map.json`, so the next loads go straight to the right engine. Put the matching `mmproj` file next to the model for images.
 - **Other families**: Llama, Mistral, DeepSeek, Phi, GLM and others, as long as your `llama-server` build supports their architecture.
 - **Vision**: if a `*mmproj*.gguf` file sits next to the model, DebridAI passes it automatically.
 - **Formats**: GGUF only.
@@ -201,7 +201,7 @@ DebridAI\
   models\                     Your .gguf files and voice models (ignored by Git, README.md tracked)
   llama-prism\                llama-server binary and DLLs (ignored by Git, README.md tracked)
   llama-qwen4\                llama-server binary for Qwen4 models (ignored by Git)
-  llama-muse\                 official llama.cpp binary for Muse Glimmer models (created on demand, ignored by Git)
+  llama-muse\                 official llama.cpp binary for new architectures (created on demand, ignored by Git)
 ```
 
 ## License
