@@ -68,6 +68,7 @@
   .chats .none{color:var(--dim);font-size:12px;padding:6px 8px;font-style:italic}
   .side-backup{flex:none;margin:4px 12px 2px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--muted)}
   .side-backup:hover{color:#fff}
+  .side-ctl{flex:none;margin:6px 10px 4px;padding:9px 10px}
   .side-split{flex:none;height:14px;margin:0 8px 2px;cursor:row-resize;display:flex;align-items:center;justify-content:center;touch-action:none;border-radius:6px}
   .side-split::before{content:"";width:46px;height:4px;border-radius:99px;background:#2a2e30;transition:background .15s}
   .side-split:hover::before,.side-split.drag::before{background:var(--accent-dim)}
@@ -657,7 +658,7 @@
   .voice-msg.sys{align-self:center;color:var(--dim);font-size:11.5px;padding:2px;text-align:center}
   @media (max-width:860px){
     .app{grid-template-columns:60px 1fr}
-    .brand span,.brand b,.side-label,.newbtn span,.chat .t,.chat .tag,.side-foot{display:none}
+    .brand span,.brand b,.side-label,.newbtn span,.chat .t,.chat .tag,.side-foot,.side-ctl{display:none}
     .composer-wrap{padding:8px 10px 12px}
     .wrap{padding:0 12px}
   }
@@ -687,12 +688,15 @@
     <div class="side-label" data-i18n="conversations">Conversations</div>
     <div class="chats" id="chats"><div class="none" data-i18n="no_chats">No conversations</div></div>
     <button class="mini side-backup" id="sideBackupBtn" data-i18n-title="backup_open_tip" title="Open the backups folder">📂 <span data-i18n="backup_open">Folder</span></button>
+    <!-- Toujours visible : hors de la zone qui defile (.side-foot) -->
+    <div class="side-card side-ctl" id="sideCtl">
+      <button class="mini" id="stopAllBtn" data-i18n-title="stop_all_tip" title="Stop everything running">■ <span data-i18n="stop_all">Stop all</span></button>
+      <button class="mini" id="unloadAllBtn" data-i18n-title="unload_all_tip" title="Unload every model and free RAM and VRAM">⏏ <span data-i18n="unload_all">Unload all</span></button>
+    </div>
     <div class="side-split" id="sideSplit" role="separator" aria-orientation="horizontal" data-i18n-title="side_split_tip" title="Drag up or down to resize the list. Double-click to reset."></div>
     <div class="side-foot">
-      <div class="side-card" id="sideCtl">
-        <button class="mini" id="stopAllBtn" data-i18n-title="stop_all_tip" title="Stop everything running">■ <span data-i18n="stop_all">Stop all</span></button>
-        <button class="mini" id="unloadAllBtn" data-i18n-title="unload_all_tip" title="Unload every model and free RAM and VRAM">⏏ <span data-i18n="unload_all">Unload all</span></button>
-        <div class="lbl" style="margin-top:8px" data-i18n="silence">Stop on silence</div>
+      <div class="side-card" id="sideDict">
+        <div class="lbl" data-i18n="silence">Stop on silence</div>
         <select id="sideSilence" data-i18n-title="silence_desc" title="Dictation stops by itself after this time without speech. 0 = off.">
           <option value="0" data-i18n="silence_off">Off</option>
           <option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option>
