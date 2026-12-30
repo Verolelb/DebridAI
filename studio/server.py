@@ -4569,6 +4569,139 @@ def _pocket_take_state(wav, spoken):
     return True, lufs, ""
 
 
+POCKET_TAIL_GAP_S = 0.12      # silence avant un son ajoute en fin de phrase
+POCKET_TAIL_MAX_S = 0.48      # duree maximale du son ajoute
+POCKET_TAIL_SOFT_DB = 6.0     # sans dictee : un bloc plus faible que ca sous la parole est un parasite
+
+
+def _tts_tail_words(text):
+    """Mots normalises (minuscules, sans accents ni ponctuation) pour comparer dictee et texte."""
+    import unicodedata
+    flat = unicodedata.normalize("NFD", str(text or "").lower())
+    flat = "".join(ch for ch in flat if unicodedata.category(ch) != "Mn")
+    flat = flat.replace("'", " ").replace("\u2019", " ")
+    return re.findall(r"[a-z0-9]+", flat)
+
+
+def _tts_tail_same(a, b):
+    if a == b:
+        return True
+    if len(a) >= 4 and len(b) >= 4:
+        import difflib
+        return difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+    return len(a) >= 3 and len(b) >= 3 and a[:3] == b[:3]
+
+
+def _tts_stt_ready():
+    try:
+        return (STT_MODEL != CANARY_ENGINE and stt_installed()
+                and importlib.util.find_spec("sherpa_onnx") is not None)
+    except Exception:
+        return False
+
+
+def _tts_tail_cut(wav, spoken, stt=None, asr=None):
+    """Retire un son parasite colle apres la phrase ("mm", "euh", "yeah", souffle...).
+
+    Pocket TTS ajoute parfois un petit son apres un silence, juste apres le point
+    ou le point d'interrogation. On transcrit le dernier bloc audible : s'il ne
+    correspond pas a la fin du texte, c'est un parasite et on le coupe.
+    Renvoie (wav, note pour le journal).
+    """
+    try:
+        with wave.open(io.BytesIO(wav), "rb") as w:
+            if w.getsampwidth() != 2 or w.getcomptype() != "NONE":
+                return wav, ""
+            ch = w.getnchannels()
+            rate = w.getframerate()
+            samples = array.array("h")
+            samples.frombytes(w.readframes(w.getnframes()))
+        n = len(samples)
+        win = max(1, int(rate * 0.01)) * ch   # trames de 10 ms
+        nfr = n // win
+        if nfr < 20:
+            return wav, ""
+        levels = []
+        for i in range(nfr):
+            seg = samples[i * win:(i + 1) * win]
+            ms = sum(v * v for v in seg) / len(seg)
+            levels.append(20 * math.log10(max(math.sqrt(ms) / 32768.0, 1e-6)))
+        ordered = sorted(levels)
+        top = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
+        gate = max(-50.0, top - 26.0)
+        act = [v >= gate for v in levels]
+        last = nfr - 1
+        while last >= 0 and not act[last]:
+            last -= 1
+        if last < 0:
+            return wav, ""
+        first = last
+        while first > 0 and act[first - 1]:
+            first -= 1
+        gap = 0
+        k = first - 1
+        while k >= 0 and not act[k]:
+            gap += 1
+            k -= 1
+        run_end = k
+        before = 0
+        while k >= 0 and act[k]:
+            before += 1
+            k -= 1
+        frame_s = win / float(ch * rate)
+        block_s = (last - first + 1) * frame_s
+        gap_s = gap * frame_s
+        # Il faut de la parole avant le silence (pas seulement le debut du fichier).
+        spoken_s = sum(1 for v in act[:first] if v) * frame_s
+        if gap_s < POCKET_TAIL_GAP_S or block_s > POCKET_TAIL_MAX_S or before < 1 or spoken_s < 0.25:
+            return wav, ""
+        block = samples[first * win:(last + 1) * win]
+        # Niveau du bloc compare a la parole de toute la phrase.
+        speech = sorted(levels[i] for i in range(first) if act[i])
+        speech_med = speech[len(speech) // 2] if speech else top
+        block_db = sum(levels[first:last + 1]) / max(1, last - first + 1)
+        if stt is None:
+            stt = _tts_stt_ready()
+        if not stt:
+            # Sans dictee, impossible de distinguer un mot d'un parasite : on ne touche a rien.
+            return wav, ""
+        try:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(ch)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(block.tobytes())
+            if asr is not None:
+                heard = str(asr(buf.getvalue()) or "").strip()
+            else:
+                heard = str(transcribe_audio(buf.getvalue(), "audio/wav")[0] or "").strip()
+        except Exception:
+            return wav, ""
+        words = _tts_tail_words(heard)
+        if words:
+            tail = _tts_tail_words(spoken)[-max(3, len(words) + 1):]
+            junk = not any(_tts_tail_same(a, b) for a in words for b in tail)
+        else:
+            # Bloc non reconnu : un son nettement plus faible que la parole est un
+            # souffle parasite, et un son tres court (< 160 ms) ne peut pas etre un mot.
+            junk = block_db < speech_med - POCKET_TAIL_SOFT_DB or block_s <= 0.16
+        if not junk:
+            return wav, ""
+        out = samples[:first * win]
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(ch)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(out.tobytes())
+        note = "son parasite en fin de phrase retire (%.0f ms apres un silence de %.0f ms%s)" % (
+            block_s * 1000, gap_s * 1000, (", entendu: " + heard) if heard else "")
+        return buf.getvalue(), note
+    except Exception:
+        return wav, ""
+
+
 def _pocket_ref_b64(ref_path):
     try:
         return base64.b64encode(Path(ref_path).read_bytes()).decode("ascii")
@@ -4615,6 +4748,9 @@ def pocket_synthesize(text, lang="en", ref_path=None):
             ("prise valide (%.1f LUFS)" % best_l) if ok else
             ("toujours inutilisable (%.1f LUFS, %s)" % (best_l, reason)),
             tries))
+    best, tail_note = _tts_tail_cut(best, spoken)
+    if tail_note:
+        log("pocket-tts : " + tail_note)
     return _tts_normalize_wav(best), ""
 
 
