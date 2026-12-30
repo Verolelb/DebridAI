@@ -770,6 +770,16 @@
           <button class="mini pri" id="sidePromptSave" data-i18n="save">Save</button>
           <button class="mini" id="sidePromptClear" data-i18n="sysprompt_clear">Clear</button>
         </div>
+        <div class="wsrow" style="margin-top:6px">
+          <input type="text" id="sidePromptName" maxlength="60" autocomplete="off"
+            data-i18n-placeholder="sysprompt_name_ph" placeholder="Prompt name">
+          <button class="mini" id="sidePromptKeep" data-i18n-title="sysprompt_keep_tip"
+            title="Save this text to the list">＋</button>
+        </div>
+        <div class="wsrow" style="margin-top:5px">
+          <select id="sidePromptPick" data-i18n-title="sysprompt_pick_tip" title="Load a saved prompt"></select>
+          <button class="mini" id="sidePromptDrop" data-i18n-title="delete" title="Delete">×</button>
+        </div>
         <div class="hint" id="sidePromptHint"></div>
       </div>
       <div class="side-card" id="voiceCard">
@@ -1894,6 +1904,13 @@ const I18N = {
     sysprompt_clear: "Clear", sysprompt_default: "Back to default profile",
     sysprompt_saved: "Default profile restored", sysprompt_count: "{n} characters",
     sideprompt_saved: "Role saved", sideprompt_cleared: "Role cleared",
+    sysprompt_name_ph: "Prompt name", sysprompt_keep_tip: "Save this text to the list",
+    sysprompt_pick_tip: "Load a saved prompt", sysprompt_pick_ph: "— Saved prompts —",
+    sysprompt_kept: "Prompt saved: {name}",
+    sysprompt_loaded: "Prompt loaded: {name}. Click Save to apply it.",
+    sysprompt_dropped: "Prompt deleted: {name}",
+    sysprompt_need_name: "Give the prompt a name", sysprompt_need_text: "Write the prompt first",
+    sysprompt_need_pick: "Choose a saved prompt in the list",
     sysprompt_replace_warn: "Replace mode: your text becomes the whole system message. The built-in rules (sources, markdown) are no longer sent.",
     sysprompt_hint: "Saved in studio\\data\\settings.json (key system_prompt). Takes effect at the next answer, no model reload. In Code mode, your text only sets the tone of the final answer: the agent keeps its JSON actions.",
     sp_preset_teacher: "Patient teacher", sp_preset_engineer: "Senior engineer",
@@ -2334,6 +2351,13 @@ moss_ref_pick: "Choose an audio file",
     sysprompt_clear: "Vider", sysprompt_default: "Revenir au profil par défaut",
     sysprompt_saved: "Profil par défaut rétabli", sysprompt_count: "{n} caractères",
     sideprompt_saved: "Rôle enregistré", sideprompt_cleared: "Rôle effacé",
+    sysprompt_name_ph: "Nom du prompt", sysprompt_keep_tip: "Sauvegarder ce texte dans la liste",
+    sysprompt_pick_tip: "Charger un prompt sauvegardé", sysprompt_pick_ph: "— Mes prompts —",
+    sysprompt_kept: "Prompt sauvegardé : {name}",
+    sysprompt_loaded: "Prompt chargé : {name}. Clique sur Enregistrer pour l'appliquer.",
+    sysprompt_dropped: "Prompt supprimé : {name}",
+    sysprompt_need_name: "Donne un nom au prompt", sysprompt_need_text: "Écris d'abord le prompt",
+    sysprompt_need_pick: "Choisis un prompt dans la liste",
     sysprompt_replace_warn: "Mode remplacer : ton texte devient tout le message système. Les règles internes (sources, markdown) ne sont plus envoyées.",
     sysprompt_hint: "Enregistré dans studio\\data\\settings.json (clé system_prompt). Effet à la prochaine réponse, sans recharger le modèle. En mode Code, ton texte règle seulement le ton de la réponse finale : l'agent garde ses actions JSON.",
     sp_preset_teacher: "Professeur patient", sp_preset_engineer: "Ingénieur senior",
@@ -2774,6 +2798,13 @@ moss_ref_pick: "Choisir un audio",
     sysprompt_clear: "Vaciar", sysprompt_default: "Volver al perfil por defecto",
     sysprompt_saved: "Perfil por defecto restaurado", sysprompt_count: "{n} caracteres",
     sideprompt_saved: "Rol guardado", sideprompt_cleared: "Rol borrado",
+    sysprompt_name_ph: "Nombre del prompt", sysprompt_keep_tip: "Guardar este texto en la lista",
+    sysprompt_pick_tip: "Cargar un prompt guardado", sysprompt_pick_ph: "— Mis prompts —",
+    sysprompt_kept: "Prompt guardado: {name}",
+    sysprompt_loaded: "Prompt cargado: {name}. Pulsa Guardar para aplicarlo.",
+    sysprompt_dropped: "Prompt borrado: {name}",
+    sysprompt_need_name: "Ponle un nombre al prompt", sysprompt_need_text: "Escribe primero el prompt",
+    sysprompt_need_pick: "Elige un prompt de la lista",
     sysprompt_replace_warn: "Modo reemplazar: tu texto se convierte en todo el mensaje del sistema. Las reglas internas (fuentes, markdown) ya no se envían.",
     sysprompt_hint: "Guardado en studio\\data\\settings.json (clave system_prompt). Se aplica en la siguiente respuesta, sin recargar el modelo. En modo Código, tu texto solo fija el tono de la respuesta final: el agente conserva sus acciones JSON.",
     sp_preset_teacher: "Profesor paciente", sp_preset_engineer: "Ingeniero senior",
@@ -3214,6 +3245,13 @@ moss_ref_pick: "Elegir un audio",
     sysprompt_clear: "清空", sysprompt_default: "恢复默认配置",
     sysprompt_saved: "已恢复默认配置", sysprompt_count: "{n} 个字符",
     sideprompt_saved: "角色已保存", sideprompt_cleared: "角色已清除",
+    sysprompt_name_ph: "提示名称", sysprompt_keep_tip: "将此文本保存到列表",
+    sysprompt_pick_tip: "载入已保存的提示", sysprompt_pick_ph: "— 已保存的提示 —",
+    sysprompt_kept: "提示已保存：{name}",
+    sysprompt_loaded: "已载入提示：{name}。点击保存以应用。",
+    sysprompt_dropped: "提示已删除：{name}",
+    sysprompt_need_name: "请给提示起个名字", sysprompt_need_text: "请先填写提示内容",
+    sysprompt_need_pick: "请在列表中选择一个提示",
     sysprompt_replace_warn: "替换模式：你的文字将成为整个系统消息，内置规则（来源、Markdown）不再发送。",
     sysprompt_hint: "保存在 studio\\data\\settings.json（键 system_prompt）。下一次回答即生效，无需重新加载模型。在代码模式下，你的文字只决定最终回答的语气：代理仍保持 JSON 动作。",
     sp_preset_teacher: "耐心的老师", sp_preset_engineer: "资深工程师",
@@ -3410,7 +3448,7 @@ const state = {
   models: [], model: null, modelPick: null, modelSeen: undefined, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
     pocket:null, pocketRef:"", pocketRefName:"", sheetMode:"choose"},
-  update: {status: "idle", info: null},
+  sprompts: [], update: {status: "idle", info: null},
   llama: {open: false, step: 1, pkg: "", gpu: null, status: {}, progress: {}, timer: null, t0: 0, b0: 0},
   profile: {data: null}, firstSuggest: null, portable: null, spMode: "add",
   updateJob: null,
@@ -6440,18 +6478,35 @@ async function saveSidePrompt(patch, note){
   try {
     const data = await api("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify(patch)});
-    if (data.error){ paintSidePromptHint(data.error, "err"); toast(data.error, true); return; }
+    if (data.error){ paintSidePromptHint(data.error, "err"); toast(data.error, true); return null; }
     const box = el("setSysPrompt");
     if (box && "system_prompt" in patch) box.value = patch.system_prompt;
     if ("system_prompt_mode" in patch) state.spMode = patch.system_prompt_mode === "replace" ? "replace" : "add";
     paintSysPrompt();
+    if ("sys_prompts" in patch){
+      const v = (data.values || {}).sys_prompts;
+      state.sprompts = Array.isArray(v) ? v : [];
+      paintSidePrompts();
+    }
     paintSidePromptHint(note, "ok");
     toast(note);
+    return data;
   } catch (err) {
     const msg = t("save_settings_error", {msg: err.message});
     paintSidePromptHint(msg, "err");
     toast(msg, true);
+    return null;
   }
+}
+function paintSidePrompts(){
+  const select = el("sidePromptPick");
+  if (!select) return;
+  const keep = select.value;
+  const list = state.sprompts || [];
+  select.innerHTML = '<option value="">' + esc(t("sysprompt_pick_ph")) + "</option>" +
+    list.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
+  if (list.some((p) => p.name === keep)) select.value = keep;
+  el("sidePromptDrop").disabled = !list.length;
 }
 el("sidePromptSave").onclick = () => saveSidePrompt({
   system_prompt: el("sidePrompt").value.trim(),
@@ -6461,13 +6516,44 @@ el("sidePromptClear").onclick = () => {
   syncSysPromptSide("", "add");
   saveSidePrompt({system_prompt: "", system_prompt_mode: "add"}, t("sideprompt_cleared"));
 };
+el("sidePromptKeep").onclick = async () => {
+  const name = el("sidePromptName").value.trim();
+  const text = el("sidePrompt").value.trim();
+  const mode = el("sidePromptMode").value === "replace" ? "replace" : "add";
+  if (!text){ paintSidePromptHint(t("sysprompt_need_text"), "err"); return; }
+  if (!name){ paintSidePromptHint(t("sysprompt_need_name"), "err"); el("sidePromptName").focus(); return; }
+  const list = (state.sprompts || []).filter((p) => p.name.toLowerCase() !== name.toLowerCase());
+  list.push({name, text, mode});
+  const data = await saveSidePrompt({sys_prompts: list}, t("sysprompt_kept", {name}));
+  if (data){ el("sidePromptPick").value = name; }
+};
+el("sidePromptPick").onchange = () => {
+  const name = el("sidePromptPick").value;
+  if (!name){ paintSidePromptHint(""); return; }
+  const item = (state.sprompts || []).find((p) => p.name === name);
+  if (!item) return;
+  syncSysPromptSide(item.text, item.mode);
+  el("sidePromptName").value = item.name;
+  paintSidePromptHint(t("sysprompt_loaded", {name}), "ok");
+};
+async function dropSidePrompt(){
+  const name = el("sidePromptPick").value;
+  if (!name){ paintSidePromptHint(t("sysprompt_need_pick"), "err"); return; }
+  const list = (state.sprompts || []).filter((p) => p.name !== name);
+  const data = await saveSidePrompt({sys_prompts: list}, t("sysprompt_dropped", {name}));
+  if (data) el("sidePromptPick").value = "";
+}
+el("sidePromptDrop").onclick = dropSidePrompt;
 el("sidePrompt").addEventListener("input", () => paintSidePromptHint(""));
 el("sidePromptMode").addEventListener("change", () => paintSidePromptHint(""));
+el("sidePromptName").addEventListener("input", () => paintSidePromptHint(""));
 async function loadSidePrompt(){
   try {
     const data = await api("/api/settings", {cache: "no-store"});
     const v = data.values || {};
+    state.sprompts = Array.isArray(v.sys_prompts) ? v.sys_prompts : [];
     syncSysPromptSide(v.system_prompt || "", v.system_prompt_mode);
+    paintSidePrompts();
   } catch (e) {}
 }
 

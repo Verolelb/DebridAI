@@ -1372,6 +1372,7 @@ SETTING_DEFAULTS = {
     "pocket_ref_name": POCKET_REF_NAME,
     "system_prompt": "",
     "system_prompt_mode": "add",
+    "sys_prompts": [],
     "qwen4_ncmoe": int(os.environ.get("DEBRIDAI_QWEN4_NCMOE", "28")),
     "reasoning_effort": os.environ.get("DEBRIDAI_REASONING_EFFORT", "medium"),
     "custom_engines": [],
@@ -1469,6 +1470,20 @@ def clean_settings(patch):
         if prompt_mode not in ("add", "replace"):
             return None, "Mode de prompt systeme inconnu."
         clean["system_prompt_mode"] = prompt_mode
+    if "sys_prompts" in patch:
+        raw = patch["sys_prompts"] if isinstance(patch["sys_prompts"], list) else []
+        prompts, seen = [], set()
+        for item in raw[-40:]:
+            if not isinstance(item, dict):
+                return None, "Prompt sauvegarde invalide."
+            name = re.sub(r"\s+", " ", str(item.get("name") or "")).strip()[:60]
+            text = str(item.get("text") or "").strip()[:6000]
+            if not name or not text or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            prompts.append({"name": name, "text": text,
+                            "mode": "replace" if item.get("mode") == "replace" else "add"})
+        clean["sys_prompts"] = prompts
     if "custom_engines" in patch:
         raw = patch["custom_engines"] if isinstance(patch["custom_engines"], list) else []
         specs, seen = [], set(ENGINES)
