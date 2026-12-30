@@ -1037,6 +1037,11 @@
           <input type="number" id="setNgl" min="0" max="999" step="1">
         </div>
         <div class="srow">
+          <div><b data-i18n="vram_reserve">VRAM reserve (GB)</b>
+            <small data-i18n="vram_reserve_desc">GPU memory kept free for other programs (for example 1 or 1.5 GB). 0 = off. When it is on, llama-server picks the GPU layers itself and the "Layers on the GPU" value is ignored.</small></div>
+          <input type="number" id="setReserve" min="0" max="16" step="0.5" data-i18n-title="vram_reserve" title="VRAM reserve (GB)">
+        </div>
+        <div class="srow">
           <div><b data-i18n="ncmoe">Qwen4: experts on the CPU</b>
             <small data-i18n="ncmoe_desc">Number of layers whose experts stay in RAM, to leave the GPU for the rest. Only for Qwen4 models; 28 suits 16 GB of VRAM.</small></div>
           <input type="number" id="setNcmoe" min="0" max="200" step="1">
@@ -1613,6 +1618,8 @@ const I18N = {
     ngl_desc: "99 = whole model on the card. Lower this value if loading runs out of memory.",
     ncmoe: "Qwen4: experts on the CPU",
     ncmoe_desc: "Number of layers whose experts stay in RAM, to leave the GPU for the rest. Only for Qwen4 models; 28 suits 16 GB of VRAM.",
+    vram_reserve: "VRAM reserve (GB)",
+    vram_reserve_desc: "GPU memory kept free for other programs (for example 1 or 1.5 GB). 0 = off. When it is on, llama-server picks the GPU layers itself and the \"Layers on the GPU\" value is ignored.",
     effort: "Reasoning effort",
     effort_desc: "Lower = more direct and faster answers. Qwen4 only knows low/high/xhigh: the app uses high for “medium”.",
     effort_low: "low · direct", effort_medium: "medium · balanced", effort_high: "high · thoughtful",
@@ -2049,6 +2056,8 @@ moss_ref_pick: "Choose an audio file",
     ngl_desc: "99 = tout le modèle sur la carte. Baisse cette valeur si le chargement manque de mémoire.",
     ncmoe: "Qwen4 : experts sur le CPU",
     ncmoe_desc: "Nombre de couches dont les experts restent en mémoire vive, pour laisser la carte au reste. Ne concerne que les modèles Qwen4 ; 28 convient à 16 Go de VRAM.",
+    vram_reserve: "Réserve de VRAM (Go)",
+    vram_reserve_desc: "Mémoire graphique laissée libre pour les autres programmes (par exemple 1 ou 1,5 Go). 0 = désactivé. Quand elle est active, llama-server choisit lui-même les couches sur la carte et la valeur « Couches sur le GPU » est ignorée.",
     effort: "Effort de raisonnement",
     effort_desc: "Plus bas = réponses plus directes et plus rapides. Qwen4 ne connaît que low/high/xhigh : l'app utilise high pour « moyen ».",
     effort_low: "low · direct", effort_medium: "medium · équilibré", effort_high: "high · réfléchi",
@@ -2485,6 +2494,8 @@ moss_ref_pick: "Choisir un audio",
     ngl_desc: "99 = todo el modelo en la tarjeta. Baja este valor si la carga se queda sin memoria.",
     ncmoe: "Qwen4: expertos en la CPU",
     ncmoe_desc: "Número de capas cuyos expertos se quedan en la memoria RAM, para dejar la GPU al resto. Solo para modelos Qwen4; 28 va bien para 16 GB de VRAM.",
+    vram_reserve: "Reserva de VRAM (GB)",
+    vram_reserve_desc: "Memoria gráfica que se deja libre para otros programas (por ejemplo 1 o 1,5 GB). 0 = desactivado. Cuando está activa, llama-server elige las capas de la GPU y el valor «Capas en la GPU» se ignora.",
     effort: "Esfuerzo de razonamiento",
     effort_desc: "Más bajo = respuestas más directas y rápidas. Qwen4 solo conoce low/high/xhigh: la app usa high para «medium».",
     effort_low: "low · directo", effort_medium: "medium · equilibrado", effort_high: "high · reflexivo",
@@ -2921,6 +2932,8 @@ moss_ref_pick: "Elegir un audio",
     ngl_desc: "99 = 整个模型放在显卡上。如果加载时显存不足，就调低这个值。",
     ncmoe: "Qwen4：专家放在 CPU 上",
     ncmoe_desc: "专家的权重保留在内存中的层数，以便把显存留给其他部分。仅适用于 Qwen4 模型；16 GB 显存用 28 即可。",
+    vram_reserve: "显存预留 (GB)",
+    vram_reserve_desc: "为其他程序保留的显存（例如 1 或 1.5 GB）。0 = 关闭。开启后由 llama-server 自己决定放在显卡上的层数，「显卡上的层数」会被忽略。",
     effort: "推理强度",
     effort_desc: "越低，回答越直接、越快。Qwen4 只支持 low/high/xhigh：应用会把 medium 当作 high。",
     effort_low: "low · 直接", effort_medium: "medium · 均衡", effort_high: "high · 深入思考",
@@ -4479,6 +4492,8 @@ async function openSettings(){
       '<option value="' + esc(m.name) + '">' + esc(m.label) + " · " + esc(m.size_h) + "</option>").join("");
     model.value = runtime.model || state.model || "";
     el("setNgl").value = values.ngl;
+    el("setReserve").value = values.vram_reserve;
+    syncReserve();
     el("setNcmoe").value = values.qwen4_ncmoe;
     el("setEffort").value = values.reasoning_effort;
     el("setAutoload").checked = !!values.autoload;
@@ -4556,6 +4571,7 @@ async function saveSettings(){
   const patch = {
     ctx: Number(el("setCtx").value),
     ngl: Number(el("setNgl").value),
+    vram_reserve: Number(el("setReserve").value) || 0,
     qwen4_ncmoe: Number(el("setNcmoe").value),
     reasoning_effort: el("setEffort").value,
     autoload: el("setAutoload").checked,
@@ -6544,6 +6560,10 @@ el("autosend").onclick = async () => {
   }
 };
 el("model").onchange = (event) => { state.modelPick = event.target.value; };
+function syncReserve(){
+  el("setNgl").disabled = Number(el("setReserve").value) > 0;
+}
+el("setReserve").oninput = syncReserve;
 el("modelLoad").onclick = () => switchModel(el("model").value);
 el("modelReload").onclick = () => switchModel((state.llm || {}).model || el("model").value);
 el("modelUnload").onclick = unloadModel;

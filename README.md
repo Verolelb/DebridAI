@@ -145,6 +145,7 @@ Chats, settings and logs stay in `studio\data\` on your computer. Nothing leaves
 | `DEBRIDAI_MODELS_DIR` | – | Extra model folder(s), separated by `;` on Windows |
 | `DEBRIDAI_CTX` | `32768` | Context size (tokens) |
 | `DEBRIDAI_NGL` | `99` | Number of GPU layers |
+| `DEBRIDAI_VRAM_RESERVE` | `0` | VRAM kept free for other programs, in GB (for example `1` or `1.5`); `0` = off |
 | `DEBRIDAI_NO_AUTOLOAD` | – | `1` to skip loading a model at startup |
 | `DEBRIDAI_NO_BROWSER` | – | `1` to skip opening the browser |
 | `DEBRIDAI_REASONING_EFFORT` | `medium` | Reasoning effort (`low`, `medium`, `high`) |

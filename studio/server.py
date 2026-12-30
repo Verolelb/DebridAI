@@ -231,6 +231,9 @@ LLM_PORT = int(os.environ.get("DEBRIDAI_LLM_PORT", "9951"))
 EXTERNAL_LLM = os.environ.get("DEBRIDAI_LLM_URL") or None
 LLM_URL = (EXTERNAL_LLM or f"http://127.0.0.1:{LLM_PORT}").rstrip("/")
 NGL = os.environ.get("DEBRIDAI_NGL", "99")
+# Giga-octets de memoire graphique laisses libres pour les autres programmes
+# (reserve VRAM, comme le headroom de ComfyUI). 0 = desactive.
+VRAM_RESERVE = float(os.environ.get("DEBRIDAI_VRAM_RESERVE", "0"))
 
 # Build llama.cpp livre avec l'application (dossier autonome). L'ancien
 # emplacement a la racine du disque reste accepte s'il existe encore.
@@ -1351,6 +1354,7 @@ def write_settings(patch):
 SETTING_DEFAULTS = {
     "ctx": int(os.environ.get("DEBRIDAI_CTX", "32768")),
     "ngl": int(os.environ.get("DEBRIDAI_NGL", "99")),
+    "vram_reserve": float(os.environ.get("DEBRIDAI_VRAM_RESERVE", "0")),
     # Par defaut, aucun modele n'est charge a l'ouverture.
     "autoload": os.environ.get("DEBRIDAI_AUTOLOAD") == "1" and os.environ.get("DEBRIDAI_NO_AUTOLOAD") != "1",
     "engines": list(DEFAULT_ENGINES),
@@ -1407,6 +1411,8 @@ def clean_settings(patch):
             clean["ctx"] = min(CTX_CHOICES, key=lambda choice: abs(choice - wanted))
         if "ngl" in patch:
             clean["ngl"] = _clamp_int(patch["ngl"], 0, 999)
+        if "vram_reserve" in patch:
+            clean["vram_reserve"] = round(max(0.0, min(16.0, float(patch["vram_reserve"]))) * 2) / 2
         if "autoload" in patch:
             clean["autoload"] = bool(patch["autoload"])
         if "max_sources" in patch:
@@ -1540,7 +1546,7 @@ def clean_settings(patch):
 
 def apply_settings(values=None):
     """Reporte les reglages sur les variables utilisees a l'execution."""
-    global CTX, NGL, QWEN4_NCMOE, MAX_SOURCES, PAGE_CHARS, MAX_STEPS, RUN_TIMEOUT
+    global CTX, NGL, VRAM_RESERVE, QWEN4_NCMOE, MAX_SOURCES, PAGE_CHARS, MAX_STEPS, RUN_TIMEOUT
     global REASONING_EFFORT, CUSTOM_ENGINES, CUSTOM_MAP
     global REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_USER, REDDIT_PASSWORD
     global STT_MODEL, STT_LANG, STT_SILENCE, STT_SILENCE_DB, STT_AUTOSEND, DEFAULT_ENGINES
@@ -1549,6 +1555,7 @@ def apply_settings(values=None):
     values = values or current_settings()
     CTX = int(values["ctx"])
     NGL = str(int(values["ngl"]))
+    VRAM_RESERVE = float(values.get("vram_reserve") or 0)
     QWEN4_NCMOE = int(values["qwen4_ncmoe"])
     REASONING_EFFORT = str(values["reasoning_effort"])
     CUSTOM_ENGINES = [dict(spec) for spec in (values.get("custom_engines") or [])]
@@ -2753,11 +2760,25 @@ def cleanup_orphans():
             pass
 
 
+def vram_reserve_mib():
+    """Reserve VRAM en MiB (0 = desactivee)."""
+    if VRAM_RESERVE and VRAM_RESERVE > 0:
+        return max(64, int(round(VRAM_RESERVE * 1024)))
+    return 0
+
+
 def build_command(binary, model, minimal=False):
     alias = re.sub(r"[^a-z0-9]+", "-", model["label"].lower()).strip("-")[:48] or "debridai"
-    cmd = [str(binary), "-m", model["path"], "--alias", alias,
-           "-ngl", NGL, "-c", str(CTX), "--jinja",
-           "--host", "127.0.0.1", "--port", str(LLM_PORT)]
+    cmd = [str(binary), "-m", model["path"], "--alias", alias]
+    reserve = vram_reserve_mib()
+    if reserve:
+        # Reserve VRAM : llama-server choisit lui-meme le nombre de couches pour
+        # laisser ce nombre de MiB libres sur la carte (--fit-target).
+        cmd += ["--fit", "on", "--fit-target", str(reserve)]
+    else:
+        cmd += ["-ngl", NGL]
+    cmd += ["-c", str(CTX), "--jinja",
+            "--host", "127.0.0.1", "--port", str(LLM_PORT)]
     if (model.get("arch") or "") == "qwen4exp":
         # Table PLE (embeddings n-gram, ~11 Go) lue a la demande sur le SSD,
         # et couches MoE reparties : une partie des experts reste sur le CPU.
@@ -6781,6 +6802,7 @@ class Handler(BaseHTTPRequestHandler):
             if "allow_run" in body:
                 workspace = set_workspace(None, bool(body["allow_run"]))
             restart = (before["ctx"] != values["ctx"] or before["ngl"] != values["ngl"]
+                       or before.get("vram_reserve") != values.get("vram_reserve")
                        or before["qwen4_ncmoe"] != values["qwen4_ncmoe"]
                        or before["reasoning_effort"] != values["reasoning_effort"])
             self.send_json({"ok": True, "values": values, "workspace": workspace,
