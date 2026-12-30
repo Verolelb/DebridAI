@@ -8593,7 +8593,12 @@ document.addEventListener("click", (event) => {
   await loadPortable();
   if (state.portable && state.portable.portable && !state.portable.configured) openPortableSheet();
   else await bootOnboarding();
-  setInterval(() => { if (!state.streaming) loadStatus(); }, 6000);
+  // Pendant une reponse, on continue d'interroger l'etat : la pastille passe de
+  // « modele arrete » a « chargement... » puis « pret » des que le modele est charge.
+  const pumpStatus = () => {
+    loadStatus().then(() => setTimeout(pumpStatus, state.streaming ? 1500 : 6000));
+  };
+  setTimeout(pumpStatus, 6000);
   el("input").focus();
 })();
 </script>
