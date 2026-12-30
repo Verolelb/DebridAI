@@ -653,7 +653,18 @@
   .voice-level i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s linear}
   .voice-log{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:2px}
   .voice-msg{font-size:13px;line-height:1.5;padding:8px 10px;border-radius:10px;max-width:86%;white-space:pre-wrap;word-break:break-word}
-  .voice-msg.user{align-self:flex-end;background:#16282a;border:1px solid #2b4a4d}
+  .voice-msg.user{align-self:flex-end;background:#16282a;border:1px solid #2b4a4d;display:flex;align-items:flex-start;gap:8px}
+  .voice-txt{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
+  .voice-edit-btn{flex:none;background:none;border:1px solid transparent;border-radius:5px;color:var(--dim);font-size:12px;line-height:1.4;padding:0 4px;opacity:.6;cursor:pointer}
+  .voice-edit-btn:hover{color:#fff;opacity:1;border-color:var(--line2)}
+  .voice-msg.user.editing{display:block;width:min(520px,86%)}
+  .voice-edit-area{width:100%;box-sizing:border-box;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:7px;font:inherit;font-size:13px;line-height:1.45;padding:6px 7px;resize:vertical;min-height:44px;max-height:200px}
+  .voice-edit-area:focus{outline:none;border-color:var(--accent)}
+  .voice-edit-row{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+  .voice-type{display:flex;gap:6px;margin-top:8px;align-items:flex-end}
+  .voice-type textarea{flex:1;min-width:0;box-sizing:border-box;background:#0e1011;color:#dfe3e4;border:1px solid var(--line2);border-radius:9px;font:inherit;font-size:13px;line-height:1.45;padding:8px 10px;resize:none;min-height:36px;max-height:140px}
+  .voice-type textarea:focus{outline:none;border-color:var(--accent)}
+  .voice-type .mini{padding:8px 12px}
   .voice-msg.bot{align-self:flex-start;background:#0e1011;border:1px solid var(--line)}
   .voice-msg.sys{align-self:center;color:var(--dim);font-size:11.5px;padding:2px;text-align:center}
   @media (max-width:860px){
@@ -971,6 +982,10 @@
             <button class="mini pri" id="voiceNewChat" data-i18n="voice_new_chat" data-i18n-title="voice_new_chat_tip" title="Start a new conversation">+ New conversation</button>
           </div>
           <div class="voice-log" id="voiceLog"><div class="hint" data-i18n="voice_empty">No message yet.</div></div>
+          <div class="voice-type">
+            <textarea id="voiceTypeInput" rows="1" spellcheck="true" data-i18n-placeholder="voice_type_ph" placeholder="Type a message…"></textarea>
+            <button class="mini pri" id="voiceTypeSend" type="button" data-i18n="voice_type_send" data-i18n-title="voice_type_send_tip" title="Send the message (Enter). Shift+Enter adds a line.">Send</button>
+          </div>
         </div>
         </div>
         <aside class="voice-side">
@@ -1996,6 +2011,8 @@ moss_ref_pick: "Choose an audio file",
     voice_session: "Conversation", voice_clear: "Clear", voice_empty: "No message yet.",
     voice_chat_new_opt: "New conversation", voice_chat_pick_tip: "Choose a conversation",
     voice_new_chat: "+ New conversation", voice_new_chat_tip: "Start a new conversation",
+    voice_type_ph: "Type a message…", voice_type_send: "Send", voice_type_send_tip: "Send the message (Enter). Shift+Enter adds a line.",
+    voice_edit_tip: "Edit this message", voice_edit_send: "Send again",
     voice_mem: "Memory", voice_mem_hint: "What the assistant keeps in mind about you between voice conversations. It updates by itself after each exchange.", voice_mem_empty: "No fact yet.", voice_mem_add: "Add", voice_mem_ph: "Add a fact…", voice_mem_summary: "Recent context", voice_mem_sum_empty: "No summary yet.",     voice_mem_clear_q: "Clear all memory (facts and summary)?",
     backup_label: "Backups", backup_now: "Save now", backup_open: "Folder", backup_restore: "Restore", backup_none: "None", backup_restore_tip: "Backups, newest first", backup_done: "Backup saved.", backup_error: "Backup failed: {msg}", backup_restored: "Restored {chats} conversation(s).", backup_restore_q: "Restore this backup? Chats with the same name are overwritten.", backup_hint: "One automatic backup per day. Last 10 kept.", backup_open_tip: "Open the backups folder", side_split_tip: "Drag up or down to resize the conversation list. Double-click to reset.",
     voice_interrupted: "Answer interrupted.",
@@ -2434,6 +2451,8 @@ moss_ref_pick: "Choisir un audio",
     voice_session: "Conversation", voice_clear: "Effacer", voice_empty: "Aucun message pour l'instant.",
     voice_chat_new_opt: "Nouvelle conversation", voice_chat_pick_tip: "Choisir une conversation",
     voice_new_chat: "+ Nouvelle conversation", voice_new_chat_tip: "Démarrer une nouvelle conversation",
+    voice_type_ph: "Écris un message…", voice_type_send: "Envoyer", voice_type_send_tip: "Envoyer le message (Entrée). Maj+Entrée ajoute une ligne.",
+    voice_edit_tip: "Modifier ce message", voice_edit_send: "Renvoyer",
     voice_mem: "Mémoire", voice_mem_hint: "Ce que l'assistant retient de vous entre les discussions vocales. La fiche se met à jour toute seule après chaque échange.", voice_mem_empty: "Aucun fait pour l'instant.", voice_mem_add: "Ajouter", voice_mem_ph: "Ajouter un fait…", voice_mem_summary: "Contexte récent", voice_mem_sum_empty: "Aucun résumé pour l'instant.",     voice_mem_clear_q: "Effacer toute la mémoire (faits et résumé) ?",
     backup_label: "Sauvegardes", backup_now: "Sauvegarder", backup_open: "Dossier", backup_restore: "Restaurer", backup_none: "Aucune", backup_restore_tip: "Sauvegardes, de la plus récente à la plus ancienne", backup_done: "Sauvegarde créée.", backup_error: "Sauvegarde impossible : {msg}", backup_restored: "{chats} conversation(s) restaurée(s).", backup_restore_q: "Restaurer cette sauvegarde ? Les conversations du même nom sont remplacées.", backup_hint: "Une sauvegarde automatique par jour. Les 10 dernières sont gardées.", backup_open_tip: "Ouvrir le dossier des sauvegardes", side_split_tip: "Glisse vers le haut ou le bas pour changer la taille de la liste des conversations. Double-clic pour réinitialiser.",
     voice_interrupted: "Réponse interrompue.",
@@ -2872,6 +2891,8 @@ moss_ref_pick: "Elegir un audio",
     voice_session: "Conversación", voice_clear: "Borrar", voice_empty: "Sin mensajes todavía.",
     voice_chat_new_opt: "Nueva conversación", voice_chat_pick_tip: "Elegir una conversación",
     voice_new_chat: "+ Nueva conversación", voice_new_chat_tip: "Iniciar una nueva conversación",
+    voice_type_ph: "Escribe un mensaje…", voice_type_send: "Enviar", voice_type_send_tip: "Enviar el mensaje (Intro). Mayús+Intro añade una línea.",
+    voice_edit_tip: "Editar este mensaje", voice_edit_send: "Reenviar",
     voice_mem: "Memoria", voice_mem_hint: "Lo que el asistente recuerda de ti entre las conversaciones de voz. Se actualiza solo después de cada intercambio.", voice_mem_empty: "Aún no hay datos.", voice_mem_add: "Añadir", voice_mem_ph: "Añadir un dato…", voice_mem_summary: "Contexto reciente", voice_mem_sum_empty: "Aún no hay resumen.",     voice_mem_clear_q: "¿Borrar toda la memoria (datos y resumen)?",
     backup_label: "Copias de seguridad", backup_now: "Guardar ahora", backup_open: "Carpeta", backup_restore: "Restaurar", backup_none: "Ninguna", backup_restore_tip: "Copias, de la más reciente a la más antigua", backup_done: "Copia guardada.", backup_error: "Error al guardar la copia: {msg}", backup_restored: "Restauradas {chats} conversación(es).", backup_restore_q: "¿Restaurar esta copia? Las conversaciones con el mismo nombre se sobrescriben.", backup_hint: "Una copia automática al día. Se guardan las 10 últimas.", backup_open_tip: "Abrir la carpeta de copias", side_split_tip: "Arrastra hacia arriba o abajo para cambiar el tamaño de la lista de conversaciones. Doble clic para restablecer.",
     voice_interrupted: "Respuesta interrumpida.",
@@ -3310,6 +3331,8 @@ moss_ref_pick: "选择音频文件",
     voice_session: "对话", voice_clear: "清空", voice_empty: "暂无消息。",
     voice_chat_new_opt: "新对话", voice_chat_pick_tip: "选择对话",
     voice_new_chat: "+ 新对话", voice_new_chat_tip: "开始新对话",
+    voice_type_ph: "输入消息…", voice_type_send: "发送", voice_type_send_tip: "发送消息（Enter）。Shift+Enter 换行。",
+    voice_edit_tip: "编辑这条消息", voice_edit_send: "重新发送",
     voice_mem: "记忆", voice_mem_hint: "语音对话之间助手记住的关于你的信息。每次交流后会自动更新。", voice_mem_empty: "暂无信息。", voice_mem_add: "添加", voice_mem_ph: "添加一条信息…", voice_mem_summary: "最近上下文", voice_mem_sum_empty: "暂无摘要。",     voice_mem_clear_q: "清空全部记忆（信息和摘要）？",
     backup_label: "备份", backup_now: "立即备份", backup_open: "文件夹", backup_restore: "恢复", backup_none: "无", backup_restore_tip: "备份列表，最新在前", backup_done: "备份已保存。", backup_error: "备份失败：{msg}", backup_restored: "已恢复 {chats} 个对话。", backup_restore_q: "恢复此备份？同名对话将被覆盖。", backup_hint: "每天自动备份一次，保留最近 10 份。", backup_open_tip: "打开备份文件夹", side_split_tip: "上下拖动可调整对话列表大小。双击重置。",
     voice_interrupted: "回答已中断。",
@@ -5051,15 +5074,120 @@ function voiceDropTurn(turn){
   if (v.turn === turn) v.turn = null;
   v.ctrl = null;
 }
+// Message de l'utilisateur : texte + bouton pour le modifier et le renvoyer.
+function voiceUserNode(node, text){
+  node.className = "voice-msg user";
+  node.innerHTML = "";
+  node._raw = String(text == null ? "" : text);
+  const span = document.createElement("span");
+  span.className = "voice-txt";
+  span.textContent = node._raw;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "voice-edit-btn";
+  btn.textContent = "✎";
+  btn.title = t("voice_edit_tip");
+  btn.setAttribute("aria-label", t("voice_edit_tip"));
+  btn.onclick = () => voiceEditStart(node);
+  node.appendChild(span);
+  node.appendChild(btn);
+  return node;
+}
 function voiceLog(role, text){
   const box = el("voiceLog");
   const hint = box.querySelector(".hint");
   if (hint) hint.remove();
   const node = document.createElement("div");
-  node.className = "voice-msg " + role;
-  node.textContent = text;
+  if (role === "user") voiceUserNode(node, text);
+  else {
+    node.className = "voice-msg " + role;
+    node.textContent = text;
+  }
   box.appendChild(node);
   box.scrollTop = box.scrollHeight;
+  return node;
+}
+// Modifier un message (dicte a la voix ou tape a la main) puis le renvoyer.
+function voiceEditStart(node){
+  if (!node || node.classList.contains("editing")) return;
+  const raw = node._raw != null ? node._raw : "";
+  node.classList.add("editing");
+  node.innerHTML = "";
+  const area = document.createElement("textarea");
+  area.className = "voice-edit-area";
+  area.rows = Math.min(8, Math.max(2, Math.ceil(raw.length / 46)));
+  area.value = raw;
+  const row = document.createElement("div");
+  row.className = "voice-edit-row";
+  const ok = document.createElement("button");
+  ok.type = "button"; ok.className = "mini pri"; ok.textContent = t("voice_edit_send");
+  const no = document.createElement("button");
+  no.type = "button"; no.className = "mini"; no.textContent = t("cancel");
+  row.appendChild(ok);
+  row.appendChild(no);
+  node.appendChild(area);
+  node.appendChild(row);
+  const stop = (text) => { node.classList.remove("editing"); voiceUserNode(node, text); };
+  no.onclick = () => stop(raw);
+  area.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape"){ ev.preventDefault(); ev.stopPropagation(); stop(raw); }
+    else if (ev.key === "Enter" && !ev.shiftKey){ ev.preventDefault(); ev.stopPropagation(); ok.click(); }
+  });
+  ok.onclick = () => {
+    const text = area.value.trim();
+    if (!text){ area.focus(); return; }
+    stop(text);
+    voiceEditResend(node, raw, text);
+  };
+  area.focus();
+  try { area.setSelectionRange(area.value.length, area.value.length); } catch (e) {}
+}
+// Envoie le message modifie : tout ce qui le suivait dans le fil est retire et
+// le serveur reprend la conversation a partir de ce message.
+async function voiceEditResend(node, oldText, text){
+  const box = el("voiceLog");
+  const nodes = Array.from(box.children);
+  const at = nodes.indexOf(node);
+  if (at < 0) return;
+  nodes.slice(at + 1).forEach((n) => n.remove());
+  let k = 0;
+  nodes.slice(0, at).forEach((n) => {
+    if (n.classList && n.classList.contains("voice-msg") && n.classList.contains("user")) k++;
+  });
+  const v = state.voice;
+  voiceTypePrep();
+  const gen = ++v.gen;
+  await voiceAsk(text, gen, {}, {typed: true, userNode: node, editIndex: k, editOld: oldText});
+}
+// Barre de saisie de l'onglet Discussion : on peut toujours taper son message.
+function voiceTypeGrow(){
+  const input = el("voiceTypeInput");
+  if (!input) return;
+  input.style.height = "auto";
+  input.style.height = Math.min(140, Math.max(36, input.scrollHeight)) + "px";
+}
+// Abandonne une dictee ou une reponse en cours avant d'envoyer un texte tape.
+function voiceTypePrep(){
+  const v = state.voice;
+  if (v.rec){
+    v.rec = false; v.pcm = []; v.pcmLen = 0; v.afterMs = 0; v.speechAt = 0; v.bargeAt = 0;
+    if (v.mic && !v.auto) voiceMicStop();
+    else if (v.phase === "recording") voicePhase("listening");
+  }
+  if (v.turn || v.ctrl || v.ttsCtrl || v.audio) voiceCancelAnswer();
+}
+async function voiceTypeSend(){
+  const input = el("voiceTypeInput");
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text){ input.focus(); return; }
+  const v = state.voice;
+  voiceTypePrep();
+  input.value = "";
+  voiceTypeGrow();
+  const gen = ++v.gen;
+  await voiceAsk(text, gen, {}, {typed: true});
+  try { input.focus(); } catch (e) {}
 }
 function voiceLogEmpty(){
   el("voiceLog").innerHTML = '<div class="hint">' + esc(t("voice_empty")) + "</div>";
@@ -5645,12 +5773,12 @@ async function voiceTranscribe(blob){
   }
 }
 // Charge le modele de chat s'il ne l'est pas, puis attend qu'il soit pret.
-function voiceWaitBrain(gen){
+function voiceWaitBrain(gen, typed){
   const v = state.voice;
   return new Promise((resolve) => {
     const started = performance.now();
     const check = async () => {
-      if (v.gen !== gen || !v.on){ resolve(false); return; }
+      if (v.gen !== gen || (!v.on && !typed)){ resolve(false); return; }
       await loadStatus();
       const llm = state.llm || {};
       if (llm.ready || llm.state === "ready"){ resolve(true); return; }
@@ -5884,9 +6012,9 @@ async function voiceChatStream(turn, gen, payload){
       else if (event === "done" && typeof data.answer === "string" && !turn.answer) turn.answer = data.answer;
       else if (event === "error") throw new Error(data.message || t("unknown_error"));
     }
-    if (v.gen !== gen || !v.on) return;
+    if (v.gen !== gen || (!v.on && !turn.typed)) return;
   }
-  if (v.gen !== gen || !v.on) return;
+  if (v.gen !== gen || (!v.on && !turn.typed)) return;
   if (v.ctrl === turn.ctrl) v.ctrl = null;
   turn.ctrl = null;
   const answer = turn.answer.trim();
@@ -5914,39 +6042,48 @@ async function voiceChatStream(turn, gen, payload){
   voiceMemoryLater();
   voiceButtons();
 }
-async function voiceAsk(text, gen, metrics){
+// opts.typed : message tape a la main (marche meme micro eteint, lu a voix haute si la voix est active).
+// opts.userNode / editIndex / editOld : message modifie puis renvoye.
+async function voiceAsk(text, gen, metrics, opts){
+  opts = opts || {};
   const v = state.voice;
-  voiceLog("user", text);
-  voicePhase("thinking");
+  const typed = !!opts.typed;
+  const userNode = opts.userNode || voiceLog("user", text);
+  if (v.on) voicePhase("thinking");
   const turn = {gen, answer: "", speaker: null, speakBuf: "", spokenText: "", spokenAny: false,
-    parked: false, muted: false, stopped: false, done: false, logged: false, ctrl: new AbortController(),
+    parked: false, muted: !v.on, stopped: false, done: false, logged: false, typed, userNode,
+    ctrl: new AbortController(),
     metrics: {silence: (metrics && metrics.silence) || 0, audio: (metrics && metrics.audio) || 0,
       stt: (metrics && metrics.stt) || 0, t0: performance.now(),
       firstText: null, firstVoice: null, logged: false}};
-  turn.speaker = voiceSpeaker(gen, () => {
-    if (turn.metrics.firstVoice != null) return;
-    turn.metrics.firstVoice = Math.round(performance.now() - turn.metrics.t0);
-    voiceTurnLog(turn);
-  });
+  if (v.on){
+    turn.speaker = voiceSpeaker(gen, () => {
+      if (turn.metrics.firstVoice != null) return;
+      turn.metrics.firstVoice = Math.round(performance.now() - turn.metrics.t0);
+      voiceTurnLog(turn);
+    });
+  }
   v.turn = turn;
   v.ctrl = turn.ctrl;
   try {
     if (!(state.llm.ready || state.llm.state === "ready")){
       if (!state.model) throw new Error(t("voice_no_model"));
       if (state.llm.state !== "loading"){
-        voiceLog("sys", t("voice_brain_wait"));
+        if (v.on) voiceLog("sys", t("voice_brain_wait"));
         await fetch("/api/model", {method: "POST", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({model: state.model})});
       }
-      const ready = await voiceWaitBrain(gen);
-      if (v.gen !== gen || !v.on) return;
+      const ready = await voiceWaitBrain(gen, typed);
+      if (v.gen !== gen || (!v.on && !typed)) return;
       if (!ready) throw new Error(t("voice_brain_timeout"));
       if (v.turn !== turn || !turn.ctrl) turn.ctrl = new AbortController();
       v.ctrl = turn.ctrl;
     }
-    await voiceChatStream(turn, gen, {chat_id: v.chatId, text, mode: "chat", web: !!v.web, voice: true});
+    const payload = {chat_id: v.chatId, text, mode: "chat", web: !!v.web, voice: true};
+    if (opts.editIndex != null){ payload.edit_user = opts.editIndex; payload.edit_old = opts.editOld || ""; }
+    await voiceChatStream(turn, gen, payload);
   } catch (err){
-    if (v.gen !== gen || !v.on) return;
+    if (v.gen !== gen || (!v.on && !typed)) return;
     if (err && err.name === "AbortError") return;
     if (v.ctrl === turn.ctrl) v.ctrl = null;
     turn.ctrl = null;
@@ -6489,6 +6626,11 @@ el("voiceMemClear").onclick = () => {
   if (confirm(t("voice_mem_clear_q"))) voiceMemoryAction({action: "clear"});
 };
 el("voiceNewChat").onclick = voiceNewChat;
+el("voiceTypeSend").onclick = voiceTypeSend;
+el("voiceTypeInput").addEventListener("input", voiceTypeGrow);
+el("voiceTypeInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey){ event.preventDefault(); voiceTypeSend(); }
+});
 el("voiceChatSel").onchange = (event) => {
   const id = event.target.value;
   if (!id) voiceNewChat();

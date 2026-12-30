@@ -7218,6 +7218,30 @@ class Handler(BaseHTTPRequestHandler):
             + (f", {len(docs)} document(s)" if docs else "")
             + (f", {len(images)} image(s)" if images else ""))
         if not resume:
+            if body.get("edit_user") is not None:
+                # Message modifie puis renvoye : la conversation repart de ce message.
+                try:
+                    edit_k = int(body.get("edit_user"))
+                except (TypeError, ValueError):
+                    edit_k = -1
+                msgs = conv["messages"]
+                pos = [i for i, m in enumerate(msgs)
+                       if m.get("role") == "user" and not m.get("_resume")]
+                old = str(body.get("edit_old") or "").strip()
+                cut = pos[edit_k] if 0 <= edit_k < len(pos) else -1
+                if cut < 0 or (old and str(msgs[cut].get("content") or "").strip() != old):
+                    # Repli : derniere question identique dans la conversation.
+                    cut = -1
+                    if old:
+                        for i, m in enumerate(msgs):
+                            if m.get("role") == "user" and not m.get("_resume") \
+                                    and str(m.get("content") or "").strip() == old:
+                                cut = i
+                if cut < 0:
+                    self.send_json({"error": "Ce message n'est plus dans la conversation."}, 400)
+                    return
+                conv["messages"] = msgs[:cut]
+                log(f"message modifie : conversation reprise a partir du message {cut}")
             if body.get("regenerate") and conv["messages"]:
                 # Relance la derniere demande : la reponse precedente est remplacee.
                 msgs = conv["messages"]
