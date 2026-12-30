@@ -3946,6 +3946,11 @@ def tts_clean_text(text, lang="en"):
         text = re.sub(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
                       say, text, flags=re.I)
     text = re.sub(r"\s+([.,;:!?])", r"\1", text)
+    # Deux-points et point-virgule : la voix les lit mal (fin de phrase avalee ou
+    # inventee, "Voila : c'est fait." -> "Voila.") ; une virgule dit la meme pause.
+    text = re.sub(r"(?<!\d)\s*[:;]+\s*(?!\d)", ", ", text)
+    text = re.sub(r",(\s*,)+", ",", text)
+    text = re.sub(r",\s*([.!?\u2026])", r"\1", text)
     # Saut de ligne apres "!" ou "?" : pas de point en double ("Bonjour !." -> "Bonjour !").
     text = re.sub(r"([.!?…])\s*\.(?=\s|$)", r"\1", text)
     text = re.sub(r"(\.\s*){2,}", ". ", text)
@@ -4592,19 +4597,55 @@ POCKET_TAIL_SOFT_DB = 6.0     # sans dictee : un bloc plus faible que ca sous la
 def _tts_tail_words(text):
     """Mots normalises (minuscules, sans accents ni ponctuation) pour comparer dictee et texte."""
     import unicodedata
-    flat = unicodedata.normalize("NFD", str(text or "").lower())
+    flat = str(text or "").lower().replace("\u00e7", "s").replace("\u0153", "oe")
+    flat = unicodedata.normalize("NFD", flat)
     flat = "".join(ch for ch in flat if unicodedata.category(ch) != "Mn")
     flat = flat.replace("'", " ").replace("\u2019", " ")
     return re.findall(r"[a-z0-9]+", flat)
 
 
+def _tts_tail_phone(word):
+    """Cle phonetique approchee d'un mot francais (sons proches, lettres muettes)."""
+    w = word or ""
+    w = re.sub(r"(.)\1+", r"\1", w)
+    w = w.replace("ph", "f").replace("qu", "k").replace("ch", "s").replace("sh", "s")
+    w = re.sub(r"c(?=[eiy])", "s", w).replace("c", "k").replace("q", "k")
+    w = w.replace("y", "i").replace("w", "v")
+    w = re.sub(r"[tdsxz]+$", "", w)
+    if len(w) >= 3 and w.endswith("e"):
+        w = w[:-1]
+    return w
+
+
 def _tts_tail_same(a, b):
+    """Deux mots entendus/ecrits designent-ils le meme mot ?"""
     if a == b:
         return True
-    if len(a) >= 4 and len(b) >= 4:
-        import difflib
-        return difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
-    return len(a) >= 3 and len(b) >= 3 and a[:3] == b[:3]
+    import difflib
+    if len(a) >= 4 and len(b) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8:
+        return True
+    if len(a) >= 3 and len(b) >= 3 and a[:3] == b[:3]:
+        return True
+    pa, pb = _tts_tail_phone(a), _tts_tail_phone(b)
+    if pa and pb:
+        if pa == pb:
+            return True
+        if len(pa) >= 3 and len(pb) >= 3 and difflib.SequenceMatcher(None, pa, pb).ratio() >= 0.8:
+            return True
+    return False
+
+
+def _tts_tail_matched(tail, heard_words):
+    """Nombre de mots de `tail` (fin du texte) retrouves dans la dictee."""
+    pool = list(heard_words)
+    hit = 0
+    for word in reversed(tail):
+        for i in range(len(pool) - 1, -1, -1):
+            if _tts_tail_same(word, pool[i]):
+                hit += 1
+                pool.pop(i)
+                break
+    return hit
 
 
 def _tts_stt_ready():
@@ -4694,14 +4735,15 @@ def _tts_tail_cut(wav, spoken, stt=None, asr=None):
         except Exception:
             return wav, ""
         words = _tts_tail_words(heard)
+        tail = _tts_tail_words(spoken)
         if words:
-            tail = _tts_tail_words(spoken)[-max(3, len(words) + 1):]
-            junk = not any(_tts_tail_same(a, b) for a in words for b in tail)
+            head = tail[-max(3, len(words) + 1):]
+            junk = not any(_tts_tail_same(a, b) for a in words for b in head)
         else:
             # Bloc non reconnu : un son nettement plus faible que la parole est un
             # souffle parasite, et un son tres court (< 160 ms) ne peut pas etre un mot.
             junk = block_db < speech_med - POCKET_TAIL_SOFT_DB or block_s <= 0.16
-        if not junk:
+        if not junk or not tail:
             return wav, ""
         out = samples[:first * win]
         buf = io.BytesIO()
@@ -4710,9 +4752,31 @@ def _tts_tail_cut(wav, spoken, stt=None, asr=None):
             w.setsampwidth(2)
             w.setframerate(rate)
             w.writeframes(out.tobytes())
+        cut_wav = buf.getvalue()
+        # Verification avant de couper : la phrase sans le bloc doit toujours contenir
+        # la fin attendue (3 derniers mots) et ne rien perdre par rapport a la phrase
+        # complete. Sinon le bloc porte un vrai mot (pause avant le dernier mot,
+        # dictee qui entend mal un mot isole) : on ne coupe pas.
+        try:
+            if asr is not None:
+                full_heard = str(asr(wav) or "").strip()
+                keep_heard = str(asr(cut_wav) or "").strip()
+            else:
+                full_heard = str(transcribe_audio(wav, "audio/wav")[0] or "").strip()
+                keep_heard = str(transcribe_audio(cut_wav, "audio/wav")[0] or "").strip()
+        except Exception:
+            return wav, ""
+        viewed = tail[-6:]
+        last_words = tail[-min(3, len(tail)):]
+        keep_words = _tts_tail_words(keep_heard)
+        before_hit = _tts_tail_matched(viewed, _tts_tail_words(full_heard))
+        after_hit = _tts_tail_matched(viewed, keep_words)
+        if (_tts_tail_matched(last_words, keep_words) < len(last_words)
+                or after_hit < before_hit):
+            return wav, ""
         note = "son parasite en fin de phrase retire (%.0f ms apres un silence de %.0f ms%s)" % (
             block_s * 1000, gap_s * 1000, (", entendu: " + heard) if heard else "")
-        return buf.getvalue(), note
+        return cut_wav, note
     except Exception:
         return wav, ""
 
@@ -4763,6 +4827,48 @@ def pocket_synthesize(text, lang="en", ref_path=None):
             ("prise valide (%.1f LUFS)" % best_l) if ok else
             ("toujours inutilisable (%.1f LUFS, %s)" % (best_l, reason)),
             tries))
+    # Controle de la fin de phrase : Pocket TTS omet parfois les derniers mots
+    # (phrase avalee, ":" mal compris...). La dictee relit la prise ; si la fin
+    # attendue manque, on refait la prise (2 essais) et on garde la plus complete.
+    if _tts_stt_ready():
+        try:
+            expected = _tts_tail_words(spoken)
+            ending = expected[-min(5, len(expected)):]
+
+            def _take_check(wav_bytes):
+                heard_t = str(transcribe_audio(wav_bytes, "audio/wav")[0] or "").strip()
+                heard_words = _tts_tail_words(heard_t)
+                return (_tts_tail_matched(ending, heard_words),
+                        _tts_tail_matched(expected, heard_words)), heard_t
+
+            if ending:
+                score, heard_t = _take_check(best)
+                if score[0] < len(ending):
+                    first_heard = heard_t
+                    tries = 0
+                    # Un peu plus de temperature pour sortir d'une prise qui tronque
+                    # toujours au meme endroit (voix de reference qui avale un mot).
+                    for temp in (None, None, 1.2, 1.3, 1.4, 1.5):
+                        body = base if temp is None else dict(base, temperature=temp)
+                        w2, e2 = _ttsllama_request(lang, body)
+                        if e2 or not w2:
+                            continue
+                        ok2, _l2, _r2 = _pocket_take_state(w2, spoken)
+                        if not ok2:
+                            continue
+                        tries += 1
+                        score2, heard2 = _take_check(w2)
+                        if score2 > score:
+                            best, score, heard_t = w2, score2, heard2
+                        if score[0] == len(ending):
+                            break
+                    log("pocket-tts : fin de phrase manquante (entendu: %s) -> %s apres %d reessai(s)" % (
+                        first_heard[-60:] or "rien",
+                        "prise complete" if score[0] == len(ending)
+                        else "toujours incomplete (entendu: %s)" % (heard_t[-60:] or "rien"),
+                        tries))
+        except Exception:
+            pass
     best, tail_note = _tts_tail_cut(best, spoken)
     if tail_note:
         log("pocket-tts : " + tail_note)
