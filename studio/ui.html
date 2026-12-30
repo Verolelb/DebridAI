@@ -686,10 +686,6 @@
     <button class="mini side-backup" id="sideBackupBtn" data-i18n-title="backup_open_tip" title="Open the backups folder">📂 <span data-i18n="backup_open">Folder</span></button>
     <div class="side-split" id="sideSplit" role="separator" aria-orientation="horizontal" data-i18n-title="side_split_tip" title="Drag up or down to resize the list. Double-click to reset."></div>
     <div class="side-foot">
-      <div class="side-card" id="llmCard">
-        <div class="lbl" data-i18n="model">Model</div>
-        <select id="model" data-i18n-title="model_select_tip" title="Local model in use"></select>
-      </div>
       <div class="side-card" id="sideCtl">
         <button class="mini" id="stopAllBtn" data-i18n-title="stop_all_tip" title="Stop everything running">■ <span data-i18n="stop_all">Stop all</span></button>
         <button class="mini" id="unloadAllBtn" data-i18n-title="unload_all_tip" title="Unload every model and free RAM and VRAM">⏏ <span data-i18n="unload_all">Unload all</span></button>
@@ -729,8 +725,9 @@
       </div>
       <div class="side-card">
         <div class="lbl" data-i18n="model">Model</div>
-        <div class="wspath" id="modelInfo">—</div>
-        <div class="wsrow">
+        <select id="model" data-i18n-title="model_pick_tip" title="Choose a model, then click Load"></select>
+        <div class="hint" id="modelInfo" hidden style="margin-top:5px;color:var(--warn)"></div>
+        <div class="wsrow" style="margin-top:6px">
           <button class="mini pri" id="modelLoad" data-i18n="load">Load</button>
           <button class="mini" id="modelReload" data-i18n="reload">Reload</button>
         </div>
@@ -1595,6 +1592,7 @@ const I18N = {
     voice_not_installed: "Voice not downloaded: open Settings > Voice reading to download it.",
     voice_enable: "Enable voice", voice_disable: "Disable voice",
     unload_model_tip: "Unload the model and free GPU memory", model_select_tip: "Local model in use",
+    model_pick_tip: "Choose a model, then click Load",
     chat: "Chat", code: "Code", export_tip: "Export conversation as PDF",
     terminal: "Terminal", terminal_tip: "Terminal: what the program does (Ctrl + `)", stop: "Stop",
     follow: "↓ Follow the answer", follow_tip: "Go back to the bottom and follow the text as it is written",
@@ -2030,6 +2028,7 @@ moss_ref_pick: "Choose an audio file",
     voice_not_installed: "Voix pas encore téléchargée : ouvre Réglages > Lecture vocale pour la télécharger.",
     voice_enable: "Activer la voix", voice_disable: "Désactiver la voix",
     unload_model_tip: "Décharger le modèle et libérer la mémoire graphique", model_select_tip: "Modèle local utilisé",
+    model_pick_tip: "Choisis un modèle, puis clique sur Charger",
     chat: "Chat", code: "Code", export_tip: "Exporter la conversation en PDF",
     terminal: "Terminal", terminal_tip: "Terminal : ce que fait le programme (Ctrl + `)", stop: "Arrêter",
     follow: "↓ Suivre la réponse", follow_tip: "Revenir en bas et suivre le texte qui s'écrit",
@@ -2465,6 +2464,7 @@ moss_ref_pick: "Choisir un audio",
     voice_not_installed: "Voz aún no descargada: abre Ajustes > Lectura en voz alta para descargarla.",
     voice_enable: "Activar la voz", voice_disable: "Desactivar la voz",
     unload_model_tip: "Descargar el modelo y liberar la memoria de la GPU", model_select_tip: "Modelo local en uso",
+    model_pick_tip: "Elige un modelo y pulsa Cargar",
     chat: "Chat", code: "Código", export_tip: "Exportar la conversación a PDF",
     terminal: "Terminal", terminal_tip: "Terminal: lo que hace el programa (Ctrl + `)", stop: "Detener",
     follow: "↓ Seguir la respuesta", follow_tip: "Volver abajo y seguir el texto mientras se escribe",
@@ -2900,6 +2900,7 @@ moss_ref_pick: "Elegir un audio",
     voice_not_installed: "声音尚未下载：请打开 设置 > 语音朗读 进行下载。",
     voice_enable: "开启语音", voice_disable: "关闭语音",
     unload_model_tip: "卸载模型并释放显存", model_select_tip: "当前使用的本地模型",
+    model_pick_tip: "选择模型，然后点击加载",
     chat: "对话", code: "代码", export_tip: "将对话导出为 PDF",
     terminal: "终端", terminal_tip: "终端：查看程序运行情况 (Ctrl + `)", stop: "停止",
     follow: "↓ 跟随回答", follow_tip: "回到底部并跟随正在生成的文字",
@@ -3365,7 +3366,7 @@ function setLang(lang){
 }
 const state = {
   mode: "chat", chatId: null, streaming: false, ctrl: null,
-  models: [], model: null, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
+  models: [], model: null, modelPick: null, modelSeen: undefined, llm: {},   ws: {}, stt: {}, web: false, rec: null, files: [],
   tts: {on:false, installed:false, voices:[], fit:null, size:354, progress:{}, audio:null, queue:null, timer:null, toasted:false,
     pocket:null, pocketRef:"", pocketRefName:"", sheetMode:"choose"},
   update: {status: "idle", info: null},
@@ -3906,13 +3907,22 @@ function newChat(){
 }
 function paintModels(){
   const select = el("model");
-  select.innerHTML = state.models.map((m) =>
-    '<option value="' + esc(m.name) + '">' + esc(m.label) + " · " + esc(m.size_h) + "</option>").join("");
-  if (state.model) select.value = state.model;
-  const current = state.models.find((m) => m.name === state.model);
-  el("modelInfo").textContent = current
-    ? current.label + " · " + current.size_h + (current.multimodal ? "" : "")
-    : t("no_model_found");
+  const sig = state.models.map((m) => m.name).join("|");
+  if (select.dataset.sig !== sig){
+    select.dataset.sig = sig;
+    select.innerHTML = state.models.map((m) =>
+      '<option value="' + esc(m.name) + '">' + esc(m.label) + " · " + esc(m.size_h) + "</option>").join("");
+  }
+  if (state.model !== state.modelSeen){
+    state.modelSeen = state.model;
+    state.modelPick = state.model;
+  }
+  if (!state.modelPick || !state.models.some((m) => m.name === state.modelPick)){
+    state.modelPick = state.models.some((m) => m.name === state.model) ? state.model : "";
+  }
+  if (select.value !== state.modelPick) select.value = state.modelPick;
+  el("modelInfo").hidden = !!state.models.length;
+  el("modelInfo").textContent = state.models.length ? "" : t("no_model_found");
   el("modelLoad").disabled = el("modelReload").disabled = !state.models.length;
 }
 function paintAutosend(){
@@ -4218,6 +4228,7 @@ async function switchModel(name){
       body: JSON.stringify({model: name})});
     if (data.error) { toast(data.error, true); return; }
     state.model = data.model;
+    state.modelPick = data.model;
     paintModels();
     polling = true;
     pollLlm();
@@ -6532,9 +6543,9 @@ el("autosend").onclick = async () => {
     toast(t("setting_error", {msg: err.message}), true);
   }
 };
-el("model").onchange = (event) => switchModel(event.target.value);
+el("model").onchange = (event) => { state.modelPick = event.target.value; };
 el("modelLoad").onclick = () => switchModel(el("model").value);
-el("modelReload").onclick = () => switchModel(el("model").value);
+el("modelReload").onclick = () => switchModel((state.llm || {}).model || el("model").value);
 el("modelUnload").onclick = unloadModel;
 el("modelUnloadTop").onclick = unloadModel;
 el("settingsBtn").onclick = openSettings;
